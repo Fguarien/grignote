@@ -84,10 +84,19 @@ fn resume_barre(v: &serde_json::Value) -> Vec<serde_json::Value> {
             } else {
                 serde_json::Value::Null
             };
-            if fenetres.is_empty() && etat.is_null() {
+            // Consommation par période (€) : le panneau de barre affiche totaux et détail par période.
+            let mut conso = serde_json::Map::new();
+            for (k, p) in f.get("conso").and_then(|x| x.as_object()).into_iter().flatten() {
+                if let Some(eur) = p.get("eur").and_then(|x| x.as_f64()) {
+                    conso.insert(k.clone(), json!(eur));
+                }
+            }
+            let actif = conso.values().any(|x| x.as_f64().unwrap_or(0.0) > 0.0);
+            if fenetres.is_empty() && etat.is_null() && !actif {
                 continue;
             }
-            r.push(json!({"id": f.get("id"), "nom": f.get("nom"), "categorie": cat.get("id"), "fenetres": fenetres, "etat": etat}));
+            r.push(json!({"id": f.get("id"), "nom": f.get("nom"), "categorie": cat.get("id"), "fenetres": fenetres, "etat": etat,
+                "conso": conso, "facture": f.get("facture").cloned().unwrap_or(serde_json::Value::Null)}));
         }
     }
     r
@@ -127,7 +136,8 @@ fn routes(etat: &Etat, req: &http::Requete) -> http::Sortie {
         };
         let age = age_vue(etat);
         return http::Sortie::json(200, &json!({"maj": v.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
-            "alertes": v.get("alertes").cloned().unwrap_or_else(|| json!([])), "fournisseurs": resume_barre(&v)}))
+            "alertes": v.get("alertes").cloned().unwrap_or_else(|| json!([])), "periodes": v.get("periodes"),
+            "fournisseurs": resume_barre(&v)}))
             .avec("Cache-Control", "no-store".into());
     }
     if req.chemin == "/api/vue" {
@@ -210,15 +220,17 @@ mod tests_app {
         let v = json!({"categories": [
             {"id": "ia", "fournisseurs": [
                 {"id": "claude", "nom": "Claude", "fenetres": [{"libelle": "5 h", "utilise_pct": 42.0, "reset": "x"}], "etat": {}},
-                {"id": "vide", "nom": "Vide", "fenetres": [], "etat": {"libelle": "n/d"}}]},
+                {"id": "vide", "nom": "Vide", "fenetres": [], "etat": {"libelle": "n/d"}},
+                {"id": "grok", "nom": "Grok", "fenetres": [], "etat": null, "conso": {"mois": {"eur": 2.73, "jetons": 0}}}]},
             {"id": "cloud", "fournisseurs": [
                 {"id": "ovh", "nom": "OVHcloud", "etat": {"utilise": 61.5, "limite": 60.0, "libelle": "61,50 €", "secret": "non"}}]}]});
         let r = resume_barre(&v);
-        assert_eq!(r.len(), 2);
+        assert_eq!(r.len(), 3);
         assert_eq!(r[0]["fenetres"][0]["utilise_pct"], 42.0);
+        assert_eq!(r[1]["conso"]["mois"], 2.73);
         assert!(r[0]["fenetres"][0].get("reset").is_none());
-        assert_eq!(r[1]["etat"]["limite"], 60.0);
-        assert!(r[1]["etat"].get("secret").is_none());
+        assert_eq!(r[2]["etat"]["limite"], 60.0);
+        assert!(r[2]["etat"].get("secret").is_none());
     }
 
     #[test]
