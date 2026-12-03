@@ -1,0 +1,156 @@
+//! grignote — tableau des dépenses du parc.
+//!
+//! Lit `vue.json`, produit par `the collector vue` (fleet-tools, timer web-host 30 min), et sert
+//! une page unique : 4 catégories (Cloud, Frontier, Tokens, Services), utilisé / restant / limite
+//! sur la même carte, périodes Récent / 7 j / 30 j / mois. Aucune écriture, aucune base.
+//!
+//! Socle du parc (docs) : `oidc_gate.rs` v4 repris de grignote
+//! (PKCE, groupe exigé, porte de secours), thème Auto/Clair/Sombre, FR/EN, pied de page CMP, analytics.
+//! Serveur HTTP/1.1 écrit à la main (src/http.rs), un fil par connexion.
+
+mod b64;
+mod http;
+mod oidc_gate;
+mod scrypt;
+
+use oidc_gate::{App, Decision};
+use serde_json::json;
+use std::net::TcpListener;
+use std::sync::Arc;
+use std::time::Duration;
+
+struct Etat {
+    porte: oidc_gate::Porte,
+    vue: std::path::PathBuf,
+}
+
+const PERIME_S: u64 = 2 * 3600; // relevé toutes les 30 min : au-delà de 2 h, bandeau « données périmées »
+
+fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
+    let svg = "image/svg+xml";
+    Some(match chemin {
+        "/" | "/index.html" => ("text/html; charset=utf-8", include_bytes!("../static/index.html")),
+        "/static/app.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/app.js")),
+        "/static/grignote.css" => ("text/css; charset=utf-8", include_bytes!("../static/grignote.css")),
+        "/static/theme.css" => ("text/css; charset=utf-8", include_bytes!("../static/theme.css")),
+        "/static/theme.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/theme.js")),
+        "/static/i18n.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/i18n.js")),
+        "/static/session.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/session.js")),
+        "/favicon.ico" => (svg, include_bytes!("../static/favicon.svg")),
+        "/icons/hetzner.svg" => (svg, include_bytes!("../static/icons/hetzner.svg")),
+        "/icons/ovh.svg" => (svg, include_bytes!("../static/icons/ovh.svg")),
+        "/icons/infomaniak.svg" => (svg, include_bytes!("../static/icons/infomaniak.svg")),
+        "/icons/claude.svg" => (svg, include_bytes!("../static/icons/claude.svg")),
+        "/icons/grok.svg" => (svg, include_bytes!("../static/icons/grok.svg")),
+        "/icons/gemini.svg" => (svg, include_bytes!("../static/icons/gemini.svg")),
+        "/icons/openrouter.svg" => (svg, include_bytes!("../static/icons/openrouter.svg")),
+        "/icons/moonshot.svg" => (svg, include_bytes!("../static/icons/moonshot.svg")),
+        "/icons/deepseek.svg" => (svg, include_bytes!("../static/icons/deepseek.svg")),
+        "/icons/mistral.svg" => (svg, include_bytes!("../static/icons/mistral.svg")),
+        "/icons/xai.svg" => (svg, include_bytes!("../static/icons/xai.svg")),
+        "/icons/claudeplatform.svg" => (svg, include_bytes!("../static/icons/claudeplatform.svg")),
+        "/icons/elevenlabs.svg" => (svg, include_bytes!("../static/icons/elevenlabs.svg")),
+        "/icons/huggingface.svg" => (svg, include_bytes!("../static/icons/huggingface.svg")),
+        _ => return None,
+    })
+}
+
+fn age_vue(etat: &Etat) -> Option<u64> {
+    let m = std::fs::metadata(&etat.vue).ok()?.modified().ok()?;
+    std::time::SystemTime::now().duration_since(m).ok().map(|d| d.as_secs())
+}
+
+fn routes(etat: &Etat, req: &http::Requete) -> http::Sortie {
+    if req.methode != "GET" && req.methode != "HEAD" {
+        return http::Sortie::json(405, &json!({"error": "lecture seule"}));
+    }
+    if req.chemin == "/healthz" {
+        // Public : l'âge des données, jamais leur contenu.
+        let age = age_vue(etat);
+        return http::Sortie::json(200, &json!({"ok": true, "vue_age_s": age,
+            "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false)}));
+    }
+    if req.chemin == "/api/vue" {
+        return match std::fs::read(&etat.vue) {
+            Ok(corps) => http::Sortie::brute(200, "application/json", corps)
+                .avec("Cache-Control", "private, no-store".into()),
+            Err(e) => http::Sortie::json(503, &json!({"error": format!("vue.json illisible : {e}")})),
+        };
+    }
+    match statique(&req.chemin) {
+        Some((t, corps)) => {
+            let cache = if req.chemin.starts_with("/icons/") { "private, max-age=86400" } else { "private, no-cache" };
+            http::Sortie::brute(200, t, corps.to_vec()).avec("Cache-Control", cache.into())
+        }
+        None => http::Sortie::json(404, &json!({"error": "introuvable"})),
+    }
+}
+
+fn servir(etat: &Etat, req: &http::Requete) -> http::Sortie {
+    match etat.porte.traiter(req) {
+        Decision::Reponse(r) => r,
+        Decision::Passe(_) => routes(etat, req),
+    }
+}
+
+fn connexion(etat: &Etat, mut flux: std::net::TcpStream) {
+    let _ = flux.set_read_timeout(Some(Duration::from_secs(15)));
+    let _ = flux.set_write_timeout(Some(Duration::from_secs(15)));
+    let pair = flux.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+    let req = match http::lire_requete(&mut flux, pair) {
+        Ok(r) => r,
+        Err(e) => {
+            if e.kind() == std::io::ErrorKind::InvalidData {
+                let _ = http::ecrire(&mut flux, &http::Sortie::json(400, &json!({"error": e.to_string()})), true);
+            }
+            return;
+        }
+    };
+    let sortie = servir(etat, &req);
+    let _ = http::ecrire(&mut flux, &sortie, req.methode != "HEAD");
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let port = std::env::var("PORT").unwrap_or_else(|_| "8080".into());
+    if args.get(1).map(String::as_str) == Some("--sante") {
+        // Healthcheck Docker : l'image n'embarque ni curl ni wget.
+        let ok = http::requete("GET", &format!("http://127.0.0.1:{port}/healthz"), &[], None, Duration::from_secs(3))
+            .map(|r| r.statut == 200).unwrap_or(false);
+        std::process::exit(if ok { 0 } else { 1 });
+    }
+    let cfg = match oidc_gate::Config::depuis_env("grignote") {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("grignote : configuration OIDC refusée — {e}");
+            std::process::exit(2);
+        }
+    };
+    let porte = oidc_gate::install(App { publics: vec!["/healthz".into()] }, cfg);
+    let vue = std::env::var("GRIGNOTE_VUE").unwrap_or_else(|_| "/data/vue.json".into()).into();
+    let etat = Arc::new(Etat { porte, vue });
+    let ecoute = TcpListener::bind(format!("0.0.0.0:{port}")).unwrap_or_else(|e| {
+        eprintln!("grignote : écoute impossible sur {port} — {e}");
+        std::process::exit(1);
+    });
+    eprintln!("grignote {} : écoute sur {port}, oidc_gate v{}, émetteur {}", env!("CARGO_PKG_VERSION"),
+        oidc_gate::OIDC_GATE_VERSION, etat.porte.cfg().issuer);
+    for flux in ecoute.incoming().flatten() {
+        let etat = etat.clone();
+        std::thread::spawn(move || connexion(&etat, flux));
+    }
+}
+
+#[cfg(test)]
+mod tests_app {
+    use super::*;
+
+    #[test]
+    fn icones_de_toutes_les_cartes() {
+        for id in ["hetzner", "ovh", "infomaniak", "claude", "grok", "gemini", "openrouter", "moonshot",
+            "deepseek", "mistral", "xai", "claudeplatform", "elevenlabs", "huggingface"] {
+            assert!(statique(&format!("/icons/{id}.svg")).is_some(), "{id}");
+        }
+        assert!(statique("/../Cargo.toml").is_none());
+    }
+}

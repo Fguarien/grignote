@@ -1,0 +1,49 @@
+/* Grignote — mise en page propre ; couleurs et typographie : theme.css (variables du parc). */
+body { margin: 0; background: var(--bg); color: var(--fg); }
+.g-entete { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .6rem;
+  padding: .7rem max(1rem, env(safe-area-inset-left)); background: var(--bg); border-bottom: 1px solid var(--line); }
+.g-titre { display: flex; align-items: center; gap: .6rem; margin-right: auto; }
+.g-titre img { border-radius: 7px; }
+.g-titre small { display: block; color: var(--muted); font-size: .78rem; }
+.g-periodes { display: flex; gap: .35rem; padding: .7rem 1rem; overflow-x: auto; position: sticky; top: 3.4rem;
+  z-index: 4; background: var(--bg); }
+.g-onglet { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 999px;
+  padding: .35rem .9rem; font: inherit; cursor: pointer; white-space: nowrap; }
+.g-onglet.actif { background: var(--accent-fill); color: var(--onacc); border-color: var(--accent-fill); }
+main { padding: 0 1rem 2rem; max-width: 1280px; margin: 0 auto; }
+.g-cat { margin-top: 1.4rem; }
+.g-cat-tete { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem;
+  border-bottom: 1px solid var(--line); padding-bottom: .4rem; margin-bottom: .8rem; }
+.g-cat-tete h2 { margin: 0; font-size: 1.15rem; }
+.g-total { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.g-grille { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.g-carte { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .9rem;
+  display: flex; flex-direction: column; gap: .55rem; min-width: 0; }
+.g-carte.en-erreur { border-color: var(--warn); }
+.g-carte-tete { display: flex; align-items: center; gap: .6rem; }
+.g-carte-tete img { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; background: #fff; padding: 2px; }
+.g-nom { min-width: 0; }
+.g-nom small { display: block; color: var(--muted); font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-montant { display: flex; flex-direction: column; }
+.g-gros { font-size: 1.55rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.g-muet { color: var(--muted); font-size: .8rem; }
+.g-facture { margin: 0; font-size: .85rem; color: var(--fg-soft); }
+.g-etat, .g-fenetre { display: flex; flex-direction: column; gap: .3rem; }
+.g-etat-lib { display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; color: var(--fg-soft); margin: 0; }
+.g-barre { height: 8px; background: var(--line-soft); border-radius: 999px; overflow: hidden; }
+.g-barre span { display: block; height: 100%; background: var(--accent-vivid); border-radius: 999px; }
+.g-barre span.alerte { background: var(--warn-fill); }
+.g-barre span.crit { background: var(--bad); }
+.g-triplet { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.g-triplet small { display: block; color: var(--muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .03em; }
+.g-triplet b { font-variant-numeric: tabular-nums; font-size: .92rem; }
+.g-courbe { width: 100%; height: 28px; }
+.g-courbe rect { fill: var(--accent-vivid); }
+.g-erreur { margin: 0; font-size: .8rem; color: var(--warn); }
+.g-bandeau { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: .6rem .8rem; margin-top: 1rem; }
+.g-note { margin-top: 2rem; color: var(--muted); font-size: .8rem; }
+.g-note p { margin: .2rem 0; }
+@media (max-width: 520px) {
+  .g-grille { grid-template-columns: 1fr; }
+  .g-titre small { display: none; }
+}

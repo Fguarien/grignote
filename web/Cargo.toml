@@ -1,0 +1,30 @@
+# grignote — tableau des dépenses du parc, même socle que grignote.
+# Doctrine Rust du parc (docs) : dépendances justifiées une à une, versions
+# EXACTES et toutes déjà admises dans le Cargo.lock de fleet-tools (quarantaine-crates passée) :
+#   - serde_json : lire vue.json et les réponses d'Authentik ;
+#   - rustls (fournisseur ring) + webpki-roots : le discovery et le token endpoint d'Authentik sont
+#     en HTTPS, TLS écrit à la main exclu ;
+#   - ring : HMAC-SHA256 (cookie signé), SHA-256 (PKCE), PBKDF2 (scrypt de la porte de secours),
+#     aléa système. Déjà tiré par rustls : aucune crate de plus.
+# HTTP/1.1 client et serveur, base64, scrypt, formulaires : écrits à la main (src/).
+[package]
+name = "grignote"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.99"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde_json = "=1.0.154"
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "=1.0.12"
+ring = "=0.17.14"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+# unwind et non abort : un fil par connexion, une panique ne doit tuer que sa requête.
+panic = "unwind"
+strip = true

@@ -1,0 +1,44 @@
+# grignote — clone de ce dépôt sur web-host : /opt/docker/grignote-web
+# (docs grignote --reel --build). Ticket 2511.
+#  - Données : ./data/vue.json, écrit toutes les 30 min par the collector (fleet-tools, timer
+#    système web-host) ; lecture seule ici.
+#  - Caddy joint le conteneur par son nom sur infrastructure_network : aucun port publié sur l'hôte.
+#  - Secrets : .env -> /run/sops/grignote-web.env (the secret store secrets/web-host/grignote-web).
+#  - restart on-failure:5 (docker-staggered = seule autorité de démarrage).
+name: grignote-web
+
+services:
+  grignote-web:
+    build: .
+    image: grignote-web:local
+    container_name: grignote-web
+    restart: on-failure:5
+    user: "1000:1000"
+    env_file: .env
+    environment:
+      OIDC_SLUG: grignote
+      BASE_URL: https://example.org
+      OIDC_REQUIRE_GROUP: authentik Admins
+      OIDC_ADMIN_GROUP: authentik Admins
+      OIDC_SESSION_MAX_AGE: "28800"
+      OIDC_APP_NAME: grignote
+      GRIGNOTE_VUE: /data/vue.json
+      PORT: "8080"
+    volumes:
+      - ./data:/data:ro
+    networks:
+      - infrastructure_network
+    mem_limit: 48m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  infrastructure_network:
+    external: true

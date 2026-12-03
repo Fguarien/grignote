@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- Grignote — socle complet (docs) : theme.js puis i18n.js avant la
+     peinture, CMP en defer, analytics par le CMP seulement. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Grignote">
+<title data-i18n="app.title">Grignote</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/grignote.css">
+<script src="/static/theme.js" data-key="grignote"></script>
+<script>
+  window.I18N_DICT = {
+    fr: {
+      "app.title": "Grignote", "app.sous": "Dépenses du parc",
+      "p.aujourdhui": "Aujourd'hui", "p.recent": "Récent", "p.7j": "7 j", "p.30j": "30 j", "p.mois": "Mois",
+      "cat.cloud": "Cloud Providers", "cat.frontier": "Frontier Model Providers",
+      "cat.tokens": "Tokens Providers", "cat.services": "Services Providers",
+      "cat.cloud.d": "Infra et services facturés", "cat.frontier.d": "Abonnements à quotas",
+      "cat.tokens.d": "API au jeton", "cat.services.d": "API métier",
+      "c.utilise": "Utilisé", "c.restant": "Restant", "c.limite": "Limite", "c.req": "requêtes",
+      "c.jetons": "jetons", "c.facture": "Facturé", "c.reset": "remise", "c.30j": "30 derniers jours",
+      "c.vide": "Aucune consommation sur la période",
+      "total": "Total", "maj": "Mis à jour {t}", "perime": "Données périmées : dernier relevé il y a {h} h.",
+      "taux": "Montants en euros ; dollars convertis au taux BCE du {d} (1 € = {t} $).",
+      "erreur": "Impossible de charger les données : {e}", "chargement": "Chargement…",
+      "note.vues": "Consommation et factures sont deux vues du même argent : elles ne s'additionnent pas."
+    },
+    en: {
+      "app.title": "Grignote", "app.sous": "Fleet spending",
+      "p.aujourdhui": "Today", "p.recent": "Latest", "p.7j": "7 d", "p.30j": "30 d", "p.mois": "Month",
+      "cat.cloud": "Cloud Providers", "cat.frontier": "Frontier Model Providers",
+      "cat.tokens": "Tokens Providers", "cat.services": "Services Providers",
+      "cat.cloud.d": "Infrastructure and billed services", "cat.frontier.d": "Quota subscriptions",
+      "cat.tokens.d": "Pay-per-token APIs", "cat.services.d": "Business APIs",
+      "c.utilise": "Used", "c.restant": "Remaining", "c.limite": "Limit", "c.req": "requests",
+      "c.jetons": "tokens", "c.facture": "Billed", "c.reset": "resets", "c.30j": "last 30 days",
+      "c.vide": "No usage in this period",
+      "total": "Total", "maj": "Updated {t}", "perime": "Stale data: last update {h} h ago.",
+      "taux": "Amounts in euros; dollars converted at the ECB rate of {d} (€1 = ${t}).",
+      "erreur": "Could not load data: {e}", "chargement": "Loading…",
+      "note.vues": "Usage and invoices are two views of the same money: they never add up."
+    }
+  };
+</script>
+<script src="/static/i18n.js" data-key="grignote"></script>
+<link rel="stylesheet" href="https://example.org/assets/cookieconsent.css">
+<link rel="stylesheet" href="https://example.org/assets/cmp.css">
+<script>window.CMP_SITE = { umami: '00000000-0000-0000-0000-000000000000', footer: true };</script>
+<script defer src="https://example.org/assets/cookieconsent.umd.js"></script>
+<script defer src="https://example.org/assets/cmp-config.js"></script>
+<script defer src="/static/session.js"></script>
+<script defer src="/static/app.js"></script>
+</head>
+<body>
+<header class="g-entete">
+  <div class="g-titre">
+    <img src="/favicon.ico" alt="" width="28" height="28">
+    <div><strong data-i18n="app.title">Grignote</strong><small data-i18n="app.sous">Dépenses du parc</small></div>
+  </div>
+  <span data-session></span>
+  <button id="langbtn" onclick="cycleLang()">EN</button>
+  <button id="themebtn" onclick="cycleTheme()">Auto</button>
+</header>
+<nav class="g-periodes" role="tablist" id="periodes"></nav>
+<main id="contenu"><p class="g-muet" data-i18n="chargement">Chargement…</p></main>
+<!-- Le pied de page légal est ajouté ici par cmp-config.js (footer: true). -->
+</body>
+</html>
