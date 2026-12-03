@@ -26,7 +26,7 @@ struct Etat {
 
 /// Chemins servis sans session : Safari va chercher l'icône d'écran d'accueil HORS de la
 /// session de navigation ; derrière la porte il recevrait une 302 et poserait une tuile vide.
-const PUBLICS: [&str; 6] = ["/healthz", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
+const PUBLICS: [&str; 7] = ["/healthz", "/api/alertes", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
     "/icon-512.png", "/manifest.webmanifest", "/favicon.ico"];
 
 const PERIME_S: u64 = 2 * 3600; // relevé toutes les 30 min : au-delà de 2 h, bandeau « données périmées »
@@ -78,6 +78,19 @@ fn routes(etat: &Etat, req: &http::Requete) -> http::Sortie {
         let age = age_vue(etat);
         return http::Sortie::json(200, &json!({"ok": true, "vue_age_s": age,
             "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false)}));
+    }
+    if req.chemin == "/api/alertes" {
+        // Sans session (agent grignote-alerte du Mac et de linux-laptop) : les seuls dépassements, jamais la
+        // vue complète. Le filtre d'accès est dans Caddy (IP du Mac et de linux-laptop, LAN et tailnet).
+        let v: serde_json::Value = match std::fs::read(&etat.vue).map_err(|e| e.to_string())
+            .and_then(|c| serde_json::from_slice(&c).map_err(|e| e.to_string())) {
+            Ok(v) => v,
+            Err(e) => return http::Sortie::json(503, &json!({"error": format!("vue.json illisible : {e}")})),
+        };
+        let age = age_vue(etat);
+        return http::Sortie::json(200, &json!({"maj": v.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
+            "alertes": v.get("alertes").cloned().unwrap_or_else(|| json!([]))}))
+            .avec("Cache-Control", "no-store".into());
     }
     if req.chemin == "/api/vue" {
         return match std::fs::read(&etat.vue) {
