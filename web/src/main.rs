@@ -24,6 +24,11 @@ struct Etat {
     vue: std::path::PathBuf,
 }
 
+/// Chemins servis sans session : Safari va chercher l'icône d'écran d'accueil HORS de la
+/// session de navigation ; derrière la porte il recevrait une 302 et poserait une tuile vide.
+const PUBLICS: [&str; 6] = ["/healthz", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
+    "/icon-512.png", "/manifest.webmanifest", "/favicon.ico"];
+
 const PERIME_S: u64 = 2 * 3600; // relevé toutes les 30 min : au-delà de 2 h, bandeau « données périmées »
 
 fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
@@ -37,6 +42,10 @@ fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
         "/static/i18n.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/i18n.js")),
         "/static/session.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/session.js")),
         "/favicon.ico" => (svg, include_bytes!("../static/favicon.svg")),
+        // Écran d'accueil iOS : PNG à une vraie URL, servi sans session (docs…).
+        "/apple-touch-icon.png" | "/apple-touch-icon-precomposed.png" => ("image/png", include_bytes!("../static/apple-touch-icon.png")),
+        "/icon-512.png" => ("image/png", include_bytes!("../static/icon-512.png")),
+        "/manifest.webmanifest" => ("application/manifest+json", include_bytes!("../static/manifest.webmanifest")),
         "/icons/hetzner.svg" => (svg, include_bytes!("../static/icons/hetzner.svg")),
         "/icons/ovh.svg" => (svg, include_bytes!("../static/icons/ovh.svg")),
         "/icons/infomaniak.svg" => (svg, include_bytes!("../static/icons/infomaniak.svg")),
@@ -126,7 +135,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let porte = oidc_gate::install(App { publics: vec!["/healthz".into()] }, cfg);
+    let porte = oidc_gate::install(App { publics: PUBLICS.iter().map(|p| p.to_string()).collect() }, cfg);
     let vue = std::env::var("GRIGNOTE_VUE").unwrap_or_else(|_| "/data/vue.json".into()).into();
     let etat = Arc::new(Etat { porte, vue });
     let ecoute = TcpListener::bind(format!("0.0.0.0:{port}")).unwrap_or_else(|e| {
