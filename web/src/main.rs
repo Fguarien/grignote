@@ -26,7 +26,7 @@ struct Etat {
 
 /// Chemins servis sans session : Safari va chercher l'icône d'écran d'accueil HORS de la
 /// session de navigation ; derrière la porte il recevrait une 302 et poserait une tuile vide.
-const PUBLICS: [&str; 7] = ["/healthz", "/api/alertes", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
+const PUBLICS: [&str; 8] = ["/healthz", "/api/alertes", "/api/barre", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
     "/icon-512.png", "/manifest.webmanifest", "/favicon.ico"];
 
 const PERIME_S: u64 = 2 * 3600; // relevé toutes les 30 min : au-delà de 2 h, bandeau « données périmées »
@@ -69,6 +69,30 @@ fn age_vue(etat: &Etat) -> Option<u64> {
     std::time::SystemTime::now().duration_since(m).ok().map(|d| d.as_secs())
 }
 
+/// Résumé de barre : pour chaque fournisseur qui a des fenêtres de quota ou un état chiffré, son nom,
+/// ses fenêtres (libellé, % utilisé) et son état (utilisé, limite, libellé). Rien d'autre de la vue.
+fn resume_barre(v: &serde_json::Value) -> Vec<serde_json::Value> {
+    let mut r = Vec::new();
+    for cat in v.get("categories").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[]) {
+        for f in cat.get("fournisseurs").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[]) {
+            let fenetres: Vec<serde_json::Value> = f.get("fenetres").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[])
+                .iter().filter(|w| w.get("utilise_pct").and_then(|x| x.as_f64()).is_some())
+                .map(|w| json!({"libelle": w.get("libelle"), "utilise_pct": w.get("utilise_pct")})).collect();
+            let e = &f["etat"];
+            let etat = if e.get("limite").and_then(|x| x.as_f64()).is_some() {
+                json!({"utilise": e.get("utilise"), "limite": e.get("limite"), "libelle": e.get("libelle")})
+            } else {
+                serde_json::Value::Null
+            };
+            if fenetres.is_empty() && etat.is_null() {
+                continue;
+            }
+            r.push(json!({"id": f.get("id"), "nom": f.get("nom"), "categorie": cat.get("id"), "fenetres": fenetres, "etat": etat}));
+        }
+    }
+    r
+}
+
 fn routes(etat: &Etat, req: &http::Requete) -> http::Sortie {
     if req.methode != "GET" && req.methode != "HEAD" {
         return http::Sortie::json(405, &json!({"error": "lecture seule"}));
@@ -90,6 +114,20 @@ fn routes(etat: &Etat, req: &http::Requete) -> http::Sortie {
         let age = age_vue(etat);
         return http::Sortie::json(200, &json!({"maj": v.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
             "alertes": v.get("alertes").cloned().unwrap_or_else(|| json!([]))}))
+            .avec("Cache-Control", "no-store".into());
+    }
+    if req.chemin == "/api/barre" {
+        // Sans session (module de barre grignote-barre de linux-laptop, équivalent Linux de l'app CodexBar) :
+        // résumé par fournisseur — fenêtres de quota (%), état utilisé/limite (€) — et alertes. Filtre
+        // d'accès dans Caddy, comme /api/alertes.
+        let v: serde_json::Value = match std::fs::read(&etat.vue).map_err(|e| e.to_string())
+            .and_then(|c| serde_json::from_slice(&c).map_err(|e| e.to_string())) {
+            Ok(v) => v,
+            Err(e) => return http::Sortie::json(503, &json!({"error": format!("vue.json illisible : {e}")})),
+        };
+        let age = age_vue(etat);
+        return http::Sortie::json(200, &json!({"maj": v.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
+            "alertes": v.get("alertes").cloned().unwrap_or_else(|| json!([])), "fournisseurs": resume_barre(&v)}))
             .avec("Cache-Control", "no-store".into());
     }
     if req.chemin == "/api/vue" {
@@ -166,6 +204,22 @@ fn main() {
 #[cfg(test)]
 mod tests_app {
     use super::*;
+
+    #[test]
+    fn resume_barre_garde_quotas_et_etats_chiffres() {
+        let v = json!({"categories": [
+            {"id": "ia", "fournisseurs": [
+                {"id": "claude", "nom": "Claude", "fenetres": [{"libelle": "5 h", "utilise_pct": 42.0, "reset": "x"}], "etat": {}},
+                {"id": "vide", "nom": "Vide", "fenetres": [], "etat": {"libelle": "n/d"}}]},
+            {"id": "cloud", "fournisseurs": [
+                {"id": "ovh", "nom": "OVHcloud", "etat": {"utilise": 61.5, "limite": 60.0, "libelle": "61,50 €", "secret": "non"}}]}]});
+        let r = resume_barre(&v);
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0]["fenetres"][0]["utilise_pct"], 42.0);
+        assert!(r[0]["fenetres"][0].get("reset").is_none());
+        assert_eq!(r[1]["etat"]["limite"], 60.0);
+        assert!(r[1]["etat"].get("secret").is_none());
+    }
 
     #[test]
     fn icones_de_toutes_les_cartes() {
