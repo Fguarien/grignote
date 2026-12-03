@@ -119,13 +119,27 @@
       u.appendChild(el('div', 'g-etat-lib', e.libelle || ''));
       u.appendChild(barre(e.utilise, e.limite));
       var l = el('div', 'g-triplet');
-      [['c.utilise', e.utilise], ['c.restant', e.restant], ['c.limite', e.limite]].forEach(function (x) {
-        var s = el('span');
+      // Dépassement en rouge (Fred, 2026-12-03) : la limite reste affichée telle
+      // quelle, le restant devient « Dépassement » et passe en rouge.
+      var depasse = e.limite > 0 && e.utilise > e.limite;
+      if (depasse) u.classList.add('depasse');
+      [['c.utilise', e.utilise], depasse ? ['c.depasse', e.utilise - e.limite] : ['c.restant', e.restant],
+       ['c.limite', e.limite]].forEach(function (x) {
+        var s = el('span', x[0] === 'c.depasse' ? 'g-rouge' : null);
         s.appendChild(el('small', null, T(x[0])));
-        s.appendChild(el('b', null, eur(x[1])));
+        s.appendChild(el('b', null, (x[0] === 'c.depasse' ? '+' : '') + eur(x[1])));
         l.appendChild(s);
       });
       u.appendChild(l);
+      // Plafond mensuel : rythme projeté à la fin du mois, en rouge s'il dépasse la limite.
+      if (/mois|month/i.test(e.libelle || '') && e.limite > 0) {
+        var j = new Date(), jour = j.getDate();
+        var nb = new Date(j.getFullYear(), j.getMonth() + 1, 0).getDate();
+        var proj = e.utilise / jour * nb;
+        var p = el('p', 'g-projection' + (proj > e.limite ? ' g-rouge' : ''),
+          T('c.rythme') + ' : ' + eur(proj) + ' (' + Math.round(proj / e.limite * 100) + ' %)');
+        u.appendChild(p);
+      }
       c.appendChild(u);
     } else if (e && e.libelle) {
       c.appendChild(el('p', 'g-muet g-etat-lib', e.libelle));
