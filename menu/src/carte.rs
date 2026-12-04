@@ -1415,6 +1415,17 @@ pub fn echelle(max: f64) -> f64 {
 /// Sous-menu du chevron « Coût » (CodexBar : `CostHistoryChartMenuView`) : histogramme des
 /// 30 derniers jours, par jour, du fournisseur (ou de tous pour l'Aperçu), avec graduations.
 pub fn historique(p: Option<&Fournisseur>, d: &Donnees) -> Vue {
+    let base = historique_couts(p, d);
+    match (p, d.usage.as_ref()) {
+        (Some(p), Some(u)) => {
+            let mut vues = vec![base];
+            vues.extend(crate::graphes::tous(p, u));
+            empiler_vues(vues)
+        }
+        _ => base,
+    }
+}
+fn historique_couts(p: Option<&Fournisseur>, d: &Donnees) -> Vue {
     if let Some(g) = p.and_then(|p| p.passerelle.as_ref()) {
         return modeles_passerelle(g);
     }
@@ -1707,6 +1718,19 @@ mod tests {
         assert_eq!(plus_depensier(&visibles(&d)).unwrap().id, "ovh");
     }
 
+    #[test]
+    fn sous_menu_ajoute_les_graphes_de_usage() {
+        let sans = analyser(&serde_json::json!({"fournisseurs": [{"id": "claude", "nom": "Claude", "categorie": "tokens", "conso": {}, "fenetres": []}]}));
+        let avec = analyser(&serde_json::json!({"fournisseurs": [{"id": "claude", "nom": "Claude", "categorie": "tokens", "conso": {}, "fenetres": []}],
+            "usage": {"periodes": {}, "fenetres_historique": {"claude": {"jours": [{"jour": "2026-12-04", "fenetres": [{"libelle": "Weekly", "utilise_pct": 81.0}]}], "points": [{"libelle": "Weekly", "t": 1000, "utilise_pct": 81.0}]}}}}));
+        let (p0, p1) = (&sans.fournisseurs[0], &avec.fournisseurs[0]);
+        let (h0, h1) = (historique(Some(p0), &sans), historique(Some(p1), &avec));
+        assert!(h1.h > h0.h + 100.0, "plan + burndown empilés sous l'historique des coûts : {} → {}", h0.h, h1.h);
+        let t = |v: &Vue| v.ops.iter().filter_map(|o| if let Op::Texte { t, .. } = o { Some(t.clone()) } else { None }).collect::<Vec<_>>();
+        assert!(t(&h1).iter().any(|x| x.starts_with("Utilisation du plan")) && t(&h1).iter().any(|x| x.starts_with("Quota restant")));
+        assert!(!t(&h0).iter().any(|x| x.starts_with("Quota restant")), "sans usage : rien d'ajouté");
+        assert!(historique(None, &avec).h < 300.0, "l'Aperçu (tous) n'empile pas de graphe de fournisseur");
+    }
     #[test]
     fn historique_sous_menu() {
         let mut v = exemple();
