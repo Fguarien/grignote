@@ -249,7 +249,7 @@ pub fn construire(cartes: &[Value], aujourdhui: &str) -> Value {
             }
         }
         if !fs.is_empty() {
-            fen_h.insert(id.into(), json!(fs));
+            fen_h.insert(id.into(), json!({ "jours": fs, "points": [] }));
         }
         if !ss.is_empty() {
             sol_h.insert(id.into(), json!(ss));
@@ -270,6 +270,47 @@ pub fn construire(cartes: &[Value], aujourdhui: &str) -> Value {
         "heatmap": { "sur": CONSERVATION_JOURS, "jours_releves": releves.len(), "total_jetons": total_jetons, "jours": hm_jours },
         "echecs_releve": { "nombre": echecs.len(), "liste": echecs, "par_fournisseur": err_h },
         "fenetres_historique": Value::Object(fen_h), "soldes_historique": Value::Object(sol_h) })
+}
+
+/// Fenêtres vues par le poste (historique serveur, `poste-historique.jsonl`) : ajoute à `fenetres_historique[id]`
+/// `points` (résolution d'origine, 48 dernières heures) et complète `jours` (dernier point de chaque jour Bruxelles
+/// et de chaque fenêtre) pour les jours que le relevé n'a pas couverts. Les cartes masquées sont ignorées.
+pub fn fusionner_fenetres_poste(usage: &mut Value, points: &[Value], ids_visibles: &[String], maintenant: i64) {
+    let Some(fh) = usage.get_mut("fenetres_historique").and_then(|x| x.as_object_mut()) else { return };
+    let mut par_id: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
+    for p in points {
+        if let Some(id) = p["id"].as_str().filter(|i| ids_visibles.iter().any(|v| v == i)) {
+            par_id.entry(id.to_string()).or_default().push(p);
+        }
+    }
+    for (id, pts) in par_id {
+        let entree = fh.entry(id).or_insert_with(|| json!({ "jours": [], "points": [] }));
+        let recents: Vec<Value> = pts.iter().filter(|p| p["t"].as_i64().unwrap_or(0) >= maintenant - 48 * 3600)
+            .map(|p| json!({ "t": p["t"], "libelle": p["libelle"], "utilise_pct": p["utilise_pct"] })).collect();
+        entree["points"] = json!(recents);
+        // dernier point par (jour, fenêtre)
+        let mut dernier: BTreeMap<(String, String), (i64, f64)> = BTreeMap::new();
+        for p in &pts {
+            let (Some(t), Some(l), Some(u)) = (p["t"].as_i64(), p["libelle"].as_str(), p["utilise_pct"].as_f64()) else { continue };
+            let k = (crate::poste::jour_bruxelles(t), l.to_string());
+            if dernier.get(&k).is_none_or(|d| d.0 <= t) {
+                dernier.insert(k, (t, u));
+            }
+        }
+        let mut jours: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        for ((j, l), (_, u)) in dernier {
+            jours.entry(j).or_default().push(json!({ "libelle": l, "utilise_pct": u }));
+        }
+        let deja: Vec<String> = entree["jours"].as_array().map(|a| a.iter().filter_map(|x| x["jour"].as_str().map(String::from)).collect()).unwrap_or_default();
+        let mut liste: Vec<Value> = entree["jours"].as_array().cloned().unwrap_or_default();
+        for (j, f) in jours {
+            if !deja.contains(&j) {
+                liste.push(json!({ "jour": j, "fenetres": f }));
+            }
+        }
+        liste.sort_by(|a, b| a["jour"].as_str().cmp(&b["jour"].as_str()));
+        entree["jours"] = json!(liste);
+    }
 }
 
 #[cfg(test)]
@@ -326,6 +367,23 @@ mod tests {
     }
 
     #[test]
+    fn fenetres_du_poste_fusionnees_points_recents_et_jours() {
+        let mut u = json!({ "fenetres_historique": {} });
+        let t0 = crate::usage::ordinal("2026-12-04").unwrap() * 86400 + 10 * 3600;
+        let pts = vec![
+            json!({ "t": t0 - 5 * 86400, "id": "claude", "libelle": "Weekly", "utilise_pct": 10.0 }),
+            json!({ "t": t0 - 600, "id": "claude", "libelle": "Weekly", "utilise_pct": 50.0 }),
+            json!({ "t": t0, "id": "claude", "libelle": "Weekly", "utilise_pct": 51.0 }),
+            json!({ "t": t0, "id": "cache", "libelle": "Weekly", "utilise_pct": 1.0 })];
+        fusionner_fenetres_poste(&mut u, &pts, &["claude".to_string()], t0);
+        let c = &u["fenetres_historique"]["claude"];
+        assert_eq!(c["points"].as_array().unwrap().len(), 2, "48 h seulement");
+        assert_eq!(c["jours"].as_array().unwrap().len(), 2);
+        assert_eq!(c["jours"][1]["fenetres"][0]["utilise_pct"], 51.0, "dernier point du jour");
+        assert!(u["fenetres_historique"].get("cache").is_none(), "carte non visible ignorée");
+    }
+
+    #[test]
     fn echecs_de_releve_comptes_et_listes() {
         let mut ko = carte("c", json!([]));
         ko["erreur"] = json!("Session expirée");
@@ -344,7 +402,7 @@ mod tests {
             { "jour": "2026-12-02", "fenetres": [{ "libelle": "W", "utilise_pct": 10.0 }], "solde": { "montant": 5.0, "devise": "USD" } },
             { "jour": "2026-12-03", "erreur": "boom", "solde": { "montant": 4.0, "devise": "USD" } }]));
         let u = construire(&[c], "2026-12-04");
-        assert_eq!(u["fenetres_historique"]["m"][0]["fenetres"][0]["utilise_pct"], 10.0);
+        assert_eq!(u["fenetres_historique"]["m"]["jours"][0]["fenetres"][0]["utilise_pct"], 10.0);
         assert_eq!(u["soldes_historique"]["m"].as_array().unwrap().len(), 2);
         let e = &u["echecs_releve"]["par_fournisseur"][0];
         assert_eq!(e["jours_en_erreur"], 1);

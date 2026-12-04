@@ -93,18 +93,28 @@ usage{ fuseau, conservation_jours:365, aujourdhui:"YYYY-MM-DD",
   heatmap{ sur:365, jours_releves, total_jetons, jours[{jour,jetons}] },       # jour absent de la liste = non relevé (hachuré)
   echecs_releve{ nombre, liste[{id,nom,erreur}],                               # « Refresh failures: N » : carte en erreur sans aucune donnée
                  par_fournisseur[{id,nom,jours_en_erreur,en_cours,dernier_jour,dernier_message}] },  # compteur sur 365 j (jour = dernier instantané du jour en erreur)
-  fenetres_historique{ <id>:[{jour, fenetres[{libelle,utilise_pct}]}] },        # un point par jour (dernier relevé du jour), 365 j
+  fenetres_historique{ <id>:{ jours[{jour, fenetres[{libelle,utilise_pct}]}],  # un point par jour (dernier instantané du jour), 365 j
+                              points[{t,libelle,utilise_pct}] } },            # burndown intra-jour : points d'origine (t = epoch s) des 48 dernières heures, fenêtres vues par le Mac seulement
   soldes_historique{ <id>:[{jour, montant, devise}] } }                          # crédit prépayé par jour (OpenRouter, DeepSeek, Mistral…, Perplexity API)
 ```
 
 Données qui n'existent dans **aucune source** (donc 0 ou absentes, jamais inventées) : jetons des forfaits à prix fixe (Claude, Codex,
 Gemini, Grok, z.ai… : seuls des % de fenêtre) ; ventilation par modèle hors familles LiteLLM et Infomaniak AI ; requêtes hors LiteLLM ;
 **burndown / historique fin des fenêtres** : seul le dernier instantané de chaque jour est conservé (le fichier du jour est réécrit toutes les 30 min), donc un point par jour, pas de courbe intra-jour ;
-fenêtres de **Claude, Codex, Grok** : elles viennent du relais du poste (Mac), jamais écrites dans les `jours/*.json` → aucun historique côté serveur (à historiser par l'app Mac si voulu) ;
+fenêtres de **Claude, Codex, Grok** (relais du poste) : absentes des `jours/*.json` ; le serveur les historise lui-même à chaque POST valide de `/api/poste/releve` (voir ci-dessous), donc **seulement depuis le déploiement de cette fonction** ;
 crédit prépayé : un point par jour seulement pour les sources qui exposent un montant (OpenRouter, Perplexity API, soldes lus par CodexBar), et seulement depuis l'ajout de ce champ (pas de rétro-remplissage) ;
 compteur d'échecs : jours dont le dernier instantané était en erreur, pas le nombre de tentatives ratées ;
 avant le déploiement du relevé 365 j, l'historique ne remonte qu'aux fichiers déjà écrits (la `couverture` le dit). Pas de ventilation
 horaire (déjà dit : `cb.hourly.absent`).
+
+### Historique des fenêtres du poste (`/params/poste-historique.jsonl`)
+
+À chaque POST valide de `/api/poste/releve`, le serveur ajoute une ligne JSON `{"t":<epoch s>,"id","libelle","utilise_pct"}` par fenêtre,
+**au plus une toutes les 5 min par (id, fenêtre)** (dédoublonnage lu dans les 128 Kio de queue du fichier). Bornage : lignes plus vieilles que
+`conservation_jours` des réglages (365 j par défaut, comme le relevé) retirées à l'écriture ; au-delà de 40 Mio, le quart le plus ancien est élagué.
+Écriture sous le verrou de l'état ; échec journalisé, jamais bloquant pour le relais. Chemin : `GRIGNOTE_POSTE_HISTORIQUE`.
+Exposé dans `usage.fenetres_historique[id]` (`points` 48 h + `jours` complétés pour les jours que le relevé n'a pas), cartes visibles seulement.
+L'app Mac n'a rien à historiser : un seul endroit stocke, web et Mac lisent la même chose.
 
 ## Routes
 

@@ -34,6 +34,8 @@ struct Etat {
     verrou: std::sync::Mutex<()>,
     /// Dépôt du relais du poste (`/params/poste.json` : `data` est monté en lecture seule).
     poste: std::path::PathBuf,
+    /// Historique serveur des fenêtres du poste (JSONL, `/params/poste-historique.jsonl`).
+    poste_hist: std::path::PathBuf,
     /// Jeton porteur du relais (vide = relais fermé, 503).
     jeton_poste: String,
 }
@@ -105,6 +107,11 @@ fn vue_effective(etat: &Etat, v: &serde_json::Value) -> serde_json::Value {
     }
     let mut eff = parametres::appliquer(&brute, &lire_params(etat).0);
     codexbar::enrichir(&mut eff, now);
+    let visibles: Vec<String> = eff["categories"].as_array().into_iter().flatten().flat_map(|c| c["fournisseurs"].as_array().into_iter().flatten())
+        .filter_map(|f| f["id"].as_str().map(String::from)).collect();
+    if let Some(u) = eff.get_mut("usage") {
+        usage::fusionner_fenetres_poste(u, &poste::historique_lire(&etat.poste_hist), &visibles, now);
+    }
     codexbar::normaliser_erreurs(&mut eff);
     eff
 }
@@ -127,6 +134,10 @@ fn poste_releve(etat: &Etat, req: &http::Requete) -> http::Sortie {
         Err(e) => return http::Sortie::json(422, &json!({"error": e})),
     };
     let _g = etat.verrou.lock().unwrap_or_else(|e| e.into_inner());
+    let conservation_s = i64::from(lire_params(etat).0.conservation_jours) * 86400;
+    if let Err(e) = poste::historique_ajouter(&etat.poste_hist, &doc, maintenant(), conservation_s) {
+        eprintln!("grignote : historique des fenêtres du poste impossible — {e}");
+    }
     if let Err(e) = poste::ecrire(&etat.poste, &doc) {
         eprintln!("grignote : dépôt du poste impossible — {e}");
         return http::Sortie::json(500, &json!({"error": "écriture impossible, voir les journaux du conteneur"}));
@@ -411,7 +422,8 @@ fn main() {
     let params = std::env::var("GRIGNOTE_PARAMS").unwrap_or_else(|_| "/params/parametres.json".into()).into();
     let poste = std::env::var("GRIGNOTE_POSTE").unwrap_or_else(|_| "/params/poste.json".into()).into();
     let jeton_poste = std::env::var("GRIGNOTE_POSTE_TOKEN").unwrap_or_default();
-    let etat = Arc::new(Etat { porte, vue, params, verrou: std::sync::Mutex::new(()), poste, jeton_poste });
+    let poste_hist = std::env::var("GRIGNOTE_POSTE_HISTORIQUE").unwrap_or_else(|_| "/params/poste-historique.jsonl".into()).into();
+    let etat = Arc::new(Etat { porte, vue, params, verrou: std::sync::Mutex::new(()), poste, poste_hist, jeton_poste });
     let ecoute = TcpListener::bind(format!("0.0.0.0:{port}")).unwrap_or_else(|e| {
         eprintln!("grignote : écoute impossible sur {port} — {e}");
         std::process::exit(1);
