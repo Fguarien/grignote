@@ -364,3 +364,9 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 @media (max-width: 600px) { .cb-dots { display: none; } .cb-set-title { padding-bottom: 8px; font-weight: 600; } }
 @media (max-width: 600px) { .cb-set-side { flex-direction: column; flex-wrap: nowrap; } .cb-set-tab { width: 100%; box-sizing: border-box; } .cb-dhead .cb-btn { display: none; } }
 @media (max-width: 600px) { .cb-set-side { overflow-x: hidden; } }
+
+/* Indicateur de suite des onglets : fondu sur le bord droit (comme le défilement iOS). */
+@media (max-width: 600px) {
+  .cb-switch { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+  .cb-switch.fin { -webkit-mask-image: none; mask-image: none; }
+}
