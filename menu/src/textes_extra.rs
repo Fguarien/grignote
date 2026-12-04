@@ -1,5 +1,9 @@
 //! Textes propres à Grignote Menu (absents de CodexBar) : (clé, anglais, français).
 pub static EXTRA: &[(&str, &str, &str)] = &[
+    ("history_window_1d", "Today", "Aujourd'hui"),
+    ("90 days", "90 days", "90 jours"),
+    ("365 days", "365 days", "365 jours"),
+    ("stats_fixed_zone_note", "Daily bars and model breakdown stay in %@ time; ranges and window points follow the zone above.", "Les barres quotidiennes et la répartition par modèle restent à l'heure de %@ ; les bornes et les points de fenêtre suivent le fuseau ci-dessus."),
     ("check_provider_status_subtitle", "Polls the Claude and Mistral status pages, surfacing incidents in the icon and menu.", "Interroge les pages d'état de Claude et de Mistral, et affiche les incidents dans l'icône et le menu."),
     ("credentials_the secret store_title", "Credentials", "Identifiants"),
     ("credentials_the secret store", "Secrets live in the secret store, never on this Mac: printf '%s' \"$VALUE\" | set-secret <host>/<stack> <KEY>", "Les secrets vivent dans the secret store, jamais sur ce Mac : printf '%s' \"$VALEUR\" | set-secret <hôte>/<stack> <CLÉ>"),
@@ -29,7 +33,9 @@ pub static EXTRA: &[(&str, &str, &str)] = &[
     ("notif_test_subtitle", "Sends a notification now, with the sound and alert options below.", "Envoie une notification maintenant, avec les options de son et d'alerte ci-dessous."),
     ("notif_test_button", "Send", "Envoyer"),
     ("notif_test_body", "Notifications are working.", "Les notifications fonctionnent."),
-    ("always_merged", "Always merged", "Toujours fusionnée"),
+    ("cost_comparison_periods_title", "Show shorter comparison periods", "Afficher des périodes de comparaison plus courtes"),
+    ("cost_comparison_periods_subtitle", "Add 7, 30, and 90-day totals when they fit inside the selected history window. These totals reuse the same local scan.", "Ajoute les totaux sur 7, 30 et 90 jours quand ils tiennent dans la fenêtre d'historique choisie. Ils réutilisent le même relevé."),
+    ("merge_icons_subtitle", "Uses a single menu bar icon with a provider switcher.", "Une seule icône dans la barre des menus, avec un sélecteur de fournisseurs."),
     ("about_tagline_grignote", "Spend and quotas of the whole fleet, in your menu bar.", "Dépenses et quotas de tout le parc, dans la barre des menus."),
     ("updates_by_fleet", "Updates are handled by the fleet", "Mises à jour par le parc"),
     ("link_grignote", "Grignote dashboard", "Tableau de bord Grignote"),

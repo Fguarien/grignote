@@ -13,10 +13,12 @@
 mod alertes;
 mod bundle;
 mod carte;
+mod conditions;
 mod effets;
 mod erreurs;
 mod fenetre;
 mod gen;
+mod graphes;
 mod modele;
 mod relais;
 mod tableau;

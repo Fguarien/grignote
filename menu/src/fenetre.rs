@@ -274,14 +274,35 @@ impl<'a> Colonne<'a> {
         self.y += 20.0;
         self.segments("depenses_periode", x0, self.y, w / 5.0, 13.0);
         self.y += 40.0;
-        if let Some(fz) = self.cx.usage.map(|u| u.fuseau.clone()).filter(|f| !f.is_empty()) {
+        {
+            // Fuseau des statistiques : menu (24 h admises par l'API) et bouton « fuseau du Mac ».
+            let choisi = crate::effets::fuseau_choisi(&self.cx.v.texte("fuseau_stats"));
+            let affiche = self.cx.usage.map(|u| u.fuseau.clone()).filter(|f| !f.is_empty()).unwrap_or_else(|| choisi.clone());
             self.ops.push(tx(x0 + 2.0, self.y + 4.0, self.t("Statistics time zone"), 11.0, 0.0, c(Base::Secondaire), Align::G));
-            self.ops.push(tx(x0 + 2.0, self.y + 22.0, fz, 13.0, 0.3, c(Base::Label), Align::G));
+            let menu = r(x0 + 2.0, self.y + 12.0, 210.0, 24.0);
+            self.ops.push(Op::Rect { r: menu, rayon: 6.0, coul: ca(Base::Label, 0.1) });
+            self.ops.push(tx(menu.x + 10.0, menu.y + 12.0, affiche.clone(), 13.0, 0.3, c(Base::Label), Align::G));
+            self.ops.push(Op::Icone { r: r(menu.x + 188.0, menu.y + 6.0, 12.0, 12.0), nom: "sf:chevron.up.chevron.down".into(), coul: c(Base::Secondaire) });
+            self.zones.push((menu, Zone::Fuseau));
+            let rl = self.t("Use Mac's current time zone");
+            let bw = 24.0 + rl.chars().count() as f64 * 6.6;
+            let b = r(menu.x + 222.0, menu.y, bw, 24.0);
+            self.ops.push(Op::Rect { r: b, rayon: 6.0, coul: ca(Base::Label, 0.1) });
+            self.ops.push(tx(b.x + bw / 2.0, b.y + 12.0, rl, 12.0, 0.0, c(Base::Label), Align::C));
+            self.zones.push((b, Zone::Lien(L_FUSEAU_MAC)));
+            self.y += 44.0;
             for l in couper(&self.t("Daily usage uses a fixed time zone. Changing it may move usage to a different day."), w - 4.0, 11.0) {
+                self.ops.push(tx(x0 + 2.0, self.y + 4.0, l, 11.0, 0.0, c(Base::Secondaire), Align::G));
                 self.y += 15.0;
-                self.ops.push(tx(x0 + 2.0, self.y + 24.0, l, 11.0, 0.0, c(Base::Secondaire), Align::G));
             }
-            self.y += 46.0;
+            if let Some(fd) = self.cx.usage.map(|u| u.fuseau_donnees.clone()).filter(|f| !f.is_empty() && *f != choisi) {
+                let note = self.t("stats_fixed_zone_note").replace("%@", &fd);
+                for l in couper(&note, w - 4.0, 11.0) {
+                    self.ops.push(tx(x0 + 2.0, self.y + 4.0, l, 11.0, 0.0, c(Base::Rouge), Align::G));
+                    self.y += 15.0;
+                }
+            }
+            self.y += 12.0;
         }
         let exclus = self.cx.v.liste("cout_exclus");
         if !self.cx.v.bool("cout_suivi") {
@@ -720,7 +741,7 @@ impl<'a> Colonne<'a> {
         self.disposition();
         let t = self.t("section_combined_icon");
         self.titre(&t);
-        self.groupe(vec![Rang::Info(self.t("merge_icons_title"), self.t("always_merged")), Rang::Reglage(id_de("source_icone") as usize)]);
+        self.groupe(vec![Rang::Reglage(id_de("fusionner_icones") as usize), Rang::Reglage(id_de("source_icone") as usize)]);
     }
 
     /// Choix du fournisseur, aperçu, bande éditable et palette de jetons.
@@ -752,7 +773,7 @@ impl<'a> Colonne<'a> {
         ops.push(tx(x0 + 14.0, y, self.t("Menu bar strip"), 11.0, 0.3, ink(actif), Align::G));
         y += 10.0;
         // Bande : jetons posés, en puces.
-        let bande = bande(self.cx.v);
+        let bande = crate::reglages::bande_portee(self.cx.v, &fournisseur);
         let idx_fond = ops.len();
         ops.push(Op::Rect { r: r(0.0, 0.0, 0.0, 0.0), rayon: 0.0, coul: ca(Base::Label, 0.0) });
         let (mut px, mut py) = (x0 + 20.0, y + 8.0);
@@ -778,6 +799,16 @@ impl<'a> Colonne<'a> {
         let h_bande = 16.0 + rangees as f64 * 30.0;
         ops[idx_fond] = Op::Rect { r: r(x0 + 12.0, y, w - 24.0, h_bande), rayon: 8.0, coul: ca(Base::Accent, 0.07) };
         y += h_bande + 10.0;
+        // Disposition propre au fournisseur : retour à celle de tous les fournisseurs.
+        if actif && crate::reglages::bandes_fournisseur(self.cx.v).iter().any(|(i, _)| *i == fournisseur) {
+            let rl = self.t("menu_bar_layout_use_all");
+            let bw = 24.0 + rl.chars().count() as f64 * 6.6;
+            let b = r(x0 + 14.0, y, bw, 24.0);
+            ops.push(Op::Rect { r: b, rayon: 6.0, coul: ca(Base::Label, 0.1) });
+            ops.push(tx(b.x + bw / 2.0, b.y + 12.0, rl, 12.0, 0.0, c(Base::Label), Align::C));
+            zones.push((b, Zone::BandeToutes));
+            y += 34.0;
+        }
         // Palette.
         for (g, titre_g) in GROUPES_JETONS {
             ops.push(tx(x0 + 14.0, y + 6.0, self.t(titre_g), 11.0, 0.3, ink(actif), Align::G));
@@ -810,8 +841,121 @@ impl<'a> Colonne<'a> {
         self.ops.extend(ops);
         self.zones.extend(zones);
         self.y = y_debut + hauteur + 8.0;
+        if actif {
+            self.conditionnels_ui();
+        }
         let note = if actif { self.t("menu_bar_layout_footer") } else { self.t("menu_bar_layout_footer_requires_icon_and_percent").replace("%@", &self.t("menu_bar_style_icon_percent")) };
         self.note(&note);
+    }
+
+    /// Bibliothèque de conditionnels et éditeur (CodexBar : `MenuBarLayoutEditor` / `ConditionalEditor`).
+    fn conditionnels_ui(&mut self) {
+        use crate::conditions::*;
+        let (x0, w) = (self.x0, self.w);
+        let lib = crate::reglages::conditionnels(self.cx.v);
+        let edition = Edition::depuis_texte(&self.cx.v.texte("cond_edition"));
+        let t = self.t("menu_bar_layout_token_conditional");
+        self.titre(&t);
+        let mut y = self.y + 6.0;
+        let bouton = |ops: &mut Vec<Op>, zones: &mut Vec<(R, Zone)>, x: f64, y: f64, lib_: String, z: Zone| -> f64 {
+            let bw = 20.0 + lib_.chars().count() as f64 * 6.6;
+            let b = r(x, y, bw, 24.0);
+            ops.push(Op::Rect { r: b, rayon: 6.0, coul: ca(Base::Label, 0.1) });
+            ops.push(tx(x + bw / 2.0, y + 12.0, lib_, 12.0, 0.0, c(Base::Label), Align::C));
+            zones.push((b, z));
+            bw + 6.0
+        };
+        let (mut ops, mut zones): (Vec<Op>, Vec<(R, Zone)>) = (vec![], vec![]);
+        if lib.is_empty() {
+            ops.push(tx(x0 + 14.0, y + 14.0, self.t("menu_bar_layout_conditional_none"), 12.0, 0.0, c(Base::Secondaire), Align::G));
+            y += 34.0;
+        }
+        for (i, cd) in lib.iter().enumerate() {
+            ops.push(tx(x0 + 14.0, y + 12.0, cd.nom.clone(), 13.0, 0.3, c(Base::Label), Align::G));
+            let mut x = x0 + 14.0;
+            y += 26.0;
+            for (texte, act) in [(self.t("menu_bar_layout_conditional_edit"), C_EDITER), (self.t("menu_bar_layout_conditional_duplicate"), C_DUPLIQUER), (self.t("menu_bar_layout_conditional_remove"), C_RETIRER), (format!("+ {}", self.t("Menu bar strip")), C_BANDE)] {
+                x += bouton(&mut ops, &mut zones, x, y, texte, Zone::Cond(act, i as u8));
+            }
+            y += 34.0;
+        }
+        bouton(&mut ops, &mut zones, x0 + 14.0, y, self.t("menu_bar_layout_conditional_add"), Zone::Cond(C_NOUVEAU, 0));
+        y += 34.0;
+        if let Some(e) = &edition {
+            let b = &e.brouillon;
+            ops.push(Op::Ligne { x1: x0 + 14.0, x2: x0 + w - 14.0, y, coul: c(Base::Separateur) });
+            y += 20.0;
+            ops.push(tx(x0 + 14.0, y, self.t("menu_bar_layout_conditional_name"), 12.0, 0.4, c(Base::Label), Align::G));
+            let nom = if b.nom.is_empty() { self.t("menu_bar_layout_conditional_name_placeholder") } else { b.nom.clone() };
+            let ch = r(x0 + 90.0, y - 12.0, w - 120.0, 24.0);
+            ops.push(Op::Rect { r: ch, rayon: 6.0, coul: ca(Base::Label, 0.08) });
+            ops.push(tx(ch.x + 8.0, y, nom, 12.0, 0.0, c(if b.nom.is_empty() { Base::Tertiaire } else { Base::Label }), Align::G));
+            zones.push((ch, Zone::Cond(C_NOM, 0)));
+            y += 22.0;
+            if e.nom_refuse {
+                ops.push(tx(x0 + 90.0, y, self.t("menu_bar_layout_conditional_name_error"), 11.0, 0.0, c(Base::Rouge), Align::G));
+                y += 18.0;
+            }
+            ops.push(tx(x0 + 14.0, y + 12.0, self.t("menu_bar_layout_conditional_if"), 12.0, 0.4, c(Base::Label), Align::G));
+            y += 26.0;
+            for (i, k) in b.conditions.iter().enumerate() {
+                let mut x = x0 + 14.0;
+                if i > 0 {
+                    let l = if k.lien == Lien::Et { self.t("menu_bar_layout_conditional_and") } else { self.t("menu_bar_layout_conditional_or") };
+                    x += bouton(&mut ops, &mut zones, x, y, l, Zone::Cond(C_LIEN, i as u8));
+                }
+                let metrique = match k.metrique.as_str() { "session" => self.t("Session"), "hebdo" => self.t("Weekly"), "auto" => self.t("Auto"), "remise_dans" => self.t("menu_bar_layout_token_resets_in"), _ => self.t("menu_bar_layout_token_auto_pace") };
+                x += bouton(&mut ops, &mut zones, x, y, metrique, Zone::Cond(C_METRIQUE, i as u8));
+                let sens = if k.sens == Sens::Utilise { self.t("menu_bar_layout_conditional_used") } else { self.t("menu_bar_layout_conditional_remaining") };
+                x += bouton(&mut ops, &mut zones, x, y, sens, Zone::Cond(C_SENS, i as u8));
+                let cmp = match k.cmp { Cmp::Sup => ">", Cmp::Inf => "<", Cmp::SupEgal => "≥", Cmp::InfEgal => "≤" };
+                x += bouton(&mut ops, &mut zones, x, y, cmp.to_string(), Zone::Cond(C_CMP, i as u8));
+                x += bouton(&mut ops, &mut zones, x, y, "−".to_string(), Zone::Cond(C_SEUIL_MOINS, i as u8));
+                x += bouton(&mut ops, &mut zones, x, y, format!("{}", k.seuil), Zone::Cond(C_SEUIL_SAISIE, i as u8));
+                x += bouton(&mut ops, &mut zones, x, y, "+".to_string(), Zone::Cond(C_SEUIL_PLUS, i as u8));
+                bouton(&mut ops, &mut zones, x, y, "×".to_string(), Zone::Cond(C_SUPP_COND, i as u8));
+                y += 32.0;
+            }
+            bouton(&mut ops, &mut zones, x0 + 14.0, y, self.t("menu_bar_layout_conditional_add_condition"), Zone::Cond(C_AJOUT_COND, 0));
+            y += 40.0;
+            for (titre, liste, retirer, ajout) in [(self.t("menu_bar_layout_conditional_then"), &b.alors, C_ALORS_RETIRER, C_ALORS_AJOUT), (self.t("menu_bar_layout_conditional_else"), &b.sinon, C_SINON_RETIRER, C_SINON_AJOUT)] {
+                ops.push(tx(x0 + 14.0, y, titre, 12.0, 0.4, c(Base::Label), Align::G));
+                y += 14.0;
+                let mut x = x0 + 14.0;
+                for (i, j) in liste.iter().enumerate() {
+                    let lib_ = JETONS.iter().find(|d| d.0 == j).map(|d| self.t(d.2)).unwrap_or_else(|| j.clone());
+                    if x + 30.0 + lib_.chars().count() as f64 * 6.6 > x0 + w - 14.0 {
+                        x = x0 + 14.0;
+                        y += 30.0;
+                    }
+                    x += bouton(&mut ops, &mut zones, x, y, format!("{lib_} ×"), Zone::Cond(retirer, i as u8));
+                }
+                y += 34.0;
+                let (mut px, mut py) = (x0 + 14.0, y);
+                for (n, (_, _, cle, _)) in JETONS.iter().enumerate() {
+                    let lib_ = self.t(cle);
+                    let cw = 20.0 + lib_.chars().count() as f64 * 6.6 + 6.0;
+                    if px + cw > x0 + w - 14.0 {
+                        px = x0 + 14.0;
+                        py += 30.0;
+                    }
+                    let cap = r(px, py, cw - 6.0, 24.0);
+                    ops.push(Op::Rect { r: cap, rayon: 12.0, coul: ca(Base::Label, 0.05) });
+                    ops.push(tx(px + (cw - 6.0) / 2.0, py + 12.0, lib_, 11.0, 0.0, c(Base::Secondaire), Align::C));
+                    zones.push((cap, Zone::Cond(ajout, n as u8)));
+                    px += cw;
+                }
+                y = py + 40.0;
+            }
+            let mut x = x0 + 14.0;
+            x += bouton(&mut ops, &mut zones, x, y, self.t("Cancel"), Zone::Cond(C_ANNULER, 0));
+            bouton(&mut ops, &mut zones, x, y, self.t("menu_bar_layout_conditional_save"), Zone::Cond(C_ENREGISTRER, 0));
+            y += 40.0;
+        }
+        self.ops.push(Op::Rect { r: r(x0, self.y, w, y - self.y), rayon: 10.0, coul: ca(Base::Label, 0.045) });
+        self.ops.extend(ops);
+        self.zones.extend(zones);
+        self.y = y + 8.0;
     }
 
     fn menu(&mut self) {
@@ -825,7 +969,7 @@ impl<'a> Colonne<'a> {
         self.groupe(rangs);
         let t = self.t("section_cost_summary");
         self.titre(&t);
-        let rangs = ["cout_suivi", "cout_style", "cout_jours"].iter().map(|c| Rang::Reglage(id_de(c) as usize)).collect();
+        let rangs = ["cout_suivi", "cout_style", "cout_jours", "cout_graphe_mode", "cout_comparaison"].iter().map(|c| Rang::Reglage(id_de(c) as usize)).collect();
         self.groupe(rangs);
     }
 
@@ -1570,6 +1714,95 @@ mod tests {
         assert!(vide.iter().any(|x| x == "No model-level history"), "jour sans ventilation");
     }
     #[test]
+    fn editeur_de_conditionnels_dans_le_volet_barre() {
+        use crate::conditions::*;
+        let c = Conditionnel { nom: "Alerte".into(), conditions: vec![Condition { lien: Lien::Et, metrique: "session".into(), sens: Sens::Utilise, cmp: Cmp::SupEgal, seuil: 80.0 }, Condition { lien: Lien::Ou, metrique: "hebdo".into(), sens: Sens::Restant, cmp: Cmp::Inf, seuil: 10.0 }], alors: vec!["nom".into()], sinon: vec!["auto_pct".into()] };
+        let lib = vec![c.clone()];
+        let mut ed = Edition::modifier(&lib, 0).unwrap();
+        ed.nom_refuse = true;
+        let ps = provs();
+        let voir = |reglages: &[(&str, String)]| {
+            let m: std::collections::HashMap<String, String> = reglages.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
+            let v = Valeurs::charge(&m);
+            let rendu = |defil: f64| rendre(&Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Reglage(V_BARRE), usage: None, recherche: "", defil, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true });
+            let max = rendu(0.0).defil_max;
+            let (mut tx, mut zs) = (vec![], vec![]);
+            for k in 0..=12 {
+                let r = rendu(max * k as f64 / 12.0);
+                tx.extend(textes(&r));
+                zs.extend(r.vue.zones.iter().map(|z| z.1));
+            }
+            (tx, zs)
+        };
+        let style = ("barre_style", "icone_pct".to_string());
+        let (tx0, zs0) = voir(std::slice::from_ref(&style));
+        assert!(tx0.iter().any(|t| t == "No conditionals yet"), "{:?}", tx0.iter().filter(|t| t.contains("onditional") || t.contains("Menu bar")).collect::<Vec<_>>());
+        assert!(zs0.contains(&Zone::Cond(C_NOUVEAU, 0)));
+        assert!(!zs0.iter().any(|z| matches!(z, Zone::Cond(a, _) if *a >= C_NOM)), "pas d'éditeur sans édition ouverte");
+        let (tx1, zs1) = voir(&[style.clone(), ("conditionnels", encoder(&lib)), ("cond_edition", ed.vers_texte())]);
+        for attendu in ["Alerte", "Edit Conditional", "Duplicate", "Remove from Library", "Name", "Enter a unique name", "Add Condition", "Save", "Cancel", "Then show", "Else show", "≥", "<"] {
+            assert!(tx1.iter().any(|t| t.contains(attendu)), "{attendu} absent");
+        }
+        for z in [Zone::Cond(C_EDITER, 0), Zone::Cond(C_DUPLIQUER, 0), Zone::Cond(C_RETIRER, 0), Zone::Cond(C_BANDE, 0), Zone::Cond(C_NOM, 0), Zone::Cond(C_AJOUT_COND, 0), Zone::Cond(C_ENREGISTRER, 0), Zone::Cond(C_ANNULER, 0),
+            Zone::Cond(C_LIEN, 1), Zone::Cond(C_METRIQUE, 0), Zone::Cond(C_SENS, 1), Zone::Cond(C_CMP, 0), Zone::Cond(C_SEUIL_MOINS, 0), Zone::Cond(C_SEUIL_PLUS, 1), Zone::Cond(C_SEUIL_SAISIE, 0), Zone::Cond(C_SUPP_COND, 1),
+            Zone::Cond(C_ALORS_RETIRER, 0), Zone::Cond(C_SINON_RETIRER, 0), Zone::Cond(C_ALORS_AJOUT, 1), Zone::Cond(C_SINON_AJOUT, 1)] {
+            assert!(zs1.contains(&z), "zone {z:?} absente");
+        }
+        // Chaque zone émise pilote l'éditeur : un clic produit un effet (sauf lien sur la 1re condition, absent).
+        let jetons: Vec<&str> = crate::reglages::JETONS.iter().map(|j| j.0).collect();
+        for z in zs1.iter().filter(|z| matches!(z, Zone::Cond(..))) {
+            let Zone::Cond(a, i) = z else { continue };
+            let s = clic(*a, *i as usize, Some(ed.clone()), &lib, &["icone".to_string()], &jetons);
+            assert!(s != Sortie::default(), "clic sans effet : {z:?}");
+        }
+    }
+    #[test]
+    fn portee_fournisseur_de_la_bande() {
+        let ps = provs();
+        let id = ps[0].id.clone();
+        let voir = |reglages: &[(&str, String)]| {
+            let m: std::collections::HashMap<String, String> = reglages.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
+            let v = Valeurs::charge(&m);
+            let rendu = |defil: f64| rendre(&Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Reglage(V_BARRE), usage: None, recherche: "", defil, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true });
+            let max = rendu(0.0).defil_max;
+            let (mut tx, mut zs) = (vec![], vec![]);
+            for k in 0..=12 {
+                let r = rendu(max * k as f64 / 12.0);
+                tx.extend(textes(&r));
+                zs.extend(r.vue.zones.iter().map(|z| z.1));
+            }
+            (tx, zs)
+        };
+        let base = [("barre_style", "icone_pct".to_string()), ("barre_fournisseur", id.clone())];
+        let (tx, zs) = voir(&base);
+        assert!(!zs.contains(&Zone::BandeToutes) && !tx.iter().any(|t| t == "Use all-providers layout"), "pas de disposition propre : pas de bouton");
+        assert!(tx.iter().any(|t| t == "Line break"), "jeton Saut de ligne dans la palette");
+        let (tx, zs) = voir(&[base[0].clone(), base[1].clone(), ("bandes_fournisseur", format!("{id}\tnom,saut,session_pct"))]);
+        assert!(zs.contains(&Zone::BandeToutes) && tx.iter().any(|t| t == "Use all-providers layout"), "disposition propre : bouton de retour");
+        assert!(zs.contains(&Zone::Jeton(crate::reglages::J_POSE + 2)), "la bande affichée est celle du fournisseur (3 jetons)");
+        let (_, zs) = voir(&[base[0].clone(), ("bandes_fournisseur", format!("{id}\tnom,saut,session_pct"))]);
+        assert!(!zs.contains(&Zone::BandeToutes), "portée « tous » : pas de bouton");
+    }
+    #[test]
+    fn note_du_fuseau_des_donnees_quotidiennes() {
+        use serde_json::json;
+        let per = |debut: &str| json!({"debut": debut, "fin": "2026-12-04", "eur": 5.0, "total_eur": 5.0, "jetons": 300, "requetes": 12, "couverture": {"jours": 2, "sur": 2},
+            "abonnements": {"avec_depense": 1, "total": 2}, "tarification": {"tarifes": 1, "estimes": 0, "non_tarifes": 0, "non_mesures": 0},
+            "jetons_detail": {"entree": 200, "sortie": 100, "cache_lu": 0, "cache_ecrit": 0, "raisonnement": 0}, "par_fournisseur": [], "par_modele": []});
+        let d = crate::carte::analyser(&json!({"usage": {"aujourdhui": "2026-12-04", "fuseau": "America/New_York", "fuseau_donnees": "Europe/Brussels",
+            "periodes": {"7j": per("2026-11-28"), "30j": per("2026-11-04"), "90j": per("2026-09-06"), "mois": per("2026-12-01"), "tout": per("2026-01-01")},
+            "jours": [], "heatmap": {"jours": [], "jours_releves": 0, "sur": 365, "total_jetons": 0}, "echecs_releve": {"liste": [], "nombre": 0, "par_fournisseur": []}}}));
+        assert_eq!(d.usage.as_ref().unwrap().fuseau_donnees, "Europe/Brussels");
+        let t = crate::tableau::tableau(&d, "30j", &[]).unwrap();
+        let ps = provs();
+        let m: std::collections::HashMap<String, String> = [("fuseau_stats".to_string(), "America/New_York".to_string())].into();
+        let v = Valeurs::charge(&m);
+        let r = rendre(&Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Reglage(V_USAGE), usage: d.usage.as_ref(), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: Some(&t), jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true });
+        let tx = textes(&r);
+        assert!(tx.iter().any(|x| x == "America/New_York"), "fuseau choisi affiché");
+        assert!(tx.iter().any(|x| x.contains("stay in Europe/Brussels") || x.contains("Daily bars")), "note : les barres restent à l'heure de Bruxelles : {tx:?}");
+    }
+    #[test]
     fn tableau_de_bord_avec_l_objet_usage() {
         use serde_json::json;
         let p = |debut: &str| json!({"debut": debut, "fin": "2026-12-04", "eur": 5.0, "total_eur": 5.0, "jetons": 300, "requetes": 12, "couverture": {"jours": 2, "sur": 2},
@@ -1601,7 +1834,10 @@ mod tests {
             sans.extend(textes(&r));
             rects_sans += r.vue.ops.iter().filter(|o| matches!(o, Op::Rect { rayon, .. } if *rayon == 2.0)).count();
         }
-        assert!(avec.iter().any(|x| x == "Europe/Brussels") && !sans.iter().any(|x| x == "Europe/Brussels"), "fuseau seulement avec usage");
+        assert!(avec.iter().any(|x| x == "Europe/Brussels"), "fuseau de l'API affiché");
+        assert!(zones.contains(&Zone::Fuseau) && zones.contains(&Zone::Lien(L_FUSEAU_MAC)), "menu des fuseaux et bouton « fuseau du Mac »");
+        assert!(!avec.iter().any(|x| x.contains("stay in")), "pas de note quand le fuseau des données est celui choisi");
+        let _ = &sans;
         assert!(avec.iter().any(|x| x.contains("Statistics time zone")));
         assert!(avec.iter().any(|x| x == "Requests"), "colonne Requêtes");
         assert!(avec.iter().any(|x| x == "200" || x.contains("200")), "jetons du jour");

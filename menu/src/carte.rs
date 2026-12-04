@@ -88,6 +88,12 @@ pub enum Zone {
     Option(u16, u8),
     /// Jeton de la palette (indice) ou de la bande (100 + indice).
     Jeton(u16),
+    /// Éditeur de conditionnels : (action, indice). Voir `conditions_ui`.
+    Cond(u8, u8),
+    /// « Use all-providers layout » : retire la disposition propre du fournisseur choisi.
+    BandeToutes,
+    /// Menu des fuseaux des statistiques.
+    Fuseau,
     /// Retour (-1) / avance (+1) de l'historique des volets.
     Nav(i8),
     /// Fournisseur de la barre latérale des Réglages.
@@ -264,6 +270,12 @@ pub struct Depenses {
     pub jours_modeles: Vec<(String, Vec<DepModele>)>,
 }
 
+/// (jour, service, crédits, unité), (jour, montant, devise), (jour, [(libellé, % utilisé)]), (libellé, t, % utilisé).
+pub type CreditJour = (String, String, f64, String);
+pub type Solde = (String, f64, String);
+pub type FenetresJour = (String, Vec<(String, f64)>);
+pub type PointFenetre = (String, i64, f64);
+
 /// Objet `usage` de /api/barre.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Usage {
@@ -271,13 +283,26 @@ pub struct Usage {
     pub periodes: Vec<(String, Depenses)>,
     /// Jetons par jour sur 365 jours (carte d'activité) : (jour, jetons).
     pub heatmap: Vec<(String, f64)>,
+    /// Jetons par jour et par fournisseur : (jour, [(id, jetons)]).
+    pub jetons_jour: Vec<(String, Vec<(String, f64)>)>,
     pub heat_total: f64,
     pub heat_releves: usize,
     pub heat_sur: usize,
     /// Fournisseurs en échec de relevé : (id, nom, message).
     pub echecs: Vec<(String, String, String)>,
     pub fuseau: String,
+    /// Fuseau des séries quotidiennes (`jours[]`, `par_modele`) : reste Europe/Brussels même si `?fuseau=` change les bornes.
+    pub fuseau_donnees: String,
     pub aujourdhui: String,
+    /// Jetons par minute sur la dernière heure, par fournisseur : (id, [(t epoch s, jetons)]). Vide si périmé (> 5 min).
+    pub live: Vec<(String, Vec<(i64, f64)>)>,
+    /// Consommation de crédits par jour : (id, [(jour, service, crédits, unité)]) — openrouter seulement côté API.
+    pub credits_jour: Vec<(String, Vec<CreditJour>)>,
+    /// Soldes (id, [(jour, montant, devise)]) et utilisation des fenêtres par jour (id, [(jour, [(libellé, % utilisé)])]).
+    pub soldes: Vec<(String, Vec<Solde>)>,
+    pub fenetres_jours: Vec<(String, Vec<FenetresJour>)>,
+    /// Points d'utilisation des fenêtres (id, [(libellé, t epoch s, % utilisé)]).
+    pub fenetres_points: Vec<(String, Vec<PointFenetre>)>,
 }
 /// Un fournisseur dans la ventilation des dépenses.
 #[derive(Clone, Debug, PartialEq)]
@@ -435,12 +460,19 @@ fn usage(u: &Value) -> Option<Usage> {
     Some(Usage {
         periodes,
         heatmap: heat["jours"].as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["jour"])?, f(&x["jetons"]).unwrap_or(0.0)))).collect(),
+        jetons_jour: jours.iter().filter_map(|x| Some((texte(&x["jour"])?, x["par_fournisseur"].as_object().map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), f(&v["jetons"])?))).collect()).unwrap_or_default()))).collect(),
         heat_total: f(&heat["total_jetons"]).unwrap_or(0.0),
         heat_releves: heat["jours_releves"].as_u64().unwrap_or(0) as usize,
         heat_sur: heat["sur"].as_u64().unwrap_or(0) as usize,
         echecs: u["echecs_releve"]["liste"].as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["id"])?, texte(&x["nom"]).unwrap_or_default(), texte(&x["erreur"]).unwrap_or_default()))).collect(),
         fuseau: texte(&u["fuseau"]).unwrap_or_default(),
+        fuseau_donnees: texte(&u["fuseau_donnees"]).unwrap_or_default(),
         aujourdhui: texte(&u["aujourdhui"]).unwrap_or_default(),
+        live: u["live"].as_object().into_iter().flatten().map(|(id, pts)| (id.clone(), pts.as_array().into_iter().flatten().filter_map(|p| Some((p["t"].as_i64()?, f(&p["jetons"]).unwrap_or(0.0)))).collect())).collect(),
+        credits_jour: u["credits_jour"].as_object().into_iter().flatten().map(|(id, l)| (id.clone(), l.as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["jour"])?, texte(&x["service"]).unwrap_or_default(), f(&x["credits"])?, texte(&x["unite"]).unwrap_or_default()))).collect())).collect(),
+        soldes: u["soldes_historique"].as_object().into_iter().flatten().map(|(id, l)| (id.clone(), l.as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["jour"])?, f(&x["montant"])?, texte(&x["devise"]).unwrap_or_default()))).collect())).collect(),
+        fenetres_jours: u["fenetres_historique"].as_object().into_iter().flatten().map(|(id, h)| (id.clone(), h["jours"].as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["jour"])?, x["fenetres"].as_array().into_iter().flatten().filter_map(|w| Some((texte(&w["libelle"])?, f(&w["utilise_pct"])?))).collect()))).collect())).collect(),
+        fenetres_points: u["fenetres_historique"].as_object().into_iter().flatten().map(|(id, h)| (id.clone(), h["points"].as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["libelle"])?, x["t"].as_i64()?, f(&x["utilise_pct"])?))).collect())).collect(),
     })
 }
 
@@ -587,6 +619,11 @@ pub struct Config {
     pub cout: bool,
     pub cout_sous_menu: bool,
     pub cout_jours: usize,
+    /// Fenêtre de l'historique des coûts : « 1 », « 7 », « 30 », « 90 », « 365 », « mois » ou « tout ».
+    pub cout_periode: String,
+    /// Graphe du sous-menu : jetons plutôt que coût.
+    pub cout_jetons: bool,
+    pub cout_comparaison: bool,
     pub masques: Vec<String>,
     pub ordre: Vec<String>,
     pub cout_exclus: Vec<String>,
@@ -595,7 +632,7 @@ pub struct Config {
 }
 impl Default for Config {
     fn default() -> Self {
-        Config { usd: false, taux: 1.0, rempl_utilise: false, marqueurs: false, glob: (None, None), surcharges: vec![], accents: vec![], fenetres_masquees: vec![], metriques: vec![], jours_ouvres: None, ticks: 1, changelog: false, rythme: true, horloge: false, masquer_infos: false, credits: true, survol: true, compacte: false, cout: true, cout_sous_menu: true, cout_jours: 30, masques: vec![], ordre: vec![], cout_exclus: vec![], decalage: 0 }
+        Config { usd: false, taux: 1.0, rempl_utilise: false, marqueurs: false, glob: (None, None), surcharges: vec![], accents: vec![], fenetres_masquees: vec![], metriques: vec![], jours_ouvres: None, ticks: 1, changelog: false, rythme: true, horloge: false, masquer_infos: false, credits: true, survol: true, compacte: false, cout: true, cout_sous_menu: true, cout_jours: 30, cout_periode: "30".into(), cout_jetons: false, cout_comparaison: false, masques: vec![], ordre: vec![], cout_exclus: vec![], decalage: 0 }
     }
 }
 /// Réglages (`Valeurs`) → instantané lu par les cartes : pur, donc testable ; `mac.rs` ne fait que l'appeler.
@@ -622,21 +659,41 @@ pub fn config_depuis(v: &crate::reglages::Valeurs, taux: f64, decalage: i64) -> 
         cout: v.bool("cout_suivi"),
         cout_sous_menu: v.texte("cout_style") == "les_deux",
         cout_jours: v.texte("cout_jours").parse().unwrap_or(30),
+        cout_periode: v.texte("cout_jours"),
+        cout_jetons: v.texte("cout_graphe_mode") == "tokens",
+        cout_comparaison: v.bool("cout_comparaison"),
         masques: v.liste("masques_locaux"),
         ordre: v.liste("ordre_local"),
         cout_exclus: v.liste("cout_exclus"),
         decalage,
     }
 }
+#[cfg(not(test))]
 static CONFIG: std::sync::RwLock<Option<Config>> = std::sync::RwLock::new(None);
+// En test, chaque test tourne dans son fil : la configuration y est locale au fil (sinon deux tests
+// qui la posent se marchent dessus).
+#[cfg(test)]
+thread_local! {
+    static CONFIG_FIL: std::cell::RefCell<Option<Config>> = const { std::cell::RefCell::new(None) };
+}
+#[cfg(not(test))]
 pub fn config() -> Config {
     CONFIG.read().unwrap().clone().unwrap_or_default()
+}
+#[cfg(test)]
+pub fn config() -> Config {
+    CONFIG_FIL.with(|c| c.borrow().clone().unwrap_or_default())
 }
 /// Survol des cartes actif (réglage « Mettre les cartes en surbrillance au survol »).
 pub static SURVOL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 pub fn poser_config(c: Config) {
     SURVOL.store(c.survol, std::sync::atomic::Ordering::Relaxed);
-    *CONFIG.write().unwrap() = Some(c);
+    #[cfg(not(test))]
+    {
+        *CONFIG.write().unwrap() = Some(c);
+    }
+    #[cfg(test)]
+    CONFIG_FIL.with(|x| *x.borrow_mut() = Some(c));
 }
 /// « 14:30 » à l'heure locale (décalage de la configuration).
 pub fn heure_locale(t: i64) -> String {
@@ -803,9 +860,6 @@ fn texte_op(x: f64, y: f64, t: impl Into<String>, taille: f64, poids: f64, coul:
     Op::Texte { x, y, t: t.into(), taille, poids, coul, align }
 }
 
-/// Colonnes de la grille d'onglets (CodexBar : 4 colonnes, Aperçu en premier).
-const COLONNES: usize = 4;
-
 /// Libellé d'onglet (CodexBar : le nom du fournisseur, sur 58 pt à 10 pt).
 pub fn nom_onglet(p: &Fournisseur) -> String {
     match p.id.as_str() {
@@ -828,14 +882,59 @@ pub fn rect_plaque(cellule: R) -> R {
     R { x: cellule.x + (cellule.w - w) / 2.0, y: cellule.y, w, h: cellule.h }
 }
 
+/// Marge extérieure du sélecteur (CodexBar `switcherOuterPadding` : 16, puis 10, puis 6 si les
+/// boutons deviendraient trop étroits).
+pub fn marge_commutateur(largeur: f64, n: usize) -> f64 {
+    let confort = if n >= 5 { 50.0 } else { 54.0 };
+    let moyenne = |m: f64| (largeur - 2.0 * m - n.saturating_sub(1) as f64) / n.max(1) as f64;
+    [16.0, 10.0].into_iter().find(|m| moyenne(*m) >= confort).unwrap_or(6.0)
+}
+
+fn largeur_max_segment(largeur: f64, n: usize, marge: f64) -> f64 {
+    let dispo = largeur - 2.0 * marge - n.saturating_sub(1) as f64;
+    if n == 0 || dispo <= 0.0 { 0.0 } else { (dispo / n as f64).floor() }
+}
+
+/// Nombre de rangées (CodexBar `switcherRowCount`) : 1 si les segments tiennent à 54 pt (50 avec
+/// icônes empilées), sinon 2 à 4, et 4 d'office à partir de 15 segments.
+pub fn nb_rangees(largeur: f64, n: usize) -> usize {
+    if n <= 1 {
+        return 1;
+    }
+    let max = n.min(4);
+    let confort = if n > 3 { 50.0 } else { 54.0 };
+    if n >= 15 {
+        return max;
+    }
+    if largeur_max_segment(largeur, n, marge_commutateur(largeur, n)) >= confort {
+        return 1;
+    }
+    (2..=max)
+        .find(|r| {
+            let par = n.div_ceil(*r);
+            largeur_max_segment(largeur, par, marge_commutateur(largeur, par)) >= confort
+        })
+        .unwrap_or(max)
+}
+
+/// Répartition des segments par rangée (CodexBar `splitRows` : base + 1 pour les premières).
+pub fn repartition_rangees(n: usize, rangees: usize) -> Vec<usize> {
+    let r = rangees.max(1);
+    (0..r).map(|i| n / r + usize::from(i < n % r)).collect()
+}
+
 pub fn commutateur(v: &[&Fournisseur], sel: usize) -> Vue {
     let n = v.len() + 1;
-    let rangees = n.div_ceil(COLONNES);
+    let tailles = repartition_rangees(n, nb_rangees(LARGEUR, n));
+    let rangees = tailles.len();
+    let colonnes = tailles.iter().copied().max().unwrap_or(1).max(1);
     let mut out = Vue::default();
-    let marge = 8.0;
-    let pas = (LARGEUR - 2.0 * marge) / COLONNES as f64;
+    let marge = marge_commutateur(LARGEUR, colonnes).min(8.0);
+    let pas = (LARGEUR - 2.0 * marge) / colonnes as f64;
+    let positions: Vec<(usize, usize)> =
+        tailles.iter().enumerate().flat_map(|(rg, t)| (0..*t).map(move |c| (rg, c))).collect();
     for i in 0..n {
-        let (rg, col) = (i / COLONNES, i % COLONNES);
+        let (rg, col) = positions[i];
         let y = 5.0 + rg as f64 * 39.0;
         let cellule = r(marge + col as f64 * pas, y, pas, 35.0);
         let plaque = rect_plaque(cellule);
@@ -1321,7 +1420,34 @@ pub fn est_hebdo(libelle: &str) -> bool {
 }
 
 /// Section « Coût » (élément de menu à part, avec chevron et sous-menu d'historique).
+#[cfg(test)]
 pub fn cout(p: &Fournisseur) -> Vue {
+    cout_avec(p, None)
+}
+
+/// Totaux courts « 7 / 30 / 90 jours » de CodexBar (`comparisonSummaries`) : seulement ceux qui tiennent
+/// strictement dans la fenêtre d'historique choisie, calculés sur la même série quotidienne.
+pub fn lignes_comparaison(p: &Fournisseur, d: &Donnees, cfg: &Config) -> Vec<String> {
+    let longueur = |c: &Config| serie_historique(Some(p), d, &Config { cout_periode: c.cout_periode.clone(), ..c.clone() }).len();
+    let fenetre = longueur(cfg);
+    let tout = Config { cout_periode: "tout".into(), cout_jetons: false, ..cfg.clone() };
+    let couts = serie_historique(Some(p), d, &tout);
+    let jet = d.usage.as_ref().map(|_| serie_historique(Some(p), d, &Config { cout_jetons: true, ..tout.clone() }));
+    [7usize, 30, 90]
+        .into_iter()
+        .filter(|n| *n < fenetre)
+        .map(|n| {
+            let somme = |s: &[(String, f64)]| s[s.len().saturating_sub(n)..].iter().map(|x| x.1).sum::<f64>();
+            let cout = eur(somme(&couts));
+            match jet.as_deref().map(somme).filter(|j| *j > 0.0) {
+                Some(j) => format!("{n} derniers jours : {cout} · {} jetons", jetons(j)),
+                None => format!("{n} derniers jours : {cout}"),
+            }
+        })
+        .collect()
+}
+
+pub fn cout_avec(p: &Fournisseur, d: Option<&Donnees>) -> Vue {
     let mut ops = vec![];
     let yt = 25.0;
     ops.push(texte_op(PAD, yt, "Coût", 13.0, 0.3, c(Base::Label), Align::G));
@@ -1336,6 +1462,13 @@ pub fn cout(p: &Fournisseur) -> Vue {
     ops.push(texte_op(PAD, yt + 20.0, aj, 11.0, 0.0, c(Base::Label), Align::G));
     ops.push(texte_op(PAD, yt + 39.5, t30, 11.0, 0.0, c(Base::Label), Align::G));
     let mut y = yt + 39.5;
+    let cfg = config();
+    if let Some(d) = d.filter(|_| cfg.cout_comparaison) {
+        for l in lignes_comparaison(p, d, &cfg) {
+            y += 19.5;
+            ops.push(texte_op(PAD, y, l, 11.0, 0.0, c(Base::Label), Align::G));
+        }
+    }
     if let Some(fa) = p.facture_30j {
         y += 19.5;
         ops.push(texte_op(PAD, y, format!("Facturé sur 30 jours : {}", eur(fa)), 11.0, 0.0, c(Base::Label), Align::G));
@@ -1386,29 +1519,52 @@ pub fn echelle(max: f64) -> f64 {
 /// Sous-menu du chevron « Coût » (CodexBar : `CostHistoryChartMenuView`) : histogramme des
 /// 30 derniers jours, par jour, du fournisseur (ou de tous pour l'Aperçu), avec graduations.
 pub fn historique(p: Option<&Fournisseur>, d: &Donnees) -> Vue {
+    let base = historique_couts(p, d);
+    match (p, d.usage.as_ref()) {
+        (Some(p), Some(u)) => {
+            let mut vues = vec![base];
+            vues.extend(crate::graphes::tous(p, u));
+            empiler_vues(vues)
+        }
+        _ => base,
+    }
+}
+/// Série du graphe selon « History window » (1, 7, 30, 90, 365 jours, mois en cours, tout) et « Display mode »
+/// (coût ou jetons). Avec l'objet `usage`, la série couvre toute la conservation (365 j) ; sans lui, les 30 jours de `depenses`.
+pub fn serie_historique(p: Option<&Fournisseur>, d: &Donnees, cfg: &Config) -> Vec<(String, f64)> {
+    let mut serie: Vec<(String, f64)> = match (&d.usage, cfg.cout_jetons) {
+        (Some(u), true) => u.jetons_jour.iter().map(|(j, par)| (j.clone(), match p { Some(p) => par.iter().find(|(k, _)| *k == p.id).map(|a| a.1).unwrap_or(0.0), None => par.iter().map(|a| a.1).sum() })).collect(),
+        (Some(u), false) if u.periodes.iter().any(|x| x.0 == "tout") => u.periodes.iter().find(|x| x.0 == "tout").map(|x| x.1.par_jour.iter().map(|(j, t, par)| (j.clone(), match p { Some(p) => par.iter().find(|(k, _)| *k == p.id).map(|a| a.1).unwrap_or(0.0), None => *t })).collect()).unwrap_or_default(),
+        _ => d.depenses.as_ref().map(|x| x.par_jour.iter().map(|(j, t, par)| (j.clone(), match p { Some(p) => par.iter().find(|(k, _)| *k == p.id).map(|a| a.1).unwrap_or(0.0), None => *t })).collect()).unwrap_or_default(),
+    };
+    serie.sort_by(|a, b| a.0.cmp(&b.0));
+    match cfg.cout_periode.as_str() {
+        "tout" => serie,
+        "mois" => {
+            let debut = d.debut_mois.clone().unwrap_or_default();
+            serie.into_iter().filter(|x| x.0 >= debut).collect()
+        }
+        n => {
+            let n = n.parse::<usize>().unwrap_or(30).max(1);
+            let debut = serie.len().saturating_sub(n);
+            serie[debut..].to_vec()
+        }
+    }
+}
+fn historique_couts(p: Option<&Fournisseur>, d: &Donnees) -> Vue {
     if let Some(g) = p.and_then(|p| p.passerelle.as_ref()) {
         return modeles_passerelle(g);
     }
+    let mode = if config().cout_jetons && d.usage.is_some() { "jetons" } else { "coûts" };
     let titre = match p {
-        Some(p) => format!("Historique des coûts · {}", p.nom),
-        None => "Historique des coûts".to_string(),
+        Some(p) => format!("Historique des {mode} · {}", p.nom),
+        None => format!("Historique des {mode}"),
     };
     let mut ops = vec![texte_op(PAD, 19.0, titre, 13.0, 0.3, c(Base::Label), Align::G)];
-    let serie: Vec<(String, f64)> = d
-        .depenses
-        .as_ref()
-        .map(|x| {
-            x.par_jour
-                .iter()
-                .map(|(j, t, par)| (j.clone(), match p { Some(p) => par.iter().find(|(k, _)| *k == p.id).map(|a| a.1).unwrap_or(0.0), None => *t }))
-                .collect()
-        })
-        .unwrap_or_default();
-    let serie = {
-        let n = config().cout_jours.max(1);
-        let debut = serie.len().saturating_sub(n);
-        serie[debut..].to_vec()
-    };
+    let cfg = config();
+    let serie = serie_historique(p, d, &cfg);
+    let jetons = cfg.cout_jetons && d.usage.is_some();
+    let fmt = |v: f64| if jetons { crate::tableau::compact(v) } else { eur(v) };
     if serie.is_empty() {
         ops.push(texte_op(PAD, 48.0, "Aucune donnée", 11.0, 0.0, c(Base::Secondaire), Align::G));
         return Vue { h: 70.0, ops, zones: vec![] };
@@ -1421,7 +1577,7 @@ pub fn historique(p: Option<&Fournisseur>, d: &Donnees) -> Vue {
         let y = gy + gh - gh * k as f64 / 3.0;
         ops.push(Op::Ligne { x1: gx, x2: gx + gw, y, coul: ca(Base::Separateur, 0.45) });
         let v = haut * k as f64 / 3.0;
-        let t = if v == 0.0 { "0 €".to_string() } else if v < 10.0 { eur(v).replace(",00", "") } else { format!("{} €", v.round() as i64) };
+        let t = if jetons { crate::tableau::compact(v) } else if v == 0.0 { "0 €".to_string() } else if v < 10.0 { eur(v).replace(",00", "") } else { format!("{} €", v.round() as i64) };
         ops.push(texte_op(gx - 6.0, y, t, 9.0, 0.0, c(Base::Secondaire), Align::D));
     }
     let n = serie.len();
@@ -1439,9 +1595,9 @@ pub fn historique(p: Option<&Fournisseur>, d: &Donnees) -> Vue {
     }
     let total: f64 = serie.iter().map(|s| s.1).sum();
     let (jmax, vmax) = serie.iter().fold((String::new(), 0.0), |a, s| if s.1 > a.1 { (s.0.clone(), s.1) } else { a });
-    ops.push(texte_op(PAD, 186.0, format!("Total : {} · Moyenne : {}/j", eur(total), eur(total / n as f64)), 11.0, 0.0, c(Base::Label), Align::G));
+    ops.push(texte_op(PAD, 186.0, format!("Total : {} · Moyenne : {}/j", fmt(total), fmt(total / n as f64)), 11.0, 0.0, c(Base::Label), Align::G));
     if vmax > 0.0 {
-        ops.push(texte_op(PAD, 204.0, format!("Pic : {} le {}", eur(vmax), jour_court(&jmax)), 11.0, 0.0, c(Base::Secondaire), Align::G));
+        ops.push(texte_op(PAD, 204.0, format!("Pic : {} le {}", fmt(vmax), jour_court(&jmax)), 11.0, 0.0, c(Base::Secondaire), Align::G));
     }
     Vue { h: 222.0, ops, zones: vec![] }
 }
@@ -1659,6 +1815,44 @@ mod tests {
     }
 
     #[test]
+    fn commutateur_comme_codexbar_rangees_et_repartition() {
+        // 310 pt : Aperçu + 3 fournisseurs tiennent sur une rangée, 6 segments passent à 2 rangées.
+        assert_eq!(nb_rangees(LARGEUR, 1), 1);
+        assert_eq!(nb_rangees(LARGEUR, 4), 1);
+        assert_eq!(nb_rangees(LARGEUR, 5), 1);
+        assert_eq!(nb_rangees(LARGEUR, 6), 2);
+        assert!((2..=4).contains(&nb_rangees(LARGEUR, 14)));
+        assert_eq!(nb_rangees(LARGEUR, 15), 4);
+        assert_eq!(nb_rangees(LARGEUR, 30), 4);
+        // Marge extérieure : 16, puis 10, puis 6 quand les boutons deviennent trop étroits.
+        assert_eq!(marge_commutateur(LARGEUR, 4), 16.0);
+        assert_eq!(marge_commutateur(LARGEUR, 6), 6.0);
+        // splitRows : base + 1 sur les premières rangées.
+        assert_eq!(repartition_rangees(7, 3), vec![3, 2, 2]);
+        assert_eq!(repartition_rangees(16, 4), vec![4, 4, 4, 4]);
+        assert_eq!(repartition_rangees(5, 1), vec![5]);
+        // La vue suit : 7 onglets = 2 rangées 4 + 3, toutes les cellules dans la largeur.
+        let mut d = Donnees::default();
+        for i in 0..6 {
+            d.fournisseurs.push(Fournisseur { id: format!("f{i}"), nom: format!("F{i}"), ..Default::default() });
+        }
+        let v = visibles(&d);
+        let s = commutateur(&v, 2);
+        assert_eq!(s.zones.len(), 7);
+        let rangees: std::collections::BTreeSet<i64> = s.zones.iter().map(|(z, _)| z.y as i64).collect();
+        assert_eq!(rangees.len(), 2);
+        assert!(s.zones.iter().all(|(z, _)| z.x >= 0.0 && z.x + z.w <= LARGEUR));
+        // Une seule rangée pour 4 onglets : une seule ordonnée.
+        let mut p = Donnees::default();
+        for i in 0..3 {
+            p.fournisseurs.push(Fournisseur { id: format!("g{i}"), nom: format!("G{i}"), ..Default::default() });
+        }
+        let vp = visibles(&p);
+        let un = commutateur(&vp, 0);
+        assert_eq!(un.zones.iter().map(|(z, _)| z.y as i64).collect::<std::collections::BTreeSet<_>>().len(), 1);
+    }
+
+    #[test]
     fn synthese_apercu() {
         let d = analyser(&exemple());
         let s = synthese(&d);
@@ -1678,6 +1872,69 @@ mod tests {
         assert_eq!(plus_depensier(&visibles(&d)).unwrap().id, "ovh");
     }
 
+    #[test]
+    fn fenetre_et_mode_du_graphe_de_cout() {
+        let jours: Vec<serde_json::Value> = (1..=10).map(|j| serde_json::json!({"jour": format!("2026-12-{j:02}"), "jetons": 100 * j, "par_fournisseur": {"claude": {"eur": j as f64, "jetons": 10 * j, "requetes": 1}, "grok": {"eur": 1.0, "jetons": 5, "requetes": 1}}})).collect();
+        let per = serde_json::json!({"debut": "2026-12-01", "fin": "2026-12-10", "eur": 1.0, "total_eur": 1.0, "jetons": 1, "couverture": {"jours": 10, "sur": 10}, "abonnements": {"avec_depense": 1, "total": 1}, "tarification": {"tarifes": 1, "estimes": 0, "non_tarifes": 0, "non_mesures": 0}, "par_fournisseur": [], "par_modele": []});
+        let d = analyser(&serde_json::json!({"fournisseurs": [{"id": "claude", "nom": "Claude", "categorie": "tokens", "conso": {}, "fenetres": []}, {"id": "grok", "nom": "Grok", "categorie": "tokens", "conso": {}, "fenetres": []}],
+            "periodes": {"mois": {"debut": "2026-12-04"}},
+            "usage": {"periodes": {"tout": per}, "jours": jours}}));
+        let claude = &d.fournisseurs[0];
+        let cfg = |periode: &str, jetons: bool| Config { cout_periode: periode.into(), cout_jetons: jetons, ..Config::default() };
+        let eur_s = |c: &Config| serie_historique(Some(claude), &d, c).iter().map(|x| x.1).collect::<Vec<_>>();
+        assert_eq!(eur_s(&cfg("1", false)), vec![10.0], "aujourd'hui");
+        assert_eq!(eur_s(&cfg("7", false)).len(), 7);
+        assert_eq!(eur_s(&cfg("90", false)).len(), 10, "90 jours : tout ce qui existe");
+        assert_eq!(eur_s(&cfg("tout", false)).len(), 10);
+        assert_eq!(d.debut_mois.as_deref(), Some("2026-12-04"));
+        assert_eq!(eur_s(&cfg("mois", false)).len(), 7, "depuis le 4 décembre");
+        assert_eq!(eur_s(&cfg("7", true)), vec![40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0], "mode jetons : jetons du fournisseur");
+        assert_eq!(serie_historique(None, &d, &cfg("1", true)), vec![("2026-12-10".to_string(), 105.0)], "Aperçu : somme des fournisseurs (100 + 5)");
+        poser_config(cfg("1", true));
+        let t = |v: &Vue| v.ops.iter().filter_map(|o| if let Op::Texte { t, .. } = o { Some(t.clone()) } else { None }).collect::<Vec<_>>();
+        assert!(t(&historique(Some(claude), &d)).iter().any(|x| x.starts_with("Historique des jetons")));
+        poser_config(cfg("1", false));
+        assert!(t(&historique(Some(claude), &d)).iter().any(|x| x.starts_with("Historique des coûts")));
+        poser_config(Config::default());
+    }
+    #[test]
+    fn periodes_de_comparaison_selon_le_reglage_et_la_fenetre() {
+        let jours: Vec<serde_json::Value> = (1..=10).map(|j| serde_json::json!({"jour": format!("2026-12-{j:02}"), "jetons": 100 * j, "par_fournisseur": {"claude": {"eur": j as f64, "jetons": 10 * j, "requetes": 1}}})).collect();
+        let per = serde_json::json!({"debut": "2026-12-01", "fin": "2026-12-10", "eur": 1.0, "total_eur": 1.0, "jetons": 1, "couverture": {"jours": 10, "sur": 10}, "abonnements": {"avec_depense": 1, "total": 1}, "tarification": {"tarifes": 1, "estimes": 0, "non_tarifes": 0, "non_mesures": 0}, "par_fournisseur": [], "par_modele": []});
+        let d = analyser(&serde_json::json!({"fournisseurs": [{"id": "claude", "nom": "Claude", "categorie": "tokens", "conso": {}, "fenetres": []}],
+            "usage": {"periodes": {"tout": per}, "jours": jours}}));
+        let p = &d.fournisseurs[0];
+        let cfg = |periode: &str, on: bool| Config { cout_periode: periode.into(), cout_comparaison: on, ..Config::default() };
+        let t = |v: &Vue| v.ops.iter().filter_map(|o| if let Op::Texte { t, .. } = o { Some(t.clone()) } else { None }).collect::<Vec<_>>();
+        // Fenêtre de 10 jours : seul « 7 jours » tient strictement dedans (4 + … + 10 = 49).
+        let l = lignes_comparaison(p, &d, &cfg("tout", true));
+        assert_eq!(l.len(), 1);
+        assert!(l[0].starts_with("7 derniers jours : 49,00") && l[0].contains("490 jetons"), "{l:?}");
+        // Fenêtre de 7 jours : rien ne tient strictement dedans.
+        assert!(lignes_comparaison(p, &d, &cfg("7", true)).is_empty());
+        // Le réglage commande l'affichage dans la carte Coût.
+        poser_config(cfg("tout", false));
+        assert!(!t(&cout_avec(p, Some(&d))).iter().any(|x| x.starts_with("7 derniers jours")));
+        let h_sans = cout_avec(p, Some(&d)).h;
+        poser_config(cfg("tout", true));
+        let avec = cout_avec(p, Some(&d));
+        assert!(t(&avec).iter().any(|x| x.starts_with("7 derniers jours")));
+        assert!((avec.h - h_sans - 19.5).abs() < 1e-9, "une ligne de plus");
+        poser_config(Config::default());
+    }
+    #[test]
+    fn sous_menu_ajoute_les_graphes_de_usage() {
+        let sans = analyser(&serde_json::json!({"fournisseurs": [{"id": "claude", "nom": "Claude", "categorie": "tokens", "conso": {}, "fenetres": []}]}));
+        let avec = analyser(&serde_json::json!({"fournisseurs": [{"id": "claude", "nom": "Claude", "categorie": "tokens", "conso": {}, "fenetres": []}],
+            "usage": {"periodes": {}, "fenetres_historique": {"claude": {"jours": [{"jour": "2026-12-04", "fenetres": [{"libelle": "Weekly", "utilise_pct": 81.0}]}], "points": [{"libelle": "Weekly", "t": 1000, "utilise_pct": 81.0}]}}}}));
+        let (p0, p1) = (&sans.fournisseurs[0], &avec.fournisseurs[0]);
+        let (h0, h1) = (historique(Some(p0), &sans), historique(Some(p1), &avec));
+        assert!(h1.h > h0.h + 100.0, "plan + burndown empilés sous l'historique des coûts : {} → {}", h0.h, h1.h);
+        let t = |v: &Vue| v.ops.iter().filter_map(|o| if let Op::Texte { t, .. } = o { Some(t.clone()) } else { None }).collect::<Vec<_>>();
+        assert!(t(&h1).iter().any(|x| x.starts_with("Utilisation du plan")) && t(&h1).iter().any(|x| x.starts_with("Quota restant")));
+        assert!(!t(&h0).iter().any(|x| x.starts_with("Quota restant")), "sans usage : rien d'ajouté");
+        assert!(historique(None, &avec).h < 300.0, "l'Aperçu (tous) n'empile pas de graphe de fournisseur");
+    }
     #[test]
     fn historique_sous_menu() {
         let mut v = exemple();
@@ -1996,7 +2253,7 @@ mod tests_reglages {
         assert_eq!(idx, Some(1));
         assert_ne!(voies_avec(p, idx).0, auto.0, "la voie 1 de l'icône suit la fenêtre choisie");
         assert_eq!(voies_avec(p, idx).0, Some(30.0));
-        let cx = ContexteBande { utilise: true, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None, libelles: false, serre: false, fr: false };
+        let cx = ContexteBande { utilise: true, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None, libelles: false, serre: false, fr: false, conditionnels: vec![] };
         let a = texte_jeton("auto_pct", p, &cx).unwrap();
         let b = texte_jeton("auto_pct", p, &ContexteBande { metrique: idx, ..cx }).unwrap();
         assert_eq!((a.as_str(), b.as_str()), ("24%", "70%"), "le pourcentage de la barre suit la fenêtre choisie");
@@ -2089,7 +2346,7 @@ mod tests_reglages {
     fn historique_borne_par_la_fenetre() {
         let d = donnees();
         let nb = |v: &Vue| v.ops.iter().filter(|o| matches!(o, Op::Rect { .. })).count();
-        poser_config(Config { cout_jours: 1, ..Config::default() });
+        poser_config(Config { cout_periode: "1".into(), ..Config::default() });
         let court = historique(None, &d);
         poser_config(Config::default());
         let long = historique(None, &d);

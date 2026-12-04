@@ -64,6 +64,17 @@ pub fn plan_barre(v: &Valeurs, bande: Option<&(bool, String, Option<bool>)>, tei
     p
 }
 
+/// Icônes de la barre des menus (CodexBar `updateVisibility` / `shouldMergeIcons`) : une icône unique
+/// (`None`, avec sélecteur) si « Fusionner les icônes » est actif ET qu'au moins deux fournisseurs sont
+/// activés ; sinon un NSStatusItem par fournisseur activé (`Some(id)`), ou une icône unique sans
+/// fournisseur activé.
+pub fn plan_items(fusion: bool, actifs: &[String]) -> Vec<Option<String>> {
+    if actifs.is_empty() || (fusion && actifs.len() > 1) {
+        return vec![None];
+    }
+    actifs.iter().map(|id| Some(id.clone())).collect()
+}
+
 /// Ligne « Coût » du menu : visible si le suivi est actif et qu'un fournisseur est choisi ; avec ou sans sous-menu.
 pub fn plan_cout(suivi: bool, sous_menu: bool, fiche: bool) -> (bool, bool) {
     let visible = suivi && fiche;
@@ -81,6 +92,24 @@ pub fn action_lien(id: u16) -> Option<ActionLien> {
         crate::reglages::L_ACTUALISER => Some(ActionLien::Actualiser),
         _ => None,
     }
+}
+
+/// Fuseau par défaut des statistiques et fuseaux admis par `/api/barre?fuseau=` (réponse 400 `pris_en_charge`).
+pub const FUSEAU_DEFAUT: &str = "Europe/Brussels";
+pub const FUSEAUX: &[&str] = &["UTC", "Etc/UTC", "GMT", "Europe/Brussels", "Europe/Paris", "Europe/Berlin", "Europe/Amsterdam", "Europe/Madrid", "Europe/Rome", "Europe/Zurich", "Europe/Vienna", "Europe/Luxembourg", "Europe/Stockholm", "Europe/Oslo", "Europe/Copenhagen", "Europe/Warsaw", "Europe/Prague", "Europe/London", "Europe/Dublin", "Europe/Lisbon", "Europe/Athens", "Europe/Helsinki", "Europe/Kyiv", "Europe/Moscow", "Europe/Istanbul", "America/New_York", "America/Toronto", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Vancouver", "America/Phoenix", "America/Sao_Paulo", "America/Argentina/Buenos_Aires", "America/Mexico_City", "Asia/Tokyo", "Asia/Seoul", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "Asia/Kolkata", "Asia/Dubai", "Asia/Bangkok", "Australia/Sydney", "Australia/Melbourne", "Australia/Brisbane", "Pacific/Auckland", "Africa/Johannesburg", "Africa/Cairo"];
+/// Fuseau du Mac d'après la cible de `/etc/localtime` (« …/zoneinfo/Europe/Paris ») ; `None` s'il n'est pas admis par l'API.
+pub fn fuseau_systeme(cible: &str) -> Option<String> {
+    let z = cible.trim().rsplit_once("zoneinfo/")?.1;
+    FUSEAUX.contains(&z).then(|| z.to_string())
+}
+/// Fuseau demandé : celui du réglage s'il est admis, sinon le défaut.
+pub fn fuseau_choisi(reglage: &str) -> String {
+    if FUSEAUX.contains(&reglage) { reglage.to_string() } else { FUSEAU_DEFAUT.to_string() }
+}
+/// URL de `/api/barre` : `?fuseau=` seulement pour un fuseau admis différent du défaut.
+pub fn url_barre(base: &str, reglage: &str) -> String {
+    let f = fuseau_choisi(reglage);
+    if f == FUSEAU_DEFAUT { format!("{base}/api/barre") } else { format!("{base}/api/barre?fuseau={f}") }
 }
 
 /// Une zone réagit-elle au survol ? (réglage « survol_cartes » et zones qui s'allument.)
@@ -126,6 +155,30 @@ mod tests {
     }
     fn notif() -> Notif {
         Notif { titre: "Claude".into(), texte: "Quota \"bas\"".into() }
+    }
+
+    #[test]
+    fn icones_fusionnees_ou_une_par_fournisseur() {
+        let ids = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let trois = ids(&["claude", "codex", "ovh"]);
+        // Fusion (défaut) et au moins deux fournisseurs : un seul item, avec sélecteur.
+        let fusion = vals(&[]).bool("fusionner_icones");
+        assert!(fusion, "fusion par défaut");
+        assert_eq!(plan_items(fusion, &trois), vec![None]);
+        // Non fusionné : un item par fournisseur activé, dans l'ordre, chacun lié à son fournisseur.
+        let non = vals(&[("fusionner_icones", "0")]).bool("fusionner_icones");
+        assert!(!non);
+        let p = plan_items(non, &trois);
+        assert_eq!(p.len(), 3);
+        assert_eq!(p, vec![Some("claude".to_string()), Some("codex".to_string()), Some("ovh".to_string())]);
+        // Un seul fournisseur activé : item propre à ce fournisseur, quel que soit le réglage.
+        assert_eq!(plan_items(true, &ids(&["claude"])), vec![Some("claude".to_string())]);
+        // Aucun fournisseur activé : une icône de repli, dans les deux modes.
+        assert_eq!(plan_items(true, &[]), vec![None]);
+        assert_eq!(plan_items(false, &[]), vec![None]);
+        // Le nombre d'items créés suit le réglage.
+        assert_eq!(plan_items(true, &trois).len(), 1);
+        assert_eq!(plan_items(false, &trois).len(), 3);
     }
 
     #[test]
@@ -194,6 +247,21 @@ mod tests {
         assert_eq!(action_lien(crate::reglages::L_QUITTER), Some(ActionLien::Quitter));
         assert_eq!(action_lien(crate::reglages::L_ACTUALISER), Some(ActionLien::Actualiser));
         assert_eq!(action_lien(crate::reglages::L_SERVEUR), None);
+    }
+    #[test]
+    fn fuseau_des_statistiques() {
+        assert_eq!(fuseau_systeme("/var/db/timezone/zoneinfo/Europe/Paris").as_deref(), Some("Europe/Paris"));
+        assert_eq!(fuseau_systeme("/usr/share/zoneinfo/America/Argentina/Buenos_Aires\n").as_deref(), Some("America/Argentina/Buenos_Aires"));
+        assert_eq!(fuseau_systeme("/var/db/timezone/zoneinfo/Antarctica/Troll"), None, "fuseau hors liste de l'API : pas de bouton qui provoquerait un 400");
+        assert_eq!(fuseau_systeme("n'importe quoi"), None);
+        assert_eq!(fuseau_choisi("Asia/Tokyo"), "Asia/Tokyo");
+        assert_eq!(fuseau_choisi("Nope/Zone"), FUSEAU_DEFAUT);
+        assert_eq!(fuseau_choisi(""), FUSEAU_DEFAUT);
+        assert_eq!(url_barre("https://g", ""), "https://g/api/barre", "défaut : pas de paramètre");
+        assert_eq!(url_barre("https://g", "Europe/Brussels"), "https://g/api/barre");
+        assert_eq!(url_barre("https://g", "America/New_York"), "https://g/api/barre?fuseau=America/New_York");
+        assert_eq!(url_barre("https://g", "x; rm -rf"), "https://g/api/barre", "valeur inconnue : repli, jamais injectée dans l'URL");
+        assert!(FUSEAUX.contains(&FUSEAU_DEFAUT) && FUSEAUX.len() == 49);
     }
     #[test]
     fn survol_coupe_ou_allume() {
