@@ -206,7 +206,10 @@ pub fn corps(maj_s: i64, relevés: &[Releve]) -> Value {
                 .fenetres
                 .iter()
                 .map(|w| {
-                    let mut o = json!({"libelle": w.libelle, "utilise_pct": w.utilise_pct, "duree_min": w.duree_min});
+                    let mut o = json!({"libelle": w.libelle, "utilise_pct": w.utilise_pct});
+                    if w.duree_min > 0 {
+                        o["duree_min"] = json!(w.duree_min); // le serveur refuse 0 (1 à 525 600)
+                    }
                     if let Some(x) = w.remise {
                         o["remise"] = json!(iso_z(x));
                     }
@@ -504,6 +507,13 @@ mod tests {
         assert_eq!(f["lignes"][0]["secondaire"], "resets soon");
         assert!(f["lignes"][1].get("secondaire").is_none());
         assert!(f.get("erreur").is_none());
+    }
+
+    #[test]
+    fn duree_nulle_omise() {
+        let r = analyser_cli(r#"[{"provider":"grok","usage":{"primary":{"usedPercent":10}}}]"#, 0).unwrap();
+        assert_eq!(r[0].usage.fenetres[0].duree_min, 0);
+        assert!(corps(0, &r)["fournisseurs"][0]["fenetres"][0].get("duree_min").is_none());
     }
 
     #[test]
