@@ -193,7 +193,7 @@ impl Valeurs {
                 }
             }
         }
-        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition", "bandes_fournisseur"] {
+        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition", "bandes_fournisseur", "ordre_precedent"] {
             if let Some(v) = mag.lire(cle) {
                 m.insert(cle.to_string(), v);
             }
@@ -574,6 +574,31 @@ pub fn bande_retirer(b: &mut Vec<String>, i: usize) {
 
 // ───────────────────────────── fournisseurs : masque et ordre locaux ─────────────────────────────
 
+/// Écritures réelles d'un changement de réglage `cle=valeur` : l'ordre des fournisseurs garde sa
+/// version précédente (réglage libre `ordre_precedent`) pour « Undo » ; `annuler_ordre` la restaure.
+pub fn ecritures(v: &Valeurs, cle: &str, valeur: &str) -> Vec<(String, String)> {
+    let paire = |k: &str, x: &str| (k.to_string(), x.to_string());
+    match cle {
+        "ordre_local" if v.texte("ordre_local") != valeur => vec![paire("ordre_precedent", &format!("={}", v.texte("ordre_local"))), paire("ordre_local", valeur)],
+        "annuler_ordre" => match v.texte("ordre_precedent").strip_prefix('=') {
+            Some(prec) => vec![paire("ordre_local", prec), paire("ordre_precedent", "")],
+            None => vec![],
+        },
+        _ => vec![paire(cle, valeur)],
+    }
+}
+/// Entrées du menu « filtre » de la liste des fournisseurs : (titre, « clé=valeur », coché).
+pub fn entrees_filtre(v: &Valeurs, l: Lang) -> Vec<(String, String, bool)> {
+    let seul = v.bool("seulement_actifs");
+    let mut e = vec![
+        (t("Only show enabled providers", l), format!("seulement_actifs={}", if seul { "0" } else { "1" }), seul),
+        (t("Restore default order", l), "ordre_local=".to_string(), false),
+    ];
+    if v.texte("ordre_precedent").starts_with('=') {
+        e.push((t("Undo", l), "annuler_ordre=1".to_string(), false));
+    }
+    e
+}
 /// Applique l'ordre local (`ordre`, ids) puis écarte les ids masqués ; les ids hors `ordre`
 /// gardent leur ordre d'origine, après ceux de la liste.
 pub fn ordonner(ids: &[String], ordre: &[String], masques: &[String], seulement_visibles: bool) -> Vec<String> {
@@ -919,6 +944,38 @@ mod tests {
         let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None, libelles: false, serre: false, fr: false, conditionnels: vec![] };
         assert_eq!(bande_texte(&bande_pour(&v2, "claude"), &p, &cx).1, "76%\n60%");
         assert!(JETONS.iter().any(|j| j.0 == "saut"));
+    }
+    #[test]
+    fn ordre_des_fournisseurs_restaurer_et_annuler() {
+        let ids: Vec<String> = ["a", "b", "c"].iter().map(|s| s.to_string()).collect();
+        let mut m: HashMap<String, String> = HashMap::new();
+        let appliquer = |m: &mut HashMap<String, String>, cle: &str, val: &str| {
+            let v = Valeurs::charge(m);
+            for (k, x) in ecritures(&v, cle, val) {
+                m.insert(k, x);
+            }
+        };
+        let ordre = |m: &HashMap<String, String>| { let v = Valeurs::charge(m); ordonner(&ids, &v.liste("ordre_local"), &[], false) };
+        let entrees = |m: &HashMap<String, String>| entrees_filtre(&Valeurs::charge(m), Lang::En).into_iter().map(|e| e.1).collect::<Vec<_>>();
+        assert_eq!(entrees(&m), vec!["seulement_actifs=1", "ordre_local="], "pas d'Undo avant un changement d'ordre");
+        appliquer(&mut m, "ordre_local", "c,a,b");
+        assert_eq!(ordre(&m), vec!["c", "a", "b"]);
+        assert!(entrees(&m).contains(&"annuler_ordre=1".to_string()), "Undo apparaît après un changement");
+        appliquer(&mut m, "ordre_local", "b,c,a");
+        appliquer(&mut m, "annuler_ordre", "1");
+        assert_eq!(ordre(&m), vec!["c", "a", "b"], "Undo : retour à l'ordre précédent");
+        assert!(!entrees(&m).contains(&"annuler_ordre=1".to_string()), "un seul niveau d'annulation");
+        appliquer(&mut m, "annuler_ordre", "1");
+        assert_eq!(ordre(&m), vec!["c", "a", "b"], "Undo sans historique : rien");
+        // « Restore default order » = ordre vide, annulable lui aussi.
+        let (_, restaurer, _) = entrees_filtre(&Valeurs::charge(&m), Lang::En).remove(1);
+        let (cle, val) = restaurer.split_once('=').unwrap();
+        appliquer(&mut m, cle, val);
+        assert_eq!(ordre(&m), vec!["a", "b", "c"], "ordre d'origine");
+        appliquer(&mut m, "annuler_ordre", "1");
+        assert_eq!(ordre(&m), vec!["c", "a", "b"], "Undo après restauration");
+        appliquer(&mut m, "ordre_local", "c,a,b");
+        assert!(!entrees(&m).is_empty() && ecritures(&Valeurs::charge(&m), "ordre_local", "c,a,b").len() == 1, "valeur inchangée : pas d'historique parasite");
     }
     #[test]
     fn libelles_et_espacement_de_la_bande() {

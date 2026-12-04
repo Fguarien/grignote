@@ -669,7 +669,14 @@ fn poser(cle: &str, valeur: &str) {
         poser_alerte_val(valeur);
         return;
     }
-    const LIBRES: [&str; 14] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition", "bandes_fournisseur"];
+    if matches!(cle, "ordre_local" | "annuler_ordre") {
+        for (k, x) in reglages::ecritures(&vals(), cle, valeur) {
+            Defauts.ecrire(&k, &x);
+        }
+        apres_changement("ordre_local");
+        return;
+    }
+    const LIBRES: [&str; 15] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition", "bandes_fournisseur", "ordre_precedent"];
     if LIBRES.contains(&cle) {
         Defauts.ecrire(cle, valeur);
     } else if !reglages::ecrire(&mut Defauts, cle, valeur) {
@@ -1037,11 +1044,7 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
         }
         Zone::Filtre => {
             let l = lang();
-            let seul = v.bool("seulement_actifs");
-            let items = vec![
-                (reglages::t("Only show enabled providers", l), format!("seulement_actifs={}", if seul { "0" } else { "1" }), seul),
-                (reglages::t("Restore default order", l), "ordre_local=".to_string(), false),
-            ];
+            let items = reglages::entrees_filtre(&v, l);
             menu_local(vue, carte::r(zone.x - 160.0, zone.y, zone.w, zone.h), &items);
             return;
         }
