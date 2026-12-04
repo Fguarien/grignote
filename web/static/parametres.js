@@ -15,6 +15,15 @@
   var pane = 'general';   // volet de la barre latérale
   var filtre = null;      // id d'un compte : volet Fournisseurs réduit à ce compte
 
+  var catCB = null;       // catalogue des fournisseurs de CodexBar (static/catalogue-codexbar.json), chargé à la demande
+  function chargerCatalogueCB() {
+    if (catCB !== null) return;
+    catCB = [];
+    fetch('/static/catalogue-codexbar.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (l) { catCB = l; dessiner(); }).catch(function () {});
+  }
+  var MODES = { api: 'p.cb.mode.api', web: 'p.cb.mode.web', cli: 'p.cb.mode.cli', oauth: 'p.cb.mode.oauth', local: 'p.cb.mode.local' };
+
   function copie(x) { return JSON.parse(JSON.stringify(x)); }
   function slug(s) {
     return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28) || 'x';
@@ -94,9 +103,48 @@
 
   function nomSep(c) { return G().langue() === 'fr' ? c.nom_fr : c.nom_en; }
 
+  function lienNote(n) {
+    var q = el('p', 'g-muet'); var a = el('a', null, n.texte); a.href = n.lien; a.target = '_blank'; a.rel = 'noopener'; q.appendChild(a); return q;
+  }
+
+  // Ce qu'il faut faire pour qu'un fournisseur de CodexBar remonte, d'après son mode d'authentification.
+  function consigneCB(f) {
+    var notes = [], commandes = [];
+    if (f.modes.indexOf('api') >= 0) {
+      if (f.variables.length) f.variables.forEach(function (v) { commandes.push('printf \'%s\' "$VALEUR" | set-secret collector-host/grignote ' + v + ' --maintenant'); });
+      else notes.push({ texte: T('p.cb.var.inconnue') });
+    }
+    if (f.modes.indexOf('web') >= 0) notes.push({ texte: T('p.cb.connexion'), lien: '/connexion/' });
+    if (f.modes.some(function (m) { return m === 'cli' || m === 'oauth' || m === 'local'; })) notes.push({ texte: T('p.cb.relais') });
+    if (!f.modes.length) notes.push({ texte: T('p.cb.mode.inconnu') });
+    notes.push({ texte: f.active ? T('p.cb.active') : T('p.cb.activation') + ' ' + f.activation });
+    return { requise: commandes.length > 0, commandes: commandes, notes: notes };
+  }
+
+  function panneauCB(f, dejaLa) {
+    var d = el('div', 'g-p-cb');
+    var t = el('div', 'g-p-cb-tete');
+    if (f.icone) { var im = el('img'); im.src = '/icons/' + f.id + '.svg'; im.alt = ''; im.width = 22; im.height = 22; t.appendChild(im); }
+    t.appendChild(el('strong', null, f.nom));
+    t.appendChild(el('small', 'g-muet', f.id));
+    d.appendChild(t);
+    var m = el('p', 'g-p-modes');
+    (f.modes.length ? f.modes : []).forEach(function (x) { m.appendChild(el('span', 'g-p-mode', T(MODES[x]))); });
+    if (!f.modes.length) m.appendChild(el('span', 'g-p-mode', T('p.cb.mode.inconnu')));
+    d.appendChild(m);
+    if (f.aide) d.appendChild(el('p', 'g-muet', f.aide));
+    if (f.doc) d.appendChild(el('p', 'g-muet', f.doc));
+    if (dejaLa) d.appendChild(el('p', 'g-erreur', T('p.cb.deja')));
+    var c = consigneCB(f);
+    c.commandes.forEach(function (cmd) { d.appendChild(el('code', 'g-p-code', cmd)); });
+    c.notes.forEach(function (n) { d.appendChild(n.lien ? lienNote(n) : el('p', 'g-muet', n.texte)); });
+    return d;
+  }
+
   function consigne(c) {
     var d = el('details', 'g-p-cle');
     d.appendChild(el('summary', null, c.cle.requise ? T('p.cle.requise') : T('p.cle.aucune')));
+    (c.cle.notes || []).forEach(function (n) { d.appendChild(n.lien ? lienNote(n) : el('p', 'g-muet', n.texte)); });
     if (c.cle.requise) {
       d.appendChild(el('p', 'g-muet', T('p.cle.aide')));
       c.cle.commandes.forEach(function (cmd) { d.appendChild(el('code', 'g-p-code', cmd)); });
@@ -144,9 +192,15 @@
     s.appendChild(tab);
 
     if (filtre) return s;
-    // Ajout d'un compte : nom, séparation, source du relevé. Pas de clé ici.
+    // Ajout d'un compte : un fournisseur de CodexBar (même liste, mêmes noms) ou « Custom ». Pas de clé ici.
+    chargerCatalogueCB();
     var f = el('form', 'g-p-ajout');
     f.appendChild(el('h3', null, T('p.ajouter')));
+    var choix = el('select', 'g-p-champ');
+    choix.setAttribute('aria-label', T('p.cb.fournisseur'));
+    var o0 = el('option', null, T('p.cb.custom')); o0.value = ''; choix.appendChild(o0);
+    (catCB || []).forEach(function (x) { var o = el('option', null, x.nom + ' (' + x.id + ')'); o.value = x.id; choix.appendChild(o); });
+    var info = el('div', 'g-p-cb-info');
     var nom = champ('text', '', T('p.nom.ph'), function () {}, T('p.nom'));
     var src = selection([['codexbar', T('p.src.codexbar')], ['famille', T('p.src.famille')]], 'codexbar', function () {}, T('p.src'));
     var ident = champ('text', '', T('p.src.id.ph'), function () {}, T('p.src.id'));
@@ -154,18 +208,40 @@
     var ok = el('button', 'btn btn--ghost', T('p.ajouter.bouton'));
     ok.type = 'submit';
     var err = el('small', 'g-erreur');
-    f.appendChild(nom); f.appendChild(src); f.appendChild(ident); f.appendChild(sep); f.appendChild(ok); f.appendChild(err);
+    f.appendChild(choix); f.appendChild(info); f.appendChild(nom); f.appendChild(src); f.appendChild(ident); f.appendChild(sep); f.appendChild(ok); f.appendChild(err);
     f.appendChild(el('small', 'g-muet', T('p.ajouter.aide')));
+    function courant() { return (catCB || []).filter(function (x) { return x.id === choix.value; })[0] || null; }
+    function majChoix() {
+      var fx = courant();
+      info.textContent = '';
+      src.style.display = ident.style.display = fx ? 'none' : '';
+      if (fx) {
+        nom.value = fx.nom;
+        info.appendChild(panneauCB(fx, etat.catalogue.some(function (c) { return c.id === fx.id && !c._retire; })));
+      }
+    }
+    choix.onchange = majChoix;
+    majChoix();
     f.onsubmit = function (ev) {
       ev.preventDefault();
-      var n = nom.value.trim(), i = ident.value.trim().toLowerCase();
+      var fx = courant();
+      var n = nom.value.trim(), i = fx ? fx.id : ident.value.trim().toLowerCase();
       if (!n || !/^[a-z0-9][a-z0-9._-]{0,39}$/.test(i) || i.indexOf('..') >= 0) { err.textContent = T('p.ajouter.invalide'); return; }
-      var id = slug(n), base = id, k = 2;
-      while (etat.catalogue.some(function (c) { return c.id === id; })) id = base + '-' + (k++);
-      var o = { id: id, nom_releve: null, nom: n, icone: null, categorie_origine: null, categorie: sep.value, masque: false, supprime: false,
-        personnalise: true, erreur: null, cle: { requise: true, commandes: ['printf \'%s\' "$VALEUR" | set-secret collector-host/grignote <VARIABLE_DU_FOURNISSEUR> --maintenant'] },
-        _nom: n, _cat: sep.value, _masque: false, _supprime: false };
-      o[src.value] = i;
+      var id, o;
+      if (fx) {
+        if (etat.catalogue.some(function (c) { return c.id === fx.id && !c._retire; })) { err.textContent = T('p.cb.deja'); return; }
+        id = fx.id;
+        o = { id: id, nom_releve: null, nom: n, icone: fx.icone ? 'icons/' + fx.id + '.svg' : null, categorie_origine: null, categorie: sep.value,
+          masque: false, supprime: false, personnalise: true, erreur: null, cle: consigneCB(fx), codexbar: fx.id,
+          _nom: n, _cat: sep.value, _masque: false, _supprime: false };
+      } else {
+        id = slug(n); var base = id, k = 2;
+        while (etat.catalogue.some(function (c) { return c.id === id; })) id = base + '-' + (k++);
+        o = { id: id, nom_releve: null, nom: n, icone: null, categorie_origine: null, categorie: sep.value, masque: false, supprime: false,
+          personnalise: true, erreur: null, cle: { requise: true, commandes: ['printf \'%s\' "$VALEUR" | set-secret collector-host/grignote <VARIABLE_DU_FOURNISSEUR> --maintenant'] },
+          _nom: n, _cat: sep.value, _masque: false, _supprime: false };
+        o[src.value] = i;
+      }
       etat.catalogue.push(o);
       marquer(); dessiner();
     };
