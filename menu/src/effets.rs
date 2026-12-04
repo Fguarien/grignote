@@ -64,6 +64,17 @@ pub fn plan_barre(v: &Valeurs, bande: Option<&(bool, String, Option<bool>)>, tei
     p
 }
 
+/// Icônes de la barre des menus (CodexBar `updateVisibility` / `shouldMergeIcons`) : une icône unique
+/// (`None`, avec sélecteur) si « Fusionner les icônes » est actif ET qu'au moins deux fournisseurs sont
+/// activés ; sinon un NSStatusItem par fournisseur activé (`Some(id)`), ou une icône unique sans
+/// fournisseur activé.
+pub fn plan_items(fusion: bool, actifs: &[String]) -> Vec<Option<String>> {
+    if actifs.is_empty() || (fusion && actifs.len() > 1) {
+        return vec![None];
+    }
+    actifs.iter().map(|id| Some(id.clone())).collect()
+}
+
 /// Ligne « Coût » du menu : visible si le suivi est actif et qu'un fournisseur est choisi ; avec ou sans sous-menu.
 pub fn plan_cout(suivi: bool, sous_menu: bool, fiche: bool) -> (bool, bool) {
     let visible = suivi && fiche;
@@ -144,6 +155,30 @@ mod tests {
     }
     fn notif() -> Notif {
         Notif { titre: "Claude".into(), texte: "Quota \"bas\"".into() }
+    }
+
+    #[test]
+    fn icones_fusionnees_ou_une_par_fournisseur() {
+        let ids = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let trois = ids(&["claude", "codex", "ovh"]);
+        // Fusion (défaut) et au moins deux fournisseurs : un seul item, avec sélecteur.
+        let fusion = vals(&[]).bool("fusionner_icones");
+        assert!(fusion, "fusion par défaut");
+        assert_eq!(plan_items(fusion, &trois), vec![None]);
+        // Non fusionné : un item par fournisseur activé, dans l'ordre, chacun lié à son fournisseur.
+        let non = vals(&[("fusionner_icones", "0")]).bool("fusionner_icones");
+        assert!(!non);
+        let p = plan_items(non, &trois);
+        assert_eq!(p.len(), 3);
+        assert_eq!(p, vec![Some("claude".to_string()), Some("codex".to_string()), Some("ovh".to_string())]);
+        // Un seul fournisseur activé : item propre à ce fournisseur, quel que soit le réglage.
+        assert_eq!(plan_items(true, &ids(&["claude"])), vec![Some("claude".to_string())]);
+        // Aucun fournisseur activé : une icône de repli, dans les deux modes.
+        assert_eq!(plan_items(true, &[]), vec![None]);
+        assert_eq!(plan_items(false, &[]), vec![None]);
+        // Le nombre d'items créés suit le réglage.
+        assert_eq!(plan_items(true, &trois).len(), 1);
+        assert_eq!(plan_items(false, &trois).len(), 3);
     }
 
     #[test]

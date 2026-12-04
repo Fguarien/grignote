@@ -741,7 +741,7 @@ impl<'a> Colonne<'a> {
         self.disposition();
         let t = self.t("section_combined_icon");
         self.titre(&t);
-        self.groupe(vec![Rang::Info(self.t("merge_icons_title"), self.t("always_merged")), Rang::Reglage(id_de("source_icone") as usize)]);
+        self.groupe(vec![Rang::Reglage(id_de("fusionner_icones") as usize), Rang::Reglage(id_de("source_icone") as usize)]);
     }
 
     /// Choix du fournisseur, aperçu, bande éditable et palette de jetons.

@@ -163,8 +163,18 @@ fn ligne_vue(menu: Id, vue: carte::Vue) -> (Id, Id) {
 /// Structure du menu, posée UNE fois : [corps = onglets + carte] [Coût + sous-menu] [pied natif].
 /// Ensuite tout changement (onglet, données, préférences) remplace le contenu des vues en place :
 /// pas de nouveau NSMenu, pas de fermeture-réouverture, pas de réseau (comme CodexBar).
-fn construire() {
-    let item = ETAT.lock().unwrap().item as Id;
+/// Contenu d'un menu de barre : ses vues et ses lignes natives.
+struct Corps {
+    menu: Id,
+    it_corps: Id,
+    v_corps: Id,
+    it_cout: Id,
+    v_cout: Id,
+    it_refresh: Id,
+    it_statut: Id,
+}
+
+fn fabrique_menu() -> Corps {
     let menu = alloc_init("NSMenu");
     send!((), menu, "setAutoenablesItems:", bool: false);
     m1(menu, "setDelegate:", ETAT.lock().unwrap().ctl as Id);
@@ -191,15 +201,21 @@ fn construire() {
             k += 1;
         }
     }
-    m1(item, "setMenu:", menu);
+    Corps { menu, it_corps, v_corps, it_cout, v_cout, it_refresh, it_statut }
+}
+
+fn construire() {
+    let item = ETAT.lock().unwrap().item as Id;
+    let c = fabrique_menu();
+    m1(item, "setMenu:", c.menu);
     let mut s = ETAT.lock().unwrap();
-    s.menu = menu as usize;
-    s.it_corps = it_corps as usize;
-    s.v_corps = v_corps as usize;
-    s.it_cout = it_cout as usize;
-    s.v_cout = v_cout as usize;
-    s.it_refresh = it_refresh as usize;
-    s.it_statut = it_statut as usize;
+    s.menu = c.menu as usize;
+    s.it_corps = c.it_corps as usize;
+    s.v_corps = c.v_corps as usize;
+    s.it_cout = c.it_cout as usize;
+    s.v_cout = c.v_cout as usize;
+    s.it_refresh = c.it_refresh as usize;
+    s.it_statut = c.it_statut as usize;
 }
 
 /// Titre d'une ligne du pied de menu dans la langue choisie (le français est celui de `carte`).
@@ -297,8 +313,93 @@ fn maj_vues() {
             bulle = format!("{bulle}\n⚠ {}", statuts.join("\n⚠ "));
         }
     }
+    habiller_bouton(item, icone, tint, &bulle, bande_barre.as_ref(), &v);
+    synchroniser_items(donnees.as_ref(), &v, now, en_cours);
+    ETAT.lock().unwrap().h_corps = h;
+    let ms = t0.elapsed().as_secs_f64() * 1000.0;
+    if ms > 8.0 || std::env::var("GRIGNOTE_AUTOTEST").is_ok() {
+        crate::relais::journal(&format!("maj_vues : {ms:.1} ms (lent)"));
+    }
+}
+
+/// Une icône de barre par fournisseur (mode « Fusionner les icônes » désactivé).
+struct Extra {
+    id: String,
+    item: usize,
+    it_corps: usize,
+    v_corps: usize,
+    it_cout: usize,
+    v_cout: usize,
+}
+static EXTRAS: Mutex<Vec<Extra>> = Mutex::new(Vec::new());
+
+/// Ajuste les NSStatusItem au plan (`effets::plan_items`) : l'icône unique quand les icônes sont
+/// fusionnées, sinon une icône par fournisseur activé, chacune avec son menu (la carte du fournisseur,
+/// sans sélecteur) ; puis rafraîchit leur contenu.
+fn synchroniser_items(d: Option<&carte::Donnees>, v: &Valeurs, now: i64, en_cours: bool) {
+    let Some(d) = d else { return };
+    let vis = carte::visibles(d);
+    let actifs: Vec<String> = vis.iter().map(|p| p.id.clone()).collect();
+    let plan = crate::effets::plan_items(v.bool("fusionner_icones"), &actifs);
+    let fusion = plan.len() == 1 && plan[0].is_none();
+    let principal = ETAT.lock().unwrap().item as Id;
+    send!((), principal, "setVisible:", bool: fusion);
+    let mut extras = EXTRAS.lock().unwrap();
+    extras.retain(|e| {
+        let garde = plan.iter().any(|x| x.as_deref() == Some(e.id.as_str()));
+        if !garde {
+            let bar = m0(cls("NSStatusBar"), "systemStatusBar");
+            m1(bar, "removeStatusItem:", e.item as Id);
+        }
+        garde
+    });
+    for id in plan.iter().flatten() {
+        if extras.iter().any(|e| &e.id == id) {
+            continue;
+        }
+        let bar = m0(cls("NSStatusBar"), "systemStatusBar");
+        let item = send!(Id, bar, "statusItemWithLength:", f64: -1.0);
+        let _: Id = m0(item, "retain");
+        let c = fabrique_menu();
+        m1(item, "setMenu:", c.menu);
+        crate::relais::journal(&format!("icône de barre : NSStatusItem créé pour {id}"));
+        extras.push(Extra { id: id.clone(), item: item as usize, it_corps: c.it_corps as usize, v_corps: c.v_corps as usize, it_cout: c.it_cout as usize, v_cout: c.v_cout as usize });
+    }
+    let cfg = carte::config();
+    for e in extras.iter() {
+        let Some(p) = vis.iter().find(|p| p.id == e.id).copied() else { continue };
+        let vue = carte::carte(p, d, now, en_cours);
+        dessin::remplacer(e.v_corps as Id, vue);
+        m1(e.it_corps as Id, "setView:", e.v_corps as Id);
+        let (visible, sous_menu) = crate::effets::plan_cout(cfg.cout, cfg.cout_sous_menu, true);
+        if visible {
+            dessin::remplacer(e.v_cout as Id, carte::cout(p));
+            send!((), e.it_cout as Id, "setHidden:", bool: false);
+            if sous_menu {
+                let sous = alloc_init("NSMenu");
+                ligne_vue(sous, carte::historique(Some(p), d));
+                m1(e.it_cout as Id, "setSubmenu:", sous);
+            } else {
+                m1(e.it_cout as Id, "setSubmenu:", NIL);
+            }
+        } else {
+            send!((), e.it_cout as Id, "setHidden:", bool: true);
+        }
+        let fens: Vec<String> = p.fenetres.iter().map(|w| w.libelle.clone()).collect();
+        let (h, b) = carte::voies_avec(p, reglages::metrique_index(&v.liste("metrique_fenetre"), &p.id, &fens));
+        let inv = |x: Option<f64>| if v.bool("icone_utilise") { x.map(|y| 100.0 - y) } else { x };
+        let icone = carte::icone_barre(inv(h), inv(b), d.fraiche);
+        let bande = bande_de(p, v);
+        let bulle = format!("Grignote — {} : {} restant", p.nom, h.map(carte::pct).unwrap_or_default());
+        habiller_bouton(e.item as Id, icone, Some(carte::teinte(p)), &bulle, Some(&bande), v);
+    }
+}
+
+/// Icône, titre et bulle du bouton d'un NSStatusItem (le même rendu pour l'icône unique et pour
+/// chaque icône par fournisseur).
+fn habiller_bouton(item: Id, icone: carte::Vue, tint: Option<carte::Coul>, bulle: &str, bande_barre: Option<&(bool, String, Option<bool>)>, v: &Valeurs) {
     let bouton = m0(item, "button");
-    let plan_b = crate::effets::plan_barre(&v, bande_barre.as_ref(), tint.is_some());
+    let plan_b = crate::effets::plan_barre(v, bande_barre, tint.is_some());
     let icone = carte::icone_teinte(icone, if plan_b.colore { tint } else { None }, plan_b.contraste);
     let colore = plan_b.colore && tint.is_some();
     m1(bouton, "setImage:", if colore { dessin::icone_barre_couleur(&icone) } else { dessin::icone_barre(&icone) });
@@ -323,12 +424,7 @@ fn maj_vues() {
         let at = send!(Id, m0(cls("NSAttributedString"), "alloc"), "initWithString:attributes:", Id: nss(&titre), Id: attrs);
         m1(bouton, "setAttributedTitle:", at);
     }
-    m1(bouton, "setToolTip:", nss(&bulle));
-    ETAT.lock().unwrap().h_corps = h;
-    let ms = t0.elapsed().as_secs_f64() * 1000.0;
-    if ms > 8.0 || std::env::var("GRIGNOTE_AUTOTEST").is_ok() {
-        crate::relais::journal(&format!("maj_vues : {ms:.1} ms (lent)"));
-    }
+    m1(bouton, "setToolTip:", nss(bulle));
 }
 
 fn reconstruire() {
@@ -445,10 +541,15 @@ fn bande_pour(d: &carte::Donnees, v: &Valeurs) -> Option<(bool, String, Option<b
     let source = if v.texte("source_icone") == "selection" { vis.iter().find(|p| p.id == choisi).copied().or_else(|| carte::pour_icone(&vis)) } else { carte::pour_icone(&vis) };
     let voulu = v.texte("barre_fournisseur");
     let p = vis.iter().find(|p| p.id == voulu).copied().or(source)?;
+    Some(bande_de(p, v))
+}
+
+/// Bande de la barre d'un fournisseur donné : (icône dans la bande ?, texte, déficit ?).
+fn bande_de(p: &carte::Fournisseur, v: &Valeurs) -> (bool, String, Option<bool>) {
     let cx = reglages::ContexteBande { utilise: v.bool("icone_utilise"), rythme_signe_deficit: v.texte("signe_rythme") == "deficit", now: maintenant(), cout_fenetre: p.j30, libelles: v.bool("barre_libelles"), serre: v.texte("barre_espace") == "serre", fr: v.langue(systeme_fr()) == reglages::Lang::Fr, conditionnels: reglages::conditionnels(v), metrique: reglages::metrique_index(&v.liste("metrique_fenetre"), &p.id, &p.fenetres.iter().map(|w| w.libelle.clone()).collect::<Vec<_>>()) };
     let (icone, texte) = reglages::bande_texte(&reglages::bande_pour(v, &p.id), p, &cx);
     let deficit = p.fenetres.first().and_then(|w| w.ecart).map(|e| e > 0.0);
-    Some((icone, texte, deficit))
+    (icone, texte, deficit)
 }
 fn apercu_bande(d: &carte::Donnees, v: &Valeurs) -> String {
     bande_pour(d, v).map(|(icone, t, _)| format!("{}{}", if icone { "◼ " } else { "" }, t)).unwrap_or_default()

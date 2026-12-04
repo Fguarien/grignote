@@ -110,6 +110,7 @@ pub const DEFS: &[Def] = &[
     b("barre_couleur_fournisseur", k("Color by provider"), None, false),
     ch("source_icone", k("combined_icon_source_title"), Some(k("combined_icon_source_subtitle")), O_SOURCE, "max"),
     b("icone_utilise", k("Show used share on the icon"), Some(k("icon_used_subtitle")), false),
+    b("fusionner_icones", k("merge_icons_title"), Some(k("merge_icons_subtitle")), true),
     // 14 Menu
     ch("remplissage", k("usage_bars_fill_title"), None, O_REMPLISSAGE, "restant"),
     b("marqueurs_alerte", k("show_quota_warning_markers_title"), Some(k("show_quota_warning_markers_subtitle")), true),

@@ -33,7 +33,7 @@ pub static EXTRA: &[(&str, &str, &str)] = &[
     ("notif_test_subtitle", "Sends a notification now, with the sound and alert options below.", "Envoie une notification maintenant, avec les options de son et d'alerte ci-dessous."),
     ("notif_test_button", "Send", "Envoyer"),
     ("notif_test_body", "Notifications are working.", "Les notifications fonctionnent."),
-    ("always_merged", "Always merged", "Toujours fusionnée"),
+    ("merge_icons_subtitle", "Uses a single menu bar icon with a provider switcher.", "Une seule icône dans la barre des menus, avec un sélecteur de fournisseurs."),
     ("about_tagline_grignote", "Spend and quotas of the whole fleet, in your menu bar.", "Dépenses et quotas de tout le parc, dans la barre des menus."),
     ("updates_by_fleet", "Updates are handled by the fleet", "Mises à jour par le parc"),
     ("link_grignote", "Grignote dashboard", "Tableau de bord Grignote"),
