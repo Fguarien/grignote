@@ -110,6 +110,10 @@ fn rafraichir() {
         let r = telecharger();
         on_main(Box::new(move || {
             let ok = r.is_ok();
+            match &r {
+                Ok(d) => crate::relais::journal(&format!("relevé du menu : {} fournisseur(s)", d.fournisseurs.len())),
+                Err(e) => crate::relais::journal(&format!("relevé du menu : échec : {e}")),
+            }
             {
                 let mut s = ETAT.lock().unwrap();
                 match r {
@@ -342,6 +346,15 @@ fn synchroniser_items(d: Option<&carte::Donnees>, v: &Valeurs, now: i64, en_cour
     let actifs: Vec<String> = vis.iter().map(|p| p.id.clone()).collect();
     let plan = crate::effets::plan_items(v.bool("fusionner_icones"), &actifs);
     let fusion = plan.len() == 1 && plan[0].is_none();
+    {
+        static DERNIER: Mutex<String> = Mutex::new(String::new());
+        let decrit = format!("{} item(s) : {}", plan.len(), plan.iter().map(|x| x.clone().unwrap_or_else(|| "fusionnée".into())).collect::<Vec<_>>().join(","));
+        let mut d = DERNIER.lock().unwrap();
+        if *d != decrit {
+            crate::relais::journal(&format!("icônes de barre : plan {decrit}"));
+            *d = decrit;
+        }
+    }
     let principal = ETAT.lock().unwrap().item as Id;
     send!((), principal, "setVisible:", bool: fusion);
     let mut extras = EXTRAS.lock().unwrap();
