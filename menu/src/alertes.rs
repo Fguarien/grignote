@@ -106,10 +106,18 @@ pub fn evenements(d: &Donnees, v: &Valeurs, surcharges: &[Surcharge], now: i64, 
                 out.push(Notif { titre: p.nom.clone(), texte: format!("{} {}{fin}", m("Rythme trop rapide, fenêtre", "Pace too fast, window", l), fen) });
             }
             // Remise à zéro : l'échéance a avancé.
-            if v.bool("notif_remise") {
+            // Confettis (variante Grignote : 🎉 dans le titre) selon « session / hebdomadaire / les deux ».
+            let fete = match v.texte("confettis").as_str() {
+                "session" => i == 0,
+                "weekly" => crate::carte::est_hebdo(&w.libelle),
+                "both" => true,
+                _ => false,
+            };
+            if v.bool("notif_remise") || fete {
                 if let (Some(avant), Some(apres)) = (remise_prec, w.remise) {
                     if apres > avant && avant <= now {
-                        out.push(Notif { titre: p.nom.clone(), texte: format!("{} {} {}", m("Limite", "Limit", l), fen, m("réinitialisée.", "reset.", l)) });
+                        let titre = if fete { format!("🎉 {}", p.nom) } else { p.nom.clone() };
+                        out.push(Notif { titre, texte: format!("{} {} {}", m("Limite", "Limit", l), fen, m("réinitialisée.", "reset.", l)) });
                     }
                 }
             }
@@ -245,6 +253,28 @@ mod tests {
         assert_eq!(evenements(&d, &v, &[], 100_000 - 80_000, &mut e, Lang::Fr).len(), 1, "à moins d'un jour");
         assert!(evenements(&d, &v, &[], 100_000 - 79_000, &mut e, Lang::Fr).is_empty(), "une fois");
         assert_eq!(evenements(&d, &v, &[], 100_000 - 3_000, &mut e, Lang::Fr).len(), 1, "à moins d'une heure");
+    }
+    #[test]
+    fn confettis_selon_la_fenetre() {
+        let mut d = donnees(10.0, 1100);
+        d.fournisseurs[0].fenetres.push(Fenetre { libelle: "Weekly".into(), utilise: 10.0, remise: Some(1100), duree_s: None, attendu: None, ecart: None, tient: Some(true), epuise_s: None });
+        let mut apres = d.clone();
+        for f in &mut apres.fournisseurs[0].fenetres {
+            f.remise = Some(20_000);
+        }
+        let essai = |reglages: &[(&str, &str)]| {
+            let m: HashMap<String, String> = reglages.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            let v = Valeurs::charge(&m);
+            let mut e = Etat::new();
+            evenements(&d, &v, &[], 1000, &mut e, Lang::Fr);
+            evenements(&apres, &v, &[], 1200, &mut e, Lang::Fr).iter().map(|n| n.titre.clone()).collect::<Vec<_>>()
+        };
+        assert!(essai(&[("notif_remise", "0")]).is_empty(), "rien sans notif de remise ni confettis");
+        assert_eq!(essai(&[("notif_remise", "1")]), vec!["Claude", "Claude"], "sans confettis : titres simples");
+        assert_eq!(essai(&[("notif_remise", "0"), ("confettis", "session")]), vec!["🎉 Claude"], "session seule, même sans notif de remise");
+        assert_eq!(essai(&[("notif_remise", "0"), ("confettis", "weekly")]), vec!["🎉 Claude"]);
+        assert_eq!(essai(&[("notif_remise", "0"), ("confettis", "both")]).len(), 2);
+        assert_eq!(essai(&[("notif_remise", "1"), ("confettis", "session")]), vec!["🎉 Claude", "Claude"]);
     }
     #[test]
     fn rythme_notifie_au_passage_a_ne_tient_pas() {

@@ -300,16 +300,23 @@ fn maj_vues() {
     // Style « Icône et pourcentage » : la bande de jetons s'écrit à côté (ou à la place) de l'icône.
     let (position, titre, couleur_rythme) = (plan_b.position, plan_b.titre.clone(), plan_b.couleur_rythme);
     send!((), bouton, "setImagePosition:", isize: position);
-    match couleur_rythme {
-        Some(deficit) if !titre.is_empty() => {
+    if titre.is_empty() {
+        m1(bouton, "setTitle:", nss(""));
+    } else {
+        // Titre en NSAttributedString : corps (Taille), chiffres à chasse fixe, couleur de rythme.
+        let attrs = alloc_init("NSMutableDictionary");
+        let police = if plan_b.chiffres_mono {
+            send!(Id, cls("NSFont"), "monospacedDigitSystemFontOfSize:weight:", f64: plan_b.taille, f64: 0.0)
+        } else {
+            send!(Id, cls("NSFont"), "systemFontOfSize:", f64: plan_b.taille)
+        };
+        send!((), attrs, "setObject:forKey:", Id: police, Id: nss("NSFont"));
+        if let Some(deficit) = couleur_rythme {
             let couleur = m0(cls("NSColor"), if deficit { "systemRedColor" } else { "systemGreenColor" });
-            let attrs = send!(Id, cls("NSDictionary"), "dictionaryWithObject:forKey:", Id: couleur, Id: nss("NSColor"));
-            let at = send!(Id, m0(cls("NSAttributedString"), "alloc"), "initWithString:attributes:", Id: nss(&titre), Id: attrs);
-            m1(bouton, "setAttributedTitle:", at);
+            send!((), attrs, "setObject:forKey:", Id: couleur, Id: nss("NSColor"));
         }
-        _ => {
-            m1(bouton, "setTitle:", nss(&titre));
-        }
+        let at = send!(Id, m0(cls("NSAttributedString"), "alloc"), "initWithString:attributes:", Id: nss(&titre), Id: attrs);
+        m1(bouton, "setAttributedTitle:", at);
     }
     m1(bouton, "setToolTip:", nss(&bulle));
     ETAT.lock().unwrap().h_corps = h;
@@ -431,7 +438,7 @@ fn bande_pour(d: &carte::Donnees, v: &Valeurs) -> Option<(bool, String, Option<b
     let source = if v.texte("source_icone") == "selection" { vis.iter().find(|p| p.id == choisi).copied().or_else(|| carte::pour_icone(&vis)) } else { carte::pour_icone(&vis) };
     let voulu = v.texte("barre_fournisseur");
     let p = vis.iter().find(|p| p.id == voulu).copied().or(source)?;
-    let cx = reglages::ContexteBande { utilise: v.bool("icone_utilise"), rythme_signe_deficit: v.texte("signe_rythme") == "deficit", now: maintenant(), cout_fenetre: p.j30, metrique: reglages::metrique_index(&v.liste("metrique_fenetre"), &p.id, &p.fenetres.iter().map(|w| w.libelle.clone()).collect::<Vec<_>>()) };
+    let cx = reglages::ContexteBande { utilise: v.bool("icone_utilise"), rythme_signe_deficit: v.texte("signe_rythme") == "deficit", now: maintenant(), cout_fenetre: p.j30, libelles: v.bool("barre_libelles"), serre: v.texte("barre_espace") == "serre", fr: v.langue(systeme_fr()) == reglages::Lang::Fr, metrique: reglages::metrique_index(&v.liste("metrique_fenetre"), &p.id, &p.fenetres.iter().map(|w| w.libelle.clone()).collect::<Vec<_>>()) };
     let (icone, texte) = reglages::bande_texte(&reglages::bande(v), p, &cx);
     let deficit = p.fenetres.first().and_then(|w| w.ecart).map(|e| e > 0.0);
     Some((icone, texte, deficit))
@@ -1070,6 +1077,7 @@ fn clic_zone_v(z: Zone, zone: carte::R, vue: Id) {
             send!((), defaults(), "setObject:forKey:", Id: nss("apercu"), Id: nss("fournisseur"));
             maj_vues();
         }
+        Zone::Changelog => ouvrir_url(carte::URL_CHANGELOG),
         Zone::Partager => {
             partager(NIL, std::ptr::null_mut(), NIL);
             let m = ETAT.lock().unwrap().menu as Id;
@@ -1110,6 +1118,18 @@ extern "C" fn tick(_: Id, _: Sel, _: Id) {
     if v.bool("statut_fournisseurs") && now - dstatut >= 600 {
         ETAT.lock().unwrap().dernier_statut = now;
         statut_maj();
+    }
+    if let Some(n) = crate::effets::surprise(v.bool("surprise_me"), now / 60) {
+        let bouton = m0(ETAT.lock().unwrap().item as Id, "button");
+        let bouton_adr = bouton as usize;
+        std::thread::spawn(move || {
+            for _ in 0..n {
+                crate::objc::on_main(Box::new(move || send!((), bouton_adr as Id, "setAlphaValue:", f64: 0.2)));
+                std::thread::sleep(std::time::Duration::from_millis(180));
+                crate::objc::on_main(Box::new(move || send!((), bouton_adr as Id, "setAlphaValue:", f64: 1.0)));
+                std::thread::sleep(std::time::Duration::from_millis(220));
+            }
+        });
     }
     let iv = reglages::intervalle_effectif(&v.texte("intervalle_min"), &v.texte("faible_conso"), systeme_faible_conso(), (dmenu > 0).then_some(dmenu), now);
     if let Some(iv) = iv {

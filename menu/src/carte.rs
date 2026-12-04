@@ -104,6 +104,8 @@ pub enum Zone {
     JourNav(i8),
     JourMenu,
     JourRaz,
+    /// Lien « notes de version » d'une carte.
+    Changelog,
     /// Pastille de couleur (NSColorPanel) et retour à la couleur de l'API.
     Accent(u8),
     AccentRaz(u8),
@@ -500,6 +502,12 @@ pub struct Config {
     pub fenetres_masquees: Vec<String>,
     /// Fenêtre qui pilote le pourcentage de la barre, par fournisseur (« id|Libellé »).
     pub metriques: Vec<String>,
+    /// Jours ouvrés de la semaine (repères sur la jauge hebdomadaire) ; `None` = automatique, pas de repères.
+    pub jours_ouvres: Option<u32>,
+    /// 0 = masqués, 1 = discrets, 2 = contrastés.
+    pub ticks: u8,
+    /// Lien « notes de version » dans la carte des fournisseurs pris en charge.
+    pub changelog: bool,
     pub rythme: bool,
     /// Heure de remise à zéro (horloge) au lieu du compte à rebours.
     pub horloge: bool,
@@ -518,7 +526,7 @@ pub struct Config {
 }
 impl Default for Config {
     fn default() -> Self {
-        Config { usd: false, taux: 1.0, rempl_utilise: false, marqueurs: false, glob: (None, None), surcharges: vec![], accents: vec![], fenetres_masquees: vec![], metriques: vec![], rythme: true, horloge: false, masquer_infos: false, credits: true, survol: true, compacte: false, cout: true, cout_sous_menu: true, cout_jours: 30, masques: vec![], ordre: vec![], cout_exclus: vec![], decalage: 0 }
+        Config { usd: false, taux: 1.0, rempl_utilise: false, marqueurs: false, glob: (None, None), surcharges: vec![], accents: vec![], fenetres_masquees: vec![], metriques: vec![], jours_ouvres: None, ticks: 1, changelog: false, rythme: true, horloge: false, masquer_infos: false, credits: true, survol: true, compacte: false, cout: true, cout_sous_menu: true, cout_jours: 30, masques: vec![], ordre: vec![], cout_exclus: vec![], decalage: 0 }
     }
 }
 /// Réglages (`Valeurs`) → instantané lu par les cartes : pur, donc testable ; `mac.rs` ne fait que l'appeler.
@@ -533,6 +541,9 @@ pub fn config_depuis(v: &crate::reglages::Valeurs, taux: f64, decalage: i64) -> 
         accents: crate::reglages::lire_accents(&v.liste("accents_locaux")),
         fenetres_masquees: v.liste("fenetres_masquees"),
         metriques: v.liste("metrique_fenetre"),
+        jours_ouvres: v.texte("jours_ouvres").parse().ok().filter(|n| (2..=7).contains(n)),
+        ticks: match v.texte("ticks_jours").as_str() { "hidden" => 0, "high" => 2, _ => 1 },
+        changelog: v.bool("liens_changelog"),
         rythme: v.bool("afficher_rythme"),
         horloge: v.texte("heures_remise") == "heure",
         masquer_infos: v.bool("masquer_infos"),
@@ -1140,6 +1151,12 @@ pub fn carte_avec(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool, c
             }
         }
         pl.ops.push(Op::Jauge { r: r(PAD, yt + 13.0, CONTENU, 6.0), piste: ca(Base::Tertiaire, 0.22), plein: tint, frac: affiche / 100.0, contour: None, marques });
+        if let (Some(n), true) = (cfg.jours_ouvres, cfg.ticks > 0 && est_hebdo(&w.libelle)) {
+            for k in 1..n {
+                let x = PAD + CONTENU * f64::from(k) / f64::from(n);
+                pl.ops.push(Op::Rect { r: r(x - 0.5, yt + 13.0, 1.0, 6.0), rayon: 0.0, coul: ca(Base::Label, if cfg.ticks > 1 { 0.75 } else { 0.28 }) });
+            }
+        }
         y = yt + 16.0;
         if let Some(t) = rt {
             y += 15.5;
@@ -1213,8 +1230,25 @@ pub fn carte_avec(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool, c
     if !section {
         pl.y = y + 6.0;
     }
+    let mut zones = vec![];
+    if cfg.changelog && CLI_CHANGELOG.contains(&p.id.as_str()) {
+        let yl = pl.y + 24.0;
+        pl.ops.push(Op::Icone { r: r(PAD, yl - 6.0, 12.0, 12.0), nom: "sf:arrow.up.right.square".into(), coul: c(Base::Secondaire) });
+        pl.ops.push(texte_op(PAD + 18.0, yl, "Notes de version", 11.0, 0.0, c(Base::Label), Align::G));
+        zones.push((r(0.0, yl - 12.0, LARGEUR, 24.0), Zone::Changelog));
+        pl.y = yl + 12.0;
+    }
     pl.diviseur();
-    Vue { h: pl.y + 0.5, ops: pl.ops, zones: vec![] }
+    Vue { h: pl.y + 0.5, ops: pl.ops, zones }
+}
+
+/// Fournisseurs à CLI pour lesquels CodexBar ajoute un lien de notes de version.
+pub const CLI_CHANGELOG: [&str; 3] = ["claude", "openai", "gemini"];
+/// Lien des notes de version (fork Fguarien de CodexBar).
+pub const URL_CHANGELOG: &str = "https://github.com/Fguarien/CodexBar/releases";
+pub fn est_hebdo(libelle: &str) -> bool {
+    let l = libelle.to_lowercase();
+    l.contains("weekly") || l.contains("hebdo")
 }
 
 /// Section « Coût » (élément de menu à part, avec chevron et sous-menu d'historique).
@@ -1840,6 +1874,43 @@ mod tests_reglages {
         }
     }
     #[test]
+    fn reperes_de_jours_ouvres_sur_la_jauge_hebdo() {
+        let mut d = donnees();
+        let w = d.fournisseurs[0].fenetres[0].clone();
+        d.fournisseurs[0].fenetres.push(Fenetre { libelle: "Weekly".into(), utilise: 40.0, ..w });
+        let p = &d.fournisseurs[0];
+        let reperes = |c: &Config| carte_avec(p, &d, NOW, false, c).ops.iter().filter(|o| matches!(o, Op::Rect { r, rayon, .. } if r.w == 1.0 && *rayon == 0.0)).count();
+        let cfg = |paires: &[(&str, &str)]| {
+            let m: std::collections::HashMap<String, String> = paires.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            config_depuis(&crate::reglages::Valeurs::charge(&m), 1.1, 0)
+        };
+        assert_eq!(reperes(&cfg(&[])), 0, "automatique : pas de repères");
+        assert_eq!(reperes(&cfg(&[("jours_ouvres", "5")])), 4, "5 jours ouvrés = 4 repères entre les jours");
+        assert_eq!(reperes(&cfg(&[("jours_ouvres", "7")])), 6);
+        assert_eq!(reperes(&cfg(&[("jours_ouvres", "5"), ("ticks_jours", "hidden")])), 0, "repères masqués");
+        let fort = carte_avec(p, &d, NOW, false, &cfg(&[("jours_ouvres", "4"), ("ticks_jours", "high")]));
+        let faible = carte_avec(p, &d, NOW, false, &cfg(&[("jours_ouvres", "4"), ("ticks_jours", "subtle")]));
+        assert_ne!(fort, faible, "contrasté ≠ discret");
+        // Seule la jauge hebdomadaire porte les repères : la session n'en a pas.
+        let seule = Fournisseur { fenetres: vec![d.fournisseurs[0].fenetres[0].clone()], ..p.clone() };
+        assert_eq!(carte_avec(&seule, &d, NOW, false, &cfg(&[("jours_ouvres", "5")])).ops.iter().filter(|o| matches!(o, Op::Rect { r, .. } if r.w == 1.0)).count(), 0);
+    }
+    #[test]
+    fn lien_changelog_des_fournisseurs_a_cli() {
+        let d = donnees();
+        let p = &d.fournisseurs[0];
+        assert_eq!(p.id, "claude");
+        let sans = carte_avec(p, &d, NOW, false, &Config::default());
+        let avec = carte_avec(p, &d, NOW, false, &Config { changelog: true, ..Config::default() });
+        assert!(sans.zones.is_empty() && avec.zones.iter().any(|z| z.1 == Zone::Changelog));
+        assert!(avec.h > sans.h && textes(&avec).iter().any(|t| t == "Notes de version"));
+        let mistral = &d.fournisseurs[2];
+        assert!(carte_avec(mistral, &d, NOW, false, &Config { changelog: true, ..Config::default() }).zones.is_empty(), "pas de CLI : pas de lien");
+        assert!(URL_CHANGELOG.contains("Fguarien/CodexBar") && !URL_CHANGELOG.contains("steipete"));
+        let m: std::collections::HashMap<String, String> = [("liens_changelog".to_string(), "1".to_string())].into();
+        assert!(config_depuis(&crate::reglages::Valeurs::charge(&m), 1.0, 0).changelog);
+    }
+    #[test]
     fn metrique_de_barre_par_fournisseur() {
         use crate::reglages::{metrique_index, poser_metrique, texte_jeton, ContexteBande};
         let mut d = donnees();
@@ -1856,7 +1927,7 @@ mod tests_reglages {
         assert_eq!(idx, Some(1));
         assert_ne!(voies_avec(p, idx).0, auto.0, "la voie 1 de l'icône suit la fenêtre choisie");
         assert_eq!(voies_avec(p, idx).0, Some(30.0));
-        let cx = ContexteBande { utilise: true, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None };
+        let cx = ContexteBande { utilise: true, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None, libelles: false, serre: false, fr: false };
         let a = texte_jeton("auto_pct", p, &cx).unwrap();
         let b = texte_jeton("auto_pct", p, &ContexteBande { metrique: idx, ..cx }).unwrap();
         assert_eq!((a.as_str(), b.as_str()), ("24%", "70%"), "le pourcentage de la barre suit la fenêtre choisie");
