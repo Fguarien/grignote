@@ -1,8 +1,9 @@
 //! grignote — tableau des dépenses du parc.
 //!
 //! Lit `vue.json`, produit par `the collector vue` (fleet-tools, timer web-host 30 min), et sert
-//! une page unique : 4 catégories (Cloud, Frontier, Tokens, Services), utilisé / restant / limite
-//! sur la même carte, périodes Récent / 7 j / 30 j / mois. Aucune écriture, aucune base.
+//! une page : séparations (4 par défaut, éditables), utilisé / restant / limite sur la même carte,
+//! périodes Récent / 7 j / 30 j / mois, fiche détail au clic, onglet Paramètres (comptes, séparations,
+//! conservation, alertes). Seule écriture : le fichier de paramètres (src/parametres.rs). Pas de base.
 //!
 //! Socle du parc (docs) : `oidc_gate.rs` v4 repris de grignote
 //! (PKCE, groupe exigé, porte de secours), thème Auto/Clair/Sombre, FR/EN, pied de page CMP, analytics.
@@ -11,6 +12,7 @@
 mod b64;
 mod http;
 mod oidc_gate;
+mod parametres;
 mod scrypt;
 
 use oidc_gate::{App, Decision};
@@ -22,6 +24,10 @@ use std::time::Duration;
 struct Etat {
     porte: oidc_gate::Porte,
     vue: std::path::PathBuf,
+    /// Fichier des paramètres (volume `/params`, seul volume inscriptible).
+    params: std::path::PathBuf,
+    /// Sérialise lecture-modification-écriture : deux enregistrements simultanés ne se mélangent pas.
+    verrou: std::sync::Mutex<()>,
 }
 
 /// Chemins servis sans session : Safari va chercher l'icône d'écran d'accueil HORS de la
@@ -38,6 +44,8 @@ fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
         "/static/app.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/app.js")),
         "/static/grignote.css" => ("text/css; charset=utf-8", include_bytes!("../static/grignote.css")),
         "/static/theme.css" => ("text/css; charset=utf-8", include_bytes!("../static/theme.css")),
+        "/static/fiche.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/fiche.js")),
+        "/static/parametres.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/parametres.js")),
         "/static/theme.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/theme.js")),
         "/static/i18n.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/i18n.js")),
         "/static/session.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/session.js")),
@@ -102,7 +110,97 @@ fn resume_barre(v: &serde_json::Value) -> Vec<serde_json::Value> {
     r
 }
 
-fn routes(etat: &Etat, req: &http::Requete) -> http::Sortie {
+/// `vue.json` lu et décodé, ou la réponse 503 prête à servir.
+fn lire_vue(etat: &Etat) -> Result<serde_json::Value, http::Sortie> {
+    std::fs::read(&etat.vue).map_err(|e| e.to_string())
+        .and_then(|c| serde_json::from_slice(&c).map_err(|e| e.to_string()))
+        .map_err(|e| http::Sortie::json(503, &json!({"error": format!("vue.json illisible : {e}")})))
+}
+
+/// Paramètres courants ; fichier invalide → défauts ET le message (jamais un défaut silencieux).
+fn lire_params(etat: &Etat) -> (parametres::Parametres, Option<String>) {
+    match parametres::charger(&etat.params) {
+        Ok(p) => (p, None),
+        Err(e) => (parametres::Parametres::default(), Some(e)),
+    }
+}
+
+/// Accès en écriture : une vraie session OIDC (ou de secours), jamais un appel de service, jamais
+/// un appel sans session. Le CSRF se ferme par le type de contenu JSON (un formulaire inter-sites
+/// ne peut pas l'envoyer sans préalable CORS, que l'appli ne répond pas) et `Sec-Fetch-Site`.
+fn ecriture_permise(req: &http::Requete, user: Option<&serde_json::Value>) -> Result<(), http::Sortie> {
+    let Some(u) = user.filter(|u| u.get("service").and_then(|x| x.as_bool()) != Some(true)) else {
+        return Err(http::Sortie::json(401, &json!({"error": "session requise"})));
+    };
+    let _ = u;
+    if req.entete("Sec-Fetch-Site").is_some_and(|v| v == "cross-site") {
+        return Err(http::Sortie::json(403, &json!({"error": "requête inter-sites refusée"})));
+    }
+    if !req.entete("Content-Type").is_some_and(|v| v.to_ascii_lowercase().starts_with("application/json")) {
+        return Err(http::Sortie::json(415, &json!({"error": "Content-Type application/json requis"})));
+    }
+    Ok(())
+}
+
+fn parametres_get(etat: &Etat) -> http::Sortie {
+    let vue = match lire_vue(etat) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let (p, avertissement) = lire_params(etat);
+    http::Sortie::json(200, &json!({"parametres": p.to_json(), "catalogue": parametres::catalogue(&vue, &p),
+        "avertissement": avertissement, "vue_maj": vue.get("maj"), "periodes": vue.get("periodes")}))
+        .avec("Cache-Control", "private, no-store".into())
+}
+
+fn parametres_put(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) -> http::Sortie {
+    if let Err(r) = ecriture_permise(req, user) {
+        return r;
+    }
+    let doc: serde_json::Value = match serde_json::from_slice(&req.corps) {
+        Ok(d) => d,
+        Err(e) => return http::Sortie::json(400, &json!({"error": format!("JSON illisible : {e}")})),
+    };
+    let mut neuf = match parametres::depuis_json(&doc) {
+        Ok(p) => p,
+        Err(e) => return http::Sortie::json(422, &json!({"error": e})),
+    };
+    let _g = etat.verrou.lock().unwrap_or_else(|e| e.into_inner());
+    // Fichier invalide : l'enregistrement le remplace (c'est la sortie de l'état « défauts affichés »).
+    let courante = parametres::charger(&etat.params).map(|p| p.revision).unwrap_or(0);
+    let base = doc.get("revision").and_then(|x| x.as_u64());
+    if base != Some(courante) {
+        return http::Sortie::json(409, &json!({"error": "les paramètres ont changé depuis votre lecture : rechargez la page", "revision": courante}));
+    }
+    neuf.revision = courante + 1;
+    neuf.maj = parametres::horodatage_maintenant();
+    if let Err(e) = parametres::sauver(&etat.params, &neuf) {
+        eprintln!("grignote : enregistrement des paramètres impossible — {e}");
+        return http::Sortie::json(500, &json!({"error": "enregistrement impossible, voir les journaux du conteneur"}));
+    }
+    let nom = user.and_then(|u| u.get("email").or_else(|| u.get("name"))).and_then(|x| x.as_str()).unwrap_or("?");
+    eprintln!("grignote : paramètres enregistrés (révision {}) par {nom}", neuf.revision);
+    let vue = lire_vue(etat).unwrap_or(serde_json::Value::Null);
+    http::Sortie::json(200, &json!({"parametres": neuf.to_json(), "catalogue": parametres::catalogue(&vue, &neuf)}))
+        .avec("Cache-Control", "private, no-store".into())
+}
+
+/// Séparations dans l'ordre choisi, avec leurs comptes (ids) : de quoi regrouper sans relire la vue.
+fn resume_categories(v: &serde_json::Value) -> Vec<serde_json::Value> {
+    v.get("categories").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[]).iter().enumerate().map(|(i, c)| json!({
+        "id": c.get("id"), "ordre": i, "nom_fr": c.get("nom_fr"), "nom_en": c.get("nom_en"),
+        "fournisseurs": c.get("fournisseurs").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|f| f.get("id").cloned()).collect::<Vec<_>>()).unwrap_or_default(),
+    })).collect()
+}
+
+fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) -> http::Sortie {
+    if req.chemin == "/api/parametres" {
+        return match req.methode.as_str() {
+            "GET" | "HEAD" => parametres_get(etat),
+            "PUT" => parametres_put(etat, req, user),
+            _ => http::Sortie::json(405, &json!({"error": "GET ou PUT"})).avec("Allow", "GET, PUT".into()),
+        };
+    }
     if req.methode != "GET" && req.methode != "HEAD" {
         return http::Sortie::json(405, &json!({"error": "lecture seule"}));
     }
@@ -115,37 +213,51 @@ fn routes(etat: &Etat, req: &http::Requete) -> http::Sortie {
     if req.chemin == "/api/alertes" {
         // Sans session (agent grignote-alerte du Mac et de linux-laptop) : les seuls dépassements, jamais la
         // vue complète. Le filtre d'accès est dans Caddy (IP du Mac et de linux-laptop, LAN et tailnet).
-        let v: serde_json::Value = match std::fs::read(&etat.vue).map_err(|e| e.to_string())
-            .and_then(|c| serde_json::from_slice(&c).map_err(|e| e.to_string())) {
+        // Alertes du relevé + règles de l'utilisateur ; celles des comptes masqués ou supprimés se taisent.
+        let v = match lire_vue(etat) {
             Ok(v) => v,
-            Err(e) => return http::Sortie::json(503, &json!({"error": format!("vue.json illisible : {e}")})),
+            Err(r) => return r,
         };
+        let eff = parametres::appliquer(&v, &lire_params(etat).0);
         let age = age_vue(etat);
-        return http::Sortie::json(200, &json!({"maj": v.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
-            "alertes": v.get("alertes").cloned().unwrap_or_else(|| json!([]))}))
+        return http::Sortie::json(200, &json!({"maj": eff.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
+            "alertes": eff.get("alertes").cloned().unwrap_or_else(|| json!([]))}))
             .avec("Cache-Control", "no-store".into());
     }
     if req.chemin == "/api/barre" {
-        // Sans session (module de barre grignote-barre de linux-laptop, équivalent Linux de l'app CodexBar) :
-        // résumé par fournisseur — fenêtres de quota (%), état utilisé/limite (€) — et alertes. Filtre
-        // d'accès dans Caddy, comme /api/alertes.
-        let v: serde_json::Value = match std::fs::read(&etat.vue).map_err(|e| e.to_string())
-            .and_then(|c| serde_json::from_slice(&c).map_err(|e| e.to_string())) {
+        // Sans session (module de barre grignote-barre de linux-laptop, app Mac grignote-menu) : résumé par
+        // fournisseur — fenêtres de quota (%), état utilisé/limite (€) — et alertes. Filtre d'accès dans
+        // Caddy, comme /api/alertes. Les séparations, noms, masques et suppressions des paramètres sont
+        // APPLIQUÉS : `fournisseurs[].categorie` porte l'id de la séparation effective (les quatre
+        // d'origine tant que rien n'est changé) ; `categories` donne leur ordre et leurs noms ; les
+        // comptes masqués sont absents de `fournisseurs` et listés dans `masques`.
+        let v = match lire_vue(etat) {
             Ok(v) => v,
-            Err(e) => return http::Sortie::json(503, &json!({"error": format!("vue.json illisible : {e}")})),
+            Err(r) => return r,
         };
+        let eff = parametres::appliquer(&v, &lire_params(etat).0);
         let age = age_vue(etat);
-        return http::Sortie::json(200, &json!({"maj": v.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
-            "alertes": v.get("alertes").cloned().unwrap_or_else(|| json!([])), "periodes": v.get("periodes"),
-            "fournisseurs": resume_barre(&v)}))
+        return http::Sortie::json(200, &json!({"maj": eff.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
+            "alertes": eff.get("alertes").cloned().unwrap_or_else(|| json!([])), "periodes": eff.get("periodes"),
+            "fournisseurs": resume_barre(&eff), "categories": resume_categories(&eff), "masques": eff.get("masques"),
+            "parametres_revision": eff.get("parametres_revision")}))
             .avec("Cache-Control", "no-store".into());
     }
     if req.chemin == "/api/vue" {
-        return match std::fs::read(&etat.vue) {
-            Ok(corps) => http::Sortie::brute(200, "application/json", corps)
-                .avec("Cache-Control", "private, no-store".into()),
-            Err(e) => http::Sortie::json(503, &json!({"error": format!("vue.json illisible : {e}")})),
+        // Vue effective (séparations, masques, noms, alertes des paramètres appliqués) ; `?brut=1` =
+        // vue.json tel que le relevé l'écrit.
+        if req.param("brut").as_deref() == Some("1") {
+            return match std::fs::read(&etat.vue) {
+                Ok(corps) => http::Sortie::brute(200, "application/json", corps).avec("Cache-Control", "private, no-store".into()),
+                Err(e) => http::Sortie::json(503, &json!({"error": format!("vue.json illisible : {e}")})),
+            };
+        }
+        let v = match lire_vue(etat) {
+            Ok(v) => v,
+            Err(r) => return r,
         };
+        return http::Sortie::json(200, &parametres::appliquer(&v, &lire_params(etat).0))
+            .avec("Cache-Control", "private, no-store".into());
     }
     match statique(&req.chemin) {
         Some((t, corps)) => {
@@ -159,7 +271,7 @@ fn routes(etat: &Etat, req: &http::Requete) -> http::Sortie {
 fn servir(etat: &Etat, req: &http::Requete) -> http::Sortie {
     match etat.porte.traiter(req) {
         Decision::Reponse(r) => r,
-        Decision::Passe(_) => routes(etat, req),
+        Decision::Passe(u) => routes(etat, req, u.as_ref()),
     }
 }
 
@@ -198,7 +310,8 @@ fn main() {
     };
     let porte = oidc_gate::install(App { publics: PUBLICS.iter().map(|p| p.to_string()).collect() }, cfg);
     let vue = std::env::var("GRIGNOTE_VUE").unwrap_or_else(|_| "/data/vue.json".into()).into();
-    let etat = Arc::new(Etat { porte, vue });
+    let params = std::env::var("GRIGNOTE_PARAMS").unwrap_or_else(|_| "/params/parametres.json".into()).into();
+    let etat = Arc::new(Etat { porte, vue, params, verrou: std::sync::Mutex::new(()) });
     let ecoute = TcpListener::bind(format!("0.0.0.0:{port}")).unwrap_or_else(|e| {
         eprintln!("grignote : écoute impossible sur {port} — {e}");
         std::process::exit(1);
@@ -231,6 +344,37 @@ mod tests_app {
         assert!(r[0]["fenetres"][0].get("reset").is_none());
         assert_eq!(r[3]["etat"]["limite"], 60.0);
         assert!(r[3]["etat"].get("secret").is_none());
+    }
+
+    fn requete(entetes: &[(&str, &str)]) -> http::Requete {
+        http::Requete { methode: "PUT".into(), chemin: "/api/parametres".into(), requete: String::new(),
+            entetes: entetes.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), corps: Vec::new(), pair: "127.0.0.1".into() }
+    }
+
+    #[test]
+    fn ecriture_refusee_sans_session_service_ou_json() {
+        let json_ok = [("Content-Type", "application/json; charset=utf-8")];
+        let humain = json!({"email": "f@x", "authorized": true});
+        assert!(ecriture_permise(&requete(&json_ok), Some(&humain)).is_ok());
+        assert_eq!(ecriture_permise(&requete(&json_ok), None).unwrap_err().statut, 401);
+        let service = json!({"service": true});
+        assert_eq!(ecriture_permise(&requete(&json_ok), Some(&service)).unwrap_err().statut, 401);
+        assert_eq!(ecriture_permise(&requete(&[("Content-Type", "text/plain")]), Some(&humain)).unwrap_err().statut, 415);
+        assert_eq!(ecriture_permise(&requete(&[("Content-Type", "application/x-www-form-urlencoded")]), Some(&humain)).unwrap_err().statut, 415);
+        let croise = [("Content-Type", "application/json"), ("Sec-Fetch-Site", "cross-site")];
+        assert_eq!(ecriture_permise(&requete(&croise), Some(&humain)).unwrap_err().statut, 403);
+    }
+
+    #[test]
+    fn categories_de_barre_dans_l_ordre_choisi() {
+        let v = json!({"categories": [
+            {"id": "b", "nom_fr": "B", "nom_en": "B", "fournisseurs": [{"id": "x"}, {"id": "y"}]},
+            {"id": "a", "nom_fr": "A", "nom_en": "A", "fournisseurs": []}]});
+        let r = resume_categories(&v);
+        assert_eq!(r[0]["id"], "b");
+        assert_eq!(r[0]["ordre"], 0);
+        assert_eq!(r[0]["fournisseurs"], json!(["x", "y"]));
+        assert_eq!(r[1]["ordre"], 1);
     }
 
     #[test]
