@@ -14,6 +14,7 @@ mod codexbar;
 mod http;
 mod oidc_gate;
 mod parametres;
+mod icones_codexbar;
 mod poste;
 mod scrypt;
 
@@ -69,10 +70,11 @@ const ICONES: &[(&str, &[u8])] = &[
 fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
     let svg = "image/svg+xml";
     if let Some(id) = chemin.strip_prefix("/icons/").and_then(|c| c.strip_suffix(".svg")) {
-        return ICONES.iter().find(|(n, _)| *n == id).map(|(_, b)| (svg, *b));
+        return ICONES.iter().chain(icones_codexbar::ICONES_CODEXBAR.iter()).find(|(n, _)| *n == id).map(|(_, b)| (svg, *b));
     }
     Some(match chemin {
         "/" | "/index.html" => ("text/html; charset=utf-8", include_bytes!("../static/index.html")),
+        "/static/catalogue-codexbar.json" => ("application/json; charset=utf-8", include_bytes!("../static/catalogue-codexbar.json")),
         "/static/app.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/app.js")),
         "/static/grignote.css" => ("text/css; charset=utf-8", include_bytes!("../static/grignote.css")),
         "/static/theme.css" => ("text/css; charset=utf-8", include_bytes!("../static/theme.css")),
@@ -458,6 +460,31 @@ mod tests_app {
         assert_eq!(r[0]["passerelle"]["trafic"]["30j"]["echecs"], 1);
         assert_eq!(r[0]["passerelle"]["modeles"][0]["modele"], "a");
         assert_eq!(r[0]["lignes"][0]["libelle"], "Personal spend");
+    }
+
+    #[test]
+    fn catalogue_codexbar_complet_sans_opencode() {
+        let cat: Vec<serde_json::Value> = serde_json::from_slice(include_bytes!("../static/catalogue-codexbar.json")).unwrap();
+        assert!(cat.len() >= 100, "{}", cat.len());
+        let ids: Vec<&str> = cat.iter().map(|c| c["id"].as_str().unwrap()).collect();
+        let mut tri = ids.clone();
+        tri.sort();
+        tri.dedup();
+        assert_eq!(tri.len(), ids.len(), "ids uniques");
+        assert!(!ids.iter().any(|i| i.starts_with("opencode")));
+        assert_eq!(ids[0], "codex"); // ordre de CodexBar
+        for c in &cat {
+            assert!(c["nom"].as_str().is_some_and(|n| !n.is_empty()));
+            assert!(c["activation"].as_str().is_some_and(|a| a.contains("\"enabled\": true")));
+            let id = c["id"].as_str().unwrap();
+            if c["icone"] == true {
+                assert!(statique(&format!("/icons/{id}.svg")).is_some(), "icône {id} non servie");
+            }
+        }
+        let ds = cat.iter().find(|c| c["id"] == "deepseek").unwrap();
+        assert_eq!(ds["variables"][0], "DEEPSEEK_API_KEY");
+        assert_eq!(ds["nom"], "DeepSeek");
+        assert!(statique("/static/catalogue-codexbar.json").is_some());
     }
 
     #[test]

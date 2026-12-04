@@ -285,3 +285,8 @@ button { font-family: inherit; }
 
 .cb-reco { margin: 4px 0 0; }
 .cb-link { color: var(--cb-accent); text-decoration: underline; cursor: pointer; font-size: 12px; }
+
+.g-p-cb { border: 1px solid var(--cb-sep); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+.g-p-cb-tete { display: flex; align-items: center; gap: 8px; }
+.g-p-modes { margin: 6px 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.g-p-mode { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: var(--cb-track); }
