@@ -295,6 +295,8 @@
     var ms = metriques(f);
     return ms.length ? ms[0].restant : null;
   }
+  var selVu = null;   // onglet sélectionné au rendu précédent
+  var scrollBandeau = null;   // scrollLeft du bandeau d'onglets, conservé d'un rendu à l'autre
   function commutateur(fs) {
     var g = el('div', 'cb-switch');
     g.setAttribute('role', 'tablist');
@@ -320,6 +322,24 @@
       p.onclick = function () { location.hash = '#/f/' + encodeURIComponent(f.id); };
       g.appendChild(p);
     });
+    // fondu de droite retiré en bout de défilement
+    function fin() { g.classList.toggle('fin', g.scrollLeft + g.clientWidth >= g.scrollWidth - 4); }
+    g.addEventListener('scroll', fin, { passive: true });
+    // Mise en vue : au 1er chargement seulement, ou si l'onglet choisi est hors champ (le défilement de l'utilisateur est conservé).
+    setTimeout(function () {
+      var s = g.querySelector('.sel');
+      if (s && mobile()) {
+        if (scrollBandeau === null) g.scrollLeft = Math.max(0, s.offsetLeft - 8);
+        else {
+          g.scrollLeft = scrollBandeau;
+          if (selVu === route.sel) { /* actualisation : on garde le défilement de l'utilisateur */ }
+          else if (s.offsetLeft < g.scrollLeft) g.scrollLeft = Math.max(0, s.offsetLeft - 8);
+          else if (s.offsetLeft + s.offsetWidth > g.scrollLeft + g.clientWidth) g.scrollLeft = s.offsetLeft + s.offsetWidth - g.clientWidth + 8;
+        }
+      }
+      selVu = route.sel;
+      fin();
+    }, 0);
     return g;
   }
 
@@ -718,6 +738,8 @@
   // ── rendu ──
   function rendre() {
     var racine = document.getElementById('app');
+    var ancien = racine.querySelector('.cb-switch');
+    if (ancien) scrollBandeau = ancien.scrollLeft;
     racine.textContent = '';
     if (route.vue === 'parametres') {
       var m = el('main', 'cb-settings-wrap'); racine.appendChild(m);
@@ -748,6 +770,8 @@
     det.appendChild(note);
     grille.appendChild(det);
     racine.appendChild(grille);
+    var nouveau = grille.querySelector('.cb-switch');
+    if (nouveau && scrollBandeau !== null) nouveau.scrollLeft = scrollBandeau;   // restauré avant la peinture
   }
 
   function lireRoute() {
