@@ -7,6 +7,9 @@
 //! - `capture <dossier> [--json <fichier>]` (macOS) : rend le menu hors écran en PNG, clair et sombre ;
 //! - `relais` : un tour du relais Claude (trousseau → usage OAuth → POST Grignote), pour essai ;
 //! - `bundle <dossier> [--barre <chemin>] [--install]` : assemble/installe `Grignote Menu.app`.
+// Les modules purs (alertes, fenêtre, textes…) ne sont appelés que par l'app macOS : sous Linux (CI),
+// ils sont compilés et testés, mais rien ne les appelle.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod alertes;
 mod bundle;
 mod carte;
