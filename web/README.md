@@ -89,7 +89,8 @@ usage{ fuseau, conservation_jours:365, aujourdhui:"YYYY-MM-DD",
       par_fournisseur[{id,nom,couleur,icone,eur,jetons,requetes,tarification,modeles[{modele,eur,jetons,requetes}]}],   # trié par eur
       par_modele[{modele,fournisseur_id,fournisseur,eur,jetons,requetes}] } },
   jours[{ jour, total_eur, jetons, requetes, jetons_detail{..},                # 365 j, jours RELEVÉS seulement
-          par_fournisseur{<id>:{eur,jetons,requetes}}, par_modele[{fournisseur_id,modele,eur,jetons,requetes}] }],
+          par_fournisseur{<id>:{eur,jetons,requetes}},
+          par_modele[{modele,fournisseur_id,fournisseur,eur,jetons,requetes}] }],   # « Models for this day » : toujours présent (tableau, vide si aucune ventilation), trié par eur
   heatmap{ sur:365, jours_releves, total_jetons, jours[{jour,jetons}] },       # jour absent de la liste = non relevé (hachuré)
   echecs_releve{ nombre, liste[{id,nom,erreur}],                               # « Refresh failures: N » : carte en erreur sans aucune donnée
                  par_fournisseur[{id,nom,jours_en_erreur,en_cours,dernier_jour,dernier_message}] },  # compteur sur 365 j (jour = dernier instantané du jour en erreur)

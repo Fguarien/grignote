@@ -204,12 +204,14 @@ pub fn construire(cartes: &[Value], aujourdhui: &str) -> Value {
             tot.requetes += t.requetes;
             pf.insert(id.clone(), t.json());
         }
-        let pm: Vec<Value> = modeles_jour.get(z).into_iter().flatten().map(|((fid, m), t)| {
+        let mut pm: Vec<Value> = modeles_jour.get(z).into_iter().flatten().map(|((fid, m), t)| {
             let mut o = t.json();
             o["fournisseur_id"] = json!(fid);
+            o["fournisseur"] = info(fid).and_then(|f| f.get("nom")).cloned().unwrap_or(Value::Null);
             o["modele"] = json!(m);
             o
         }).collect();
+        pm.sort_by(|a, b| e(b, "eur").partial_cmp(&e(a, "eur")).unwrap_or(std::cmp::Ordering::Equal).then(n(b, "jetons").cmp(&n(a, "jetons"))));
         let d = detail_jour.get(z).copied().unwrap_or_default();
         json!({ "jour": jour_texte(*z), "total_eur": r2(tot.eur), "jetons": tot.jetons, "requetes": tot.requetes,
             "jetons_detail": { "entree": d[0], "sortie": d[1], "cache_lu": d[2], "cache_ecrit": d[3], "raisonnement": d[4] },
@@ -363,6 +365,14 @@ mod tests {
         assert_eq!(u["heatmap"]["sur"], 365);
         assert_eq!(u["jours"].as_array().unwrap().len(), 3);
         assert_eq!(u["jours"][2]["par_fournisseur"]["a"]["eur"], 1.0);
+        let pm = &u["jours"][1]["par_modele"][0]; // 2026-12-03 : modèle m1 de « a »
+        assert_eq!(pm["modele"], "m1");
+        assert_eq!(pm["fournisseur_id"], "a");
+        assert_eq!(pm["fournisseur"], "A");
+        assert_eq!(pm["eur"], 2.0);
+        assert_eq!(pm["jetons"], 100);
+        assert_eq!(pm["requetes"], 4);
+        assert!(u["jours"][2].get("par_modele").is_some(), "présent même vide");
         assert_eq!(u["fuseau"], "Europe/Brussels");
     }
 
