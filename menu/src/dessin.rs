@@ -207,7 +207,14 @@ extern "C" fn dessiner_vue(this: Id, _: Sel, _dirty: NSRect) {
         remplir(b, 2);
     }
     if let Some(z) = survol {
-        dessiner_ops(&[Op::Rect { r: z, rayon: 6.0, coul: crate::carte::ca(crate::carte::Base::Label, 0.09) }], true, vue.h);
+        // CodexBar (StatusItemController+SwitcherViews.swift, hoverPlateColor) : rayon 6, noir à 9,5 %
+        // en clair, labelColor à 6 % en sombre ; la cellule sélectionnée (fond bleu) passe par-dessus.
+        let sombre = {
+            let ap = m0(cls("NSAppearance"), "currentDrawingAppearance");
+            !ap.is_null() && to_string(m0(ap, "name")).contains("Dark")
+        };
+        let coul = if sombre { crate::carte::ca(crate::carte::Base::Label, 0.06) } else { crate::carte::ca(crate::carte::Base::Rgb(0.0, 0.0, 0.0), 0.095) };
+        dessiner_ops(&[Op::Rect { r: z, rayon: 6.0, coul }], true, vue.h);
     }
     dessiner_ops(&vue.ops, true, vue.h);
     if let Some(t) = CLIC_T.lock().unwrap().take() {
@@ -228,18 +235,18 @@ fn pointe(this: Id, ev: Id) -> Option<crate::carte::R> {
 }
 
 fn regler_survol(this: Id, z: Option<crate::carte::R>) {
-    let change = {
+    let ancien = {
         let mut g = VUES.lock().unwrap();
         match g.as_mut().and_then(|m| m.get_mut(&(this as usize))) {
-            Some(c) if c.survol != z => {
-                c.survol = z;
-                true
-            }
-            _ => false,
+            Some(c) if c.survol != z => Some(std::mem::replace(&mut c.survol, z)),
+            _ => None,
         }
     };
-    if change {
-        send!((), this, "setNeedsDisplay:", bool: true);
+    // Seules les deux cellules concernées sont redessinées (l'ancienne et la nouvelle).
+    if let Some(ancien) = ancien {
+        for q in [ancien, z].into_iter().flatten() {
+            send!((), this, "setNeedsDisplayInRect:", NSRect: rect(q.x - 1.0, q.y - 1.0, q.w + 2.0, q.h + 2.0));
+        }
     }
 }
 
