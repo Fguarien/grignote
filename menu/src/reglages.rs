@@ -1,271 +1,706 @@
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))] // fenêtre AppKit : macOS seulement ; sous Linux seuls les tests lisent ce module
-//! Fenêtre Réglages façon CodexBar (volets en barre latérale, formulaire groupé à droite), en
-//! mise en page pure : ordres de dessin + zones cliquables, interprétés par `dessin.rs`.
-//! Design inspiré de CodexBar (Peter Steinberger, MIT), `Settings/Preferences*.swift`.
+//! Fenêtre Réglages : copie de celle de CodexBar 0.85.0 (`Settings/Preferences*.swift`), en mise
+//! en page pure — ordres de dessin + zones cliquables interprétés par `dessin.rs`. Les libellés
+//! viennent des fichiers `Localizable.strings` (en, fr) de CodexBar, réunis dans `textes.rs`.
+//! Design d'après CodexBar (Peter Steinberger, MIT).
 //!
-//! Partage des réglages (décision) : `GET/PUT /api/parametres` exigent une session
-//! OIDC **humaine** ; l'app Mac n'en a pas (et ne doit pas en fabriquer). Les réglages **serveur**
-//! (séparations, noms, masques, suppressions) s'ouvrent donc dans le navigateur sur
-//! `#/parametres/<volet>` ; la fenêtre native ne porte que les préférences **locales** de l'app.
-use crate::carte::{c, ca, r, Align, Base, Coul, Op, Vue, Zone};
+//! Ce module porte : le catalogue des réglages (`DEFS`, valeur par défaut, options), leur
+//! persistance (`Magasin`, NSUserDefaults sur Mac, une table en test), les valeurs dérivées
+//! (intervalle effectif, bande de la barre) et la mise en page des volets.
+//!
+//! Partage des réglages serveur : `GET/PUT /api/parametres` exigent une session OIDC **humaine**
+//! que l'app Mac n'a pas (et ne doit pas fabriquer) : ce qui touche le serveur s'ouvre dans la page
+//! web Paramètres ; tout le reste est local.
+use crate::carte::Fournisseur;
+use crate::textes;
+use std::collections::HashMap;
 
-pub const LARGEUR: f64 = 860.0;
-pub const HAUTEUR: f64 = 560.0;
-const BARRE: f64 = 261.0;
+pub const LARGEUR: f64 = 800.0;
+pub const HAUTEUR: f64 = 620.0;
+pub const BARRE: f64 = 267.0;
+pub const ENTETE: f64 = 52.0;
+pub const HAUT_BARRE: f64 = 84.0;
 
-/// (titre, symbole SF, couleur de l'icône)
-pub const VOLETS: [(&str, &str, (f64, f64, f64)); 5] = [
-    ("Général", "gearshape.fill", (0.55, 0.55, 0.57)),
-    ("Barre des menus", "menubar.rectangle", (0.04, 0.52, 1.0)),
-    ("Menu", "filemenu.and.selection", (0.2, 0.68, 0.78)),
-    ("Avancé", "slider.horizontal.3", (0.75, 0.25, 0.9)),
-    ("À propos", "info.circle.fill", (0.2, 0.78, 0.35)),
+/// Identité de la clé de texte : sert au générateur de `textes.rs` (il cherche les appels `k` ci-dessous).
+pub const fn k(s: &'static str) -> &'static str {
+    s
+}
+
+// ───────────────────────────── langue ─────────────────────────────
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Lang {
+    Fr,
+    En,
+}
+impl Lang {
+    /// `choix` : « systeme », « fr » ou « en » ; `systeme_fr` : la langue préférée du Mac est le français.
+    pub fn resoudre(choix: &str, systeme_fr: bool) -> Lang {
+        match choix {
+            "fr" => Lang::Fr,
+            "en" => Lang::En,
+            _ if systeme_fr => Lang::Fr,
+            _ => Lang::En,
+        }
+    }
+}
+/// Texte d'une clé dans la langue ; `%@` / `%d` / `%1$@` à remplacer par l'appelant.
+pub fn t(cle: &str, l: Lang) -> String {
+    textes::cherche(cle, l == Lang::Fr).to_string()
+}
+
+// ───────────────────────────── catalogue ─────────────────────────────
+
+pub enum Genre {
+    Bool,
+    /// (valeur, clé de texte)
+    Choix(&'static [(&'static str, &'static str)]),
+}
+pub struct Def {
+    pub cle: &'static str,
+    pub titre: &'static str,
+    pub sous: Option<&'static str>,
+    pub genre: Genre,
+    pub defaut: &'static str,
+}
+const fn b(cle: &'static str, titre: &'static str, sous: Option<&'static str>, defaut: bool) -> Def {
+    Def { cle, titre, sous, genre: Genre::Bool, defaut: if defaut { "1" } else { "0" } }
+}
+const fn ch(cle: &'static str, titre: &'static str, sous: Option<&'static str>, opts: &'static [(&'static str, &'static str)], defaut: &'static str) -> Def {
+    Def { cle, titre, sous, genre: Genre::Choix(opts), defaut }
+}
+
+const O_LANGUE: &[(&str, &str)] = &[("systeme", k("language_system")), ("fr", k("language_french")), ("en", k("language_english"))];
+const O_DEVISE: &[(&str, &str)] = &[("eur", k("EUR (€)")), ("usd", k("USD ($)"))];
+const O_INTERVALLE: &[(&str, &str)] = &[("manuel", k("refresh_manual")), ("1", k("refresh_1min")), ("2", k("refresh_2min")), ("5", k("refresh_5min")), ("15", k("refresh_15min")), ("30", k("refresh_30min")), ("adaptatif", k("refresh_adaptive"))];
+const O_FAIBLE: &[(&str, &str)] = &[("off", k("Off")), ("on", k("On")), ("auto", k("Automatic"))];
+const O_STYLE: &[(&str, &str)] = &[("barres", k("menu_bar_style_bars")), ("icone_pct", k("menu_bar_style_icon_percent"))];
+const O_SIGNE: &[(&str, &str)] = &[("deficit", k("Ahead of pace is +")), ("reserve", k("Reserve is +"))];
+const O_REMPLISSAGE: &[(&str, &str)] = &[("restant", k("usage_bars_fill_remaining")), ("utilise", k("usage_bars_fill_used"))];
+const O_REMISE: &[(&str, &str)] = &[("duree", k("reset_times_countdown")), ("heure", k("reset_times_clock"))];
+const O_VUE: &[(&str, &str)] = &[("detaillee", k("overview_layout_detailed")), ("compacte", k("overview_layout_compact"))];
+const O_SOURCE: &[(&str, &str)] = &[("selection", k("Current selection")), ("max", k("Highest usage"))];
+const O_PCT: &[(&str, &str)] = &[("5", k("5 %")), ("10", k("10 %")), ("15", k("15 %")), ("20", k("20 %")), ("25", k("25 %")), ("30", k("30 %")), ("40", k("40 %")), ("50", k("50 %")), ("60", k("60 %")), ("70", k("70 %")), ("80", k("80 %")), ("90", k("90 %"))];
+const O_JOURS: &[(&str, &str)] = &[("7", k("7 days")), ("14", k("14 days")), ("30", k("30 days"))];
+const O_VUE_ACT: &[(&str, &str)] = &[("jour", k("Daily")), ("semaine", k("Weekly")), ("cumul", k("Cumulative"))];
+const O_COUT: &[(&str, &str)] = &[("les_deux", k("cost_summary_style_both")), ("ligne", k("cost_summary_style_inline")), ("sous_menu", k("cost_summary_style_submenu"))];
+
+pub const DEFS: &[Def] = &[
+    // 0 Général
+    ch("langue", k("language_title"), Some(k("language_subtitle")), O_LANGUE, "systeme"),
+    ch("devise", k("currency_title"), Some(k("currency_subtitle")), O_DEVISE, "eur"),
+    b("demarrage", k("start_at_login_title"), None, false),
+    ch("intervalle_min", k("refresh_interval_title"), None, O_INTERVALLE, "5"),
+    b("rafraichir_ouverture", k("refresh_on_open_title"), None, false),
+    ch("faible_conso", k("Low Power Mode"), Some(k("low_power_subtitle")), O_FAIBLE, "off"),
+    b("statut_fournisseurs", k("check_provider_status_title"), Some(k("check_provider_status_subtitle")), false),
+    // 7 Barre des menus
+    ch("barre_style", k("menu_bar_style_title"), None, O_STYLE, "barres"),
+    b("barre_contraste", k("menu_bar_inactive_display_contrast_title"), Some(k("menu_bar_inactive_display_contrast_subtitle")), false),
+    b("barre_rythme_couleur", k("Color Pace Indicator"), Some(k("Green pace indicator when behind pace, red when ahead of pace (risk of running out early)")), true),
+    ch("signe_rythme", k("Pace sign"), None, O_SIGNE, "deficit"),
+    b("barre_couleur_fournisseur", k("Color by provider"), None, false),
+    ch("source_icone", k("combined_icon_source_title"), Some(k("combined_icon_source_subtitle")), O_SOURCE, "max"),
+    b("icone_utilise", k("Show used share on the icon"), Some(k("icon_used_subtitle")), false),
+    // 14 Menu
+    ch("remplissage", k("usage_bars_fill_title"), None, O_REMPLISSAGE, "restant"),
+    b("marqueurs_alerte", k("show_quota_warning_markers_title"), Some(k("show_quota_warning_markers_subtitle")), true),
+    b("afficher_rythme", k("show_pace_title"), Some(k("show_pace_subtitle")), true),
+    ch("heures_remise", k("reset_times_title"), None, O_REMISE, "duree"),
+    b("survol_cartes", k("highlight_menu_cards_on_hover_title"), None, true),
+    ch("vue_apercu", k("overview_layout_title"), Some(k("overview_layout_subtitle")), O_VUE, "detaillee"),
+    b("afficher_credits", k("show_credits_extra_usage_title"), Some(k("show_credits_extra_usage_subtitle")), true),
+    b("rouvrir_apercu", k("Reopen on Overview"), Some(k("reopen_overview_subtitle")), false),
+    b("cout_suivi", k("cost_summary_title"), Some(k("show_cost_summary_subtitle_grignote")), true),
+    ch("cout_style", k("cost_summary_style_title"), None, O_COUT, "les_deux"),
+    ch("cout_jours", k("Time range"), None, O_JOURS, "30"),
+    // 25 Notifications
+    b("notif_identifiants", k("credential_expiry_notifications_title"), Some(k("credential_expiry_notifications_subtitle")), false),
+    b("notif_epuise", k("quota_depleted_title"), Some(k("session_quota_notifications_subtitle")), false),
+    b("notif_seuils", k("threshold_warnings_title"), Some(k("quota_warning_notifications_subtitle")), false),
+    b("notif_rythme", k("predictive_pace_warnings_title"), Some(k("predictive_pace_warnings_subtitle")), false),
+    b("notif_remise", k("limit_reset_notifications_title"), Some(k("limit_reset_notifications_subtitle")), false),
+    b("notif_credits", k("codex_reset_credit_expiry_notifications_title"), Some(k("codex_reset_credit_expiry_notifications_subtitle")), false),
+    b("notif_avant_remise", k("upcoming_reset_notifications_title"), Some(k("upcoming_reset_notifications_subtitle")), false),
+    b("seuil_session_actif", k("Session"), None, true),
+    ch("seuil_session_avert", k("quota_warning_warning"), None, O_PCT, "50"),
+    ch("seuil_session_crit", k("quota_warning_critical"), None, O_PCT, "20"),
+    b("seuil_hebdo_actif", k("quota_warning_weekly_capitalized"), None, true),
+    ch("seuil_hebdo_avert", k("quota_warning_warning"), None, O_PCT, "50"),
+    ch("seuil_hebdo_crit", k("quota_warning_critical"), None, O_PCT, "20"),
+    b("notif_son", k("quota_warning_sound"), None, true),
+    b("notif_texte", k("quota_warning_onscreen_alert"), None, false),
+    // 40 Usage et dépenses
+    ch("activite_vue", k("Activity view"), None, O_VUE_ACT, "jour"),
+    // 41 Avancé
+    b("masquer_infos", k("hide_personal_info_title"), Some(k("hide_personal_info_subtitle")), false),
+    b("debug", k("show_debug_settings_title"), Some(k("show_debug_settings_subtitle_grignote")), false),
 ];
 
-/// Préférences locales (NSUserDefaults), identifiants de bascules = indices de `Zone::Bascule`.
-pub const B_OUVERTURE: u16 = 0;
-pub const B_UTILISE: u16 = 1;
-pub const B_INTERVALLE: u16 = 2;
-pub const B_APERCU: u16 = 3;
-pub const L_QUITTER: u16 = 9;
-pub const L_SERVEUR: u16 = 10;
-pub const L_AFFICHAGE: u16 = 11;
-pub const L_FOURNISSEURS: u16 = 12;
-pub const L_DEPOT: u16 = 13;
+pub fn def(cle: &str) -> Option<(usize, &'static Def)> {
+    DEFS.iter().enumerate().find(|(_, d)| d.cle == cle)
+}
+pub fn id_de(cle: &str) -> u16 {
+    def(cle).map(|(i, _)| i as u16).unwrap_or(u16::MAX)
+}
 
-pub const INTERVALLES: [u32; 3] = [1, 5, 15];
+// ───────────────────────────── persistance ─────────────────────────────
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Prefs {
-    pub ouverture: bool,
+/// Magasin clé/valeur texte : NSUserDefaults sur Mac, une table dans les tests.
+pub trait Magasin {
+    fn lire(&self, cle: &str) -> Option<String>;
+    fn ecrire(&mut self, cle: &str, valeur: &str);
+}
+impl Magasin for HashMap<String, String> {
+    fn lire(&self, cle: &str) -> Option<String> {
+        self.get(cle).cloned()
+    }
+    fn ecrire(&mut self, cle: &str, valeur: &str) {
+        self.insert(cle.into(), valeur.into());
+    }
+}
+
+/// Valeurs courantes (défauts + magasin), toujours valides : une valeur inconnue retombe au défaut.
+#[derive(Clone, Debug, Default)]
+pub struct Valeurs {
+    m: HashMap<String, String>,
+}
+impl Valeurs {
+    pub fn charge(mag: &dyn Magasin) -> Valeurs {
+        let mut m = HashMap::new();
+        for d in DEFS {
+            if let Some(v) = mag.lire(d.cle) {
+                if valide(d, &v) {
+                    m.insert(d.cle.to_string(), v);
+                }
+            }
+        }
+        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs"] {
+            if let Some(v) = mag.lire(cle) {
+                m.insert(cle.to_string(), v);
+            }
+        }
+        Valeurs { m }
+    }
+    pub fn texte(&self, cle: &str) -> String {
+        match (self.m.get(cle), def(cle)) {
+            (Some(v), _) => v.clone(),
+            (None, Some((_, d))) => d.defaut.to_string(),
+            (None, None) => self.m.get(cle).cloned().unwrap_or_default(),
+        }
+    }
+    pub fn bool(&self, cle: &str) -> bool {
+        matches!(self.texte(cle).as_str(), "1" | "true" | "oui" | "YES")
+    }
+    pub fn nombre(&self, cle: &str) -> f64 {
+        self.texte(cle).parse().unwrap_or(0.0)
+    }
+    pub fn liste(&self, cle: &str) -> Vec<String> {
+        self.texte(cle).split(',').filter(|s| !s.is_empty()).map(String::from).collect()
+    }
+    pub fn langue(&self, systeme_fr: bool) -> Lang {
+        Lang::resoudre(&self.texte("langue"), systeme_fr)
+    }
+}
+fn valide(d: &Def, v: &str) -> bool {
+    match d.genre {
+        Genre::Bool => matches!(v, "0" | "1" | "true" | "false" | "YES" | "NO"),
+        Genre::Choix(o) => o.iter().any(|(val, _)| *val == v),
+    }
+}
+/// Écrit une valeur (bool normalisé en 0/1) ; rend `false` si elle est refusée.
+pub fn ecrire(mag: &mut dyn Magasin, cle: &str, v: &str) -> bool {
+    match def(cle) {
+        Some((_, d)) if !valide(d, v) => false,
+        Some((_, Def { genre: Genre::Bool, .. })) => {
+            mag.ecrire(cle, if matches!(v, "1" | "true" | "YES") { "1" } else { "0" });
+            true
+        }
+        _ => {
+            mag.ecrire(cle, v);
+            true
+        }
+    }
+}
+/// Bascule un booléen ; rend la nouvelle valeur.
+pub fn basculer(mag: &mut dyn Magasin, cle: &str) -> bool {
+    let v = Valeurs::charge(mag);
+    let n = !v.bool(cle);
+    ecrire(mag, cle, if n { "1" } else { "0" });
+    n
+}
+// ───────────────────────────── effets calculables ─────────────────────────────
+
+/// Intervalle de relevé effectif en secondes, `None` = manuel.
+/// - « adaptatif » : 2 min si le menu a été ouvert il y a moins de 10 min, 10 min sinon ;
+/// - mode faible consommation (ou système en économie d'énergie si « auto ») : jamais sous 30 min.
+pub fn intervalle_effectif(choix: &str, faible: &str, systeme_faible: bool, dernier_menu: Option<i64>, now: i64) -> Option<i64> {
+    let base = match choix {
+        "manuel" => return None,
+        "adaptatif" => match dernier_menu {
+            Some(t) if now - t < 600 => 120,
+            _ => 600,
+        },
+        n => n.parse::<i64>().map(|m| m * 60).unwrap_or(300),
+    };
+    let plafond = faible == "on" || (faible == "auto" && systeme_faible);
+    Some(if plafond { base.max(1800) } else { base })
+}
+
+/// Seuils d'alerte (part restante %) à marquer sur les barres : (avertissement, critique) de la
+/// session et de l'hebdomadaire, ceux dont la case est cochée.
+/// (avertissement %, critique %) d'une fenêtre.
+pub type Seuil = Option<(f64, f64)>;
+pub fn seuils(v: &Valeurs) -> (Seuil, Seuil) {
+    let s = v.bool("seuil_session_actif").then(|| (v.nombre("seuil_session_avert"), v.nombre("seuil_session_crit")));
+    let h = v.bool("seuil_hebdo_actif").then(|| (v.nombre("seuil_hebdo_avert"), v.nombre("seuil_hebdo_crit")));
+    (s, h)
+}
+
+// ───────────────────────────── bande de la barre ─────────────────────────────
+
+/// (identifiant, groupe, clé de texte, symbole SF)
+pub const JETONS: &[(&str, &str, &str, &str)] = &[
+    ("icone", "identite", k("menu_bar_layout_token_icon"), "square"),
+    ("nom", "identite", k("menu_bar_layout_token_provider"), "textformat"),
+    ("compte", "identite", k("menu_bar_layout_token_account"), "person.crop.circle"),
+    ("session_pct", "usage", k("menu_bar_layout_token_session"), "percent"),
+    ("hebdo_pct", "usage", k("menu_bar_layout_token_weekly"), "percent"),
+    ("depense_pct", "usage", k("menu_bar_layout_token_spend"), "percent"),
+    ("auto_pct", "usage", k("menu_bar_layout_token_auto"), "percent"),
+    ("barre_usage", "usage", k("menu_bar_layout_token_bar"), "chart.bar.fill"),
+    ("rythme_session", "usage", k("menu_bar_layout_token_session_pace"), "gauge.medium"),
+    ("rythme_hebdo", "usage", k("menu_bar_layout_token_weekly_pace"), "gauge.medium"),
+    ("rythme_auto", "usage", k("menu_bar_layout_token_auto_pace"), "gauge.medium"),
+    ("remise_dans", "temps", k("menu_bar_layout_token_resets_in"), "timer"),
+    ("remise_a", "temps", k("menu_bar_layout_token_reset_at"), "clock"),
+    ("epuise", "temps", k("menu_bar_layout_token_runs_out"), "hourglass"),
+    ("solde", "argent", k("Balance"), "creditcard"),
+    ("cout_jour", "argent", k("menu_bar_layout_token_cost_today"), "dollarsign.circle"),
+    ("cout_fenetre", "argent", k("menu_bar_layout_token_cost_window"), "calendar"),
+    ("depense", "argent", k("Spend"), "dollarsign.circle"),
+    ("depense_budget", "argent", k("menu_bar_layout_token_spend_budget"), "dollarsign.circle"),
+    ("sep_point", "structure", "·", "circle.dotted"),
+    ("sep_barre", "structure", "|", "circle.dotted"),
+    ("sep_slash", "structure", "/", "circle.dotted"),
+    ("sep_tiret", "structure", "-", "circle.dotted"),
+    ("sep_puce", "structure", "•", "circle.dotted"),
+    ("espace", "structure", k("menu_bar_layout_token_space"), "space"),
+];
+pub const GROUPES_JETONS: &[(&str, &str)] = &[("identite", k("menu_bar_layout_group_identity")), ("usage", k("menu_bar_layout_group_usage")), ("temps", k("menu_bar_layout_group_time")), ("argent", k("menu_bar_layout_group_money")), ("structure", k("menu_bar_layout_group_structure"))];
+pub const BANDE_DEFAUT: &[&str] = &["icone", "auto_pct"];
+
+pub fn bande(v: &Valeurs) -> Vec<String> {
+    let l = v.liste("barre_bande");
+    if l.is_empty() { BANDE_DEFAUT.iter().map(|s| s.to_string()).collect() } else { l.into_iter().filter(|j| JETONS.iter().any(|x| x.0 == j)).collect() }
+}
+
+pub struct ContexteBande {
     pub utilise: bool,
-    pub intervalle_min: u32,
-    pub apercu: bool,
+    pub rythme_signe_deficit: bool,
+    pub now: i64,
+    pub cout_fenetre: f64,
 }
-impl Default for Prefs {
-    fn default() -> Self {
-        Prefs { ouverture: false, utilise: false, intervalle_min: 5, apercu: false }
-    }
+fn signe(x: f64, deficit: bool) -> String {
+    let x = if deficit { x } else { -x };
+    format!("{}{}%", if x >= 0.0 { "+" } else { "-" }, x.abs().round() as i64)
 }
-
-/// Intervalle suivant dans le cycle 1 → 5 → 15 → 1 min.
-pub fn intervalle_suivant(m: u32) -> u32 {
-    let i = INTERVALLES.iter().position(|x| *x == m).unwrap_or(1);
-    INTERVALLES[(i + 1) % INTERVALLES.len()]
-}
-
-enum Rang<'a> {
-    Bascule { id: u16, titre: &'a str, sous: Option<&'a str>, actif: bool },
-    Choix { id: u16, titre: &'a str, valeur: String },
-    Lien { id: u16, titre: &'a str, sous: Option<&'a str>, bouton: &'a str },
-    Info { titre: &'a str, valeur: String },
-}
-
-struct Section<'a> {
-    titre: &'a str,
-    rangs: Vec<Rang<'a>>,
-}
-
-fn sections<'a>(volet: usize, p: &Prefs, relais: &str, version: &str) -> Vec<Section<'a>> {
-    match volet {
-        0 => vec![
-            Section {
-                titre: "Actualisation",
-                rangs: vec![
-                    Rang::Choix { id: B_INTERVALLE, titre: "Intervalle d'actualisation", valeur: format!("{} min", p.intervalle_min) },
-                    Rang::Bascule { id: B_OUVERTURE, titre: "Actualiser à l'ouverture du menu", sous: None, actif: p.ouverture },
-                ],
-            },
-            Section {
-                titre: "Ouverture",
-                rangs: vec![Rang::Bascule { id: B_APERCU, titre: "Rouvrir sur l'Aperçu", sous: Some("Au lieu du dernier fournisseur consulté."), actif: p.apercu }],
-            },
-            Section { titre: "Application", rangs: vec![Rang::Lien { id: L_QUITTER, titre: "Quitter Grignote Menu", sous: None, bouton: "Quitter" }] },
-        ],
-        1 => vec![Section {
-            titre: "Icône",
-            rangs: vec![Rang::Bascule {
-                id: B_UTILISE,
-                titre: "Afficher la part utilisée",
-                sous: Some("Par défaut, les deux jauges montrent la part restante."),
-                actif: p.utilise,
-            }],
-        }],
-        2 => vec![Section {
-            titre: "Contenu du menu (réglages du serveur)",
-            rangs: vec![
-                Rang::Lien { id: L_AFFICHAGE, titre: "Séparations et noms des comptes", sous: Some("Ouvre Grignote dans le navigateur (connexion requise)."), bouton: "Ouvrir" },
-                Rang::Lien { id: L_FOURNISSEURS, titre: "Comptes masqués", sous: Some("Ouvre Grignote dans le navigateur (connexion requise)."), bouton: "Ouvrir" },
-            ],
-        }],
-        3 => vec![
-            Section {
-                titre: "Relais Claude",
-                rangs: vec![Rang::Info { titre: "État du dernier tour", valeur: relais.to_string() }, Rang::Info { titre: "Fréquence", valeur: "toutes les 5 min".into() }],
-            },
-            Section {
-                titre: "Serveur",
-                rangs: vec![Rang::Lien { id: L_SERVEUR, titre: "Réglages de Grignote", sous: Some("Paramètres, fiches détail, séparations."), bouton: "Ouvrir" }],
-            },
-        ],
-        _ => vec![Section {
-            titre: "Grignote Menu",
-            rangs: vec![
-                Rang::Info { titre: "Version", valeur: format!("v{version}") },
-                Rang::Info { titre: "Design", valeur: "Inspiré de CodexBar (Peter Steinberger, MIT)".into() },
-                Rang::Lien { id: L_DEPOT, titre: "Tableau de bord Grignote", sous: None, bouton: "Ouvrir" },
-            ],
-        }],
-    }
-}
-
-fn texte(x: f64, y: f64, t: impl Into<String>, taille: f64, poids: f64, coul: Coul, align: Align) -> Op {
-    Op::Texte { x, y, t: t.into(), taille, poids, coul, align }
-}
-
-/// Fenêtre complète : barre latérale (volets, liste des fournisseurs avec voyant) et contenu du volet.
-/// `fournisseurs` : (id, nom, actif).
-pub fn vue(volet: usize, p: &Prefs, fournisseurs: &[(String, String, bool)], relais: &str, version: &str) -> Vue {
-    let mut o = Vue { h: HAUTEUR, ..Default::default() };
-    // Barre latérale.
-    o.ops.push(Op::Rect { r: r(0.0, 0.0, BARRE, HAUTEUR), rayon: 0.0, coul: ca(Base::Label, 0.05) });
-    o.ops.push(Op::Rect { r: r(16.0, 48.0, 199.0, 24.0), rayon: 7.0, coul: ca(Base::Label, 0.06) });
-    o.ops.push(Op::Icone { r: r(24.0, 53.0, 14.0, 14.0), nom: "sf:magnifyingglass".into(), coul: c(Base::Secondaire) });
-    o.ops.push(texte(44.0, 60.0, "Rechercher un fournisseur", 12.0, 0.0, c(Base::Secondaire), Align::G));
-    for (i, (titre, sym, (cr, cg, cb))) in VOLETS.iter().enumerate() {
-        let y = 90.0 + i as f64 * 32.0;
-        if i == volet {
-            o.ops.push(Op::Rect { r: r(18.0, y, BARRE - 36.0, 30.0), rayon: 7.0, coul: c(Base::Accent) });
+/// Texte d'un jeton pour un fournisseur ; `None` = rien à afficher (jeton ignoré).
+pub fn texte_jeton(jeton: &str, p: &Fournisseur, cx: &ContexteBande) -> Option<String> {
+    let fen = |i: usize| p.fenetres.get(i);
+    let part = |u: f64| if cx.utilise { u } else { (100.0 - u).clamp(0.0, 100.0) };
+    let pct = |u: f64| format!("{}%", part(u).round() as i64);
+    let budget = p.budget.as_ref().filter(|b| b.limite > 0.0);
+    let auto = || fen(0).map(|w| w.utilise).or_else(|| budget.map(|b| b.utilise / b.limite * 100.0));
+    let remise = |i: usize| fen(i).and_then(|w| w.remise).map(|t| t - cx.now).filter(|s| *s >= 0);
+    Some(match jeton {
+        "nom" => p.nom.clone(),
+        "compte" => p.compte.clone()?,
+        "session_pct" => pct(fen(0)?.utilise),
+        "hebdo_pct" => pct(fen(1)?.utilise),
+        "depense_pct" => pct(budget.map(|b| b.utilise / b.limite * 100.0)?),
+        "auto_pct" => pct(auto()?),
+        "barre_usage" => {
+            let u = auto()?;
+            let n = ((part(u) / 100.0) * 5.0).round() as usize;
+            format!("{}{}", "▰".repeat(n.min(5)), "▱".repeat(5 - n.min(5)))
         }
-        o.ops.push(Op::Rect { r: r(26.0, y + 4.0, 22.0, 22.0), rayon: 5.0, coul: c(Base::Rgb(*cr, *cg, *cb)) });
-        o.ops.push(Op::Icone { r: r(29.0, y + 7.0, 16.0, 16.0), nom: format!("sf:{sym}"), coul: c(Base::Blanc) });
-        o.ops.push(texte(58.0, y + 15.0, *titre, 13.0, 0.0, if i == volet { c(Base::Blanc) } else { c(Base::Label) }, Align::G));
-        o.zones.push((r(18.0, y, BARRE - 36.0, 30.0), Zone::Volet(i as u8)));
-    }
-    let y0 = 90.0 + VOLETS.len() as f64 * 32.0 + 22.0;
-    let actifs = fournisseurs.iter().filter(|f| f.2).count();
-    o.ops.push(texte(22.0, y0, "Fournisseurs", 12.0, 0.23, c(Base::Secondaire), Align::G));
-    o.ops.push(texte(BARRE - 22.0, y0, format!("{actifs} actifs"), 12.0, 0.0, c(Base::Secondaire), Align::D));
-    for (i, (id, nom, actif)) in fournisseurs.iter().enumerate() {
-        let y = y0 + 22.0 + i as f64 * 22.0;
-        if y > HAUTEUR - 12.0 {
-            break;
-        }
-        let coul = if *actif { c(Base::Label) } else { c(Base::Tertiaire) };
-        o.ops.push(Op::Icone { r: r(24.0, y - 8.0, 16.0, 16.0), nom: crate::carte::nom_icone(id), coul });
-        o.ops.push(texte(48.0, y, nom, 13.0, 0.0, coul, Align::G));
-        if *actif {
-            o.ops.push(Op::Rect { r: r(BARRE - 29.0, y - 3.5, 7.0, 7.0), rayon: 3.5, coul: c(Base::Rgb(0.2, 0.78, 0.35)) });
+        "rythme_session" => signe(fen(0)?.ecart?, cx.rythme_signe_deficit),
+        "rythme_hebdo" => signe(fen(1)?.ecart?, cx.rythme_signe_deficit),
+        "rythme_auto" => signe(fen(0)?.ecart?, cx.rythme_signe_deficit),
+        "remise_dans" => crate::carte::duree(remise(0)? as f64),
+        "remise_a" => crate::carte::heure_locale(fen(0)?.remise?),
+        "epuise" => crate::carte::duree(fen(0)?.epuise_s?),
+        "solde" => p.solde.clone()?,
+        "cout_jour" => crate::carte::eur(p.aujourdhui),
+        "cout_fenetre" => crate::carte::eur(cx.cout_fenetre),
+        "depense" => crate::carte::eur(budget?.utilise),
+        "depense_budget" => format!("{} / {}", crate::carte::eur(budget?.utilise), crate::carte::eur(budget?.limite)),
+        "sep_point" => "·".into(),
+        "sep_barre" => "|".into(),
+        "sep_slash" => "/".into(),
+        "sep_tiret" => "-".into(),
+        "sep_puce" => "•".into(),
+        "espace" => " ".into(),
+        _ => return None,
+    })
+}
+/// (l'icône est dans la bande ?, texte accolé à l'icône).
+pub fn bande_texte(jetons: &[String], p: &Fournisseur, cx: &ContexteBande) -> (bool, String) {
+    let icone = jetons.iter().any(|j| j == "icone");
+    let mut morceaux: Vec<String> = vec![];
+    for j in jetons.iter().filter(|j| *j != "icone") {
+        if let Some(t) = texte_jeton(j, p, cx) {
+            morceaux.push(t);
         }
     }
-    // Contenu.
-    let x0 = BARRE + 20.0;
-    let w = LARGEUR - x0 - 16.0;
-    let mut y = 44.0;
-    o.ops.push(texte(x0, 22.0, VOLETS[volet.min(4)].0, 13.0, 0.3, c(Base::Label), Align::G));
-    y += 20.0;
-    for s in sections(volet, p, relais, version) {
-        o.ops.push(texte(x0 + 2.0, y + 8.0, s.titre, 13.0, 0.3, c(Base::Label), Align::G));
-        y += 28.0;
-        let hauteurs: Vec<f64> = s.rangs.iter().map(|g| match g {
-            Rang::Bascule { sous: Some(_), .. } | Rang::Lien { sous: Some(_), .. } => 52.0,
-            _ => 38.0,
-        }).collect();
-        let total: f64 = hauteurs.iter().sum();
-        o.ops.push(Op::Rect { r: r(x0, y, w, total), rayon: 10.0, coul: ca(Base::Label, 0.045) });
-        let mut ry = y;
-        for (g, h) in s.rangs.iter().zip(&hauteurs) {
-            let milieu = ry + h / 2.0;
-            let (titre, sous) = match g {
-                Rang::Bascule { titre, sous, .. } | Rang::Lien { titre, sous, .. } => (*titre, *sous),
-                Rang::Choix { titre, .. } | Rang::Info { titre, .. } => (*titre, None),
-            };
-            let ty = if sous.is_some() { milieu - 9.0 } else { milieu };
-            o.ops.push(texte(x0 + 12.0, ty, titre, 13.0, 0.0, c(Base::Label), Align::G));
-            if let Some(sous) = sous {
-                o.ops.push(texte(x0 + 12.0, milieu + 10.0, sous, 11.0, 0.0, c(Base::Secondaire), Align::G));
-            }
-            match g {
-                Rang::Bascule { id, actif, .. } => {
-                    let cadre = r(x0 + w - 12.0 - 38.0, milieu - 11.0, 38.0, 22.0);
-                    o.ops.push(Op::Rect { r: cadre, rayon: 11.0, coul: if *actif { c(Base::Accent) } else { ca(Base::Label, 0.16) } });
-                    let kx = if *actif { cadre.x + 38.0 - 20.0 } else { cadre.x + 2.0 };
-                    o.ops.push(Op::Rect { r: r(kx, cadre.y + 2.0, 18.0, 18.0), rayon: 9.0, coul: c(Base::Blanc) });
-                    o.zones.push((r(x0, ry, w, *h), Zone::Bascule(*id)));
-                }
-                Rang::Choix { id, valeur, .. } => {
-                    o.ops.push(texte(x0 + w - 28.0, milieu, valeur, 13.0, 0.0, c(Base::Label), Align::D));
-                    o.ops.push(Op::Icone { r: r(x0 + w - 24.0, milieu - 5.0, 10.0, 10.0), nom: "sf:chevron.down".into(), coul: c(Base::Label) });
-                    o.zones.push((r(x0, ry, w, *h), Zone::Bascule(*id)));
-                }
-                Rang::Lien { id, bouton, .. } => {
-                    let bw = 12.0 + bouton.chars().count() as f64 * 7.5;
-                    let cadre = r(x0 + w - 12.0 - bw, milieu - 13.0, bw, 26.0);
-                    o.ops.push(Op::Rect { r: cadre, rayon: 7.0, coul: ca(Base::Label, 0.1) });
-                    o.ops.push(texte(cadre.x + bw / 2.0, milieu, *bouton, 13.0, 0.0, c(Base::Label), Align::C));
-                    o.zones.push((cadre, Zone::Lien(*id)));
-                }
-                Rang::Info { valeur, .. } => {
-                    o.ops.push(texte(x0 + w - 12.0, milieu, valeur, 13.0, 0.0, c(Base::Secondaire), Align::D));
-                }
-            }
-            ry += h;
-            if ry < y + total - 1.0 {
-                o.ops.push(Op::Ligne { x1: x0 + 12.0, x2: x0 + w - 12.0, y: ry, coul: c(Base::Separateur) });
-            }
+    // Les séparateurs et espaces s'accolent ; deux valeurs voisines sont séparées par une espace.
+    let mut out = String::new();
+    for (i, m) in morceaux.iter().enumerate() {
+        let sep = matches!(m.as_str(), "·" | "|" | "/" | "-" | "•" | " ");
+        let prec_sep = i > 0 && matches!(morceaux[i - 1].as_str(), "·" | "|" | "/" | "-" | "•" | " ");
+        if i > 0 && !sep && !prec_sep {
+            out.push(' ');
         }
-        y += total + 22.0;
+        if sep && m != " " {
+            out.push(' ');
+            out.push_str(m);
+            out.push(' ');
+        } else {
+            out.push_str(m);
+        }
     }
-    o
+    (icone, out.trim().to_string())
 }
+
+/// Ajoute un jeton à la bande (clic sur la palette) ; au plus 12 jetons.
+pub fn bande_ajouter(b: &mut Vec<String>, jeton: &str) {
+    if JETONS.iter().any(|j| j.0 == jeton) && b.len() < 12 {
+        b.push(jeton.to_string());
+    }
+}
+/// Retire le jeton à l'indice `i` (clic sur un jeton posé).
+pub fn bande_retirer(b: &mut Vec<String>, i: usize) {
+    if i < b.len() {
+        b.remove(i);
+    }
+}
+
+// ───────────────────────────── fournisseurs : masque et ordre locaux ─────────────────────────────
+
+/// Applique l'ordre local (`ordre`, ids) puis écarte les ids masqués ; les ids hors `ordre`
+/// gardent leur ordre d'origine, après ceux de la liste.
+pub fn ordonner(ids: &[String], ordre: &[String], masques: &[String], seulement_visibles: bool) -> Vec<String> {
+    let mut sortie: Vec<String> = ordre.iter().filter(|i| ids.contains(i)).cloned().collect();
+    for i in ids {
+        if !sortie.contains(i) {
+            sortie.push(i.clone());
+        }
+    }
+    if seulement_visibles {
+        sortie.retain(|i| !masques.contains(i));
+    }
+    sortie
+}
+pub fn deplacer(ordre: &mut Vec<String>, id: &str, delta: i32) {
+    if let Some(i) = ordre.iter().position(|x| x == id) {
+        let j = (i as i32 + delta).clamp(0, ordre.len() as i32 - 1) as usize;
+        let x = ordre.remove(i);
+        ordre.insert(j, x);
+    }
+}
+pub fn basculer_masque(masques: &mut Vec<String>, id: &str) {
+    if let Some(i) = masques.iter().position(|x| x == id) {
+        masques.remove(i);
+    } else {
+        masques.push(id.to_string());
+    }
+}
+/// « jean.dupont@exemple.fr » → « j•••@e•••.fr » (réglage « Masquer les informations personnelles »).
+pub fn masquer_email(s: &str) -> String {
+    match s.split_once('@') {
+        Some((l, d)) if !l.is_empty() && !d.is_empty() => {
+            let (nom, tld) = d.rsplit_once('.').unwrap_or((d, ""));
+            let init = |x: &str| x.chars().next().map(|c| c.to_string()).unwrap_or_default();
+            format!("{}•••@{}•••{}", init(l), init(nom), if tld.is_empty() { String::new() } else { format!(".{tld}") })
+        }
+        _ => s.to_string(),
+    }
+}
+
+// ───────────────────────────── identifiants de zones ─────────────────────────────
+
+pub const L_QUITTER: u16 = 1;
+pub const L_SERVEUR: u16 = 2;
+pub const L_AFFICHAGE: u16 = 3;
+pub const L_FOURNISSEURS: u16 = 4;
+pub const L_DEPOT: u16 = 5;
+pub const L_GITEA: u16 = 6;
+pub const L_ETAT: u16 = 7;
+pub const L_CODEXBAR: u16 = 8;
+pub const L_COPIER_JSON: u16 = 9;
+pub const L_EXPORTER_JSON: u16 = 10;
+pub const L_PARTAGER: u16 = 11;
+pub const L_JOURNAL: u16 = 13;
+pub const L_ESSAI_NOTIF: u16 = 14;
+pub const L_PROV_HAUT: u16 = 100; // + indice du fournisseur
+pub const L_PROV_BAS: u16 = 200;
+pub const L_PROV_OUVRIR: u16 = 300;
+pub const B_PROV: u16 = 1000; // + indice du fournisseur : afficher / masquer dans le menu
+pub const B_SOURCE: u16 = 2000; // + indice : source de coût
+/// Zones « jeton » : 0..JETONS.len() = palette, 100.. = jetons posés.
+pub const J_POSE: u16 = 100;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Volet {
+    Reglage(u8),
+    Fournisseur(u8),
+}
+/// (clé du titre, symbole SF, couleur de la pastille)
+pub const VOLETS: [(&str, &str, (f64, f64, f64)); 7] = [
+    (k("tab_general"), "gearshape.fill", (0.56, 0.56, 0.58)),
+    (k("tab_usage_spend"), "chart.bar.fill", (0.20, 0.78, 0.35)),
+    (k("tab_notifications"), "bell.badge.fill", (1.0, 0.27, 0.23)),
+    (k("tab_menu_bar"), "menubar.rectangle", (0.04, 0.52, 1.0)),
+    (k("tab_menu"), "filemenu.and.selection", (0.2, 0.7, 0.78)),
+    (k("tab_advanced"), "slider.horizontal.3", (0.69, 0.32, 0.87)),
+    (k("tab_about"), "terminal.fill", (0.1, 0.1, 0.1)),
+];
+pub const V_GENERAL: u8 = 0;
+pub const V_USAGE: u8 = 1;
+pub const V_NOTIFS: u8 = 2;
+pub const V_BARRE: u8 = 3;
+pub const V_MENU: u8 = 4;
+pub const V_AVANCE: u8 = 5;
+
+/// Un fournisseur tel que la fenêtre le montre.
+#[derive(Clone, Debug, Default)]
+pub struct Prov {
+    pub id: String,
+    pub nom: String,
+    pub present: bool,
+    pub masque: bool,
+    pub erreur: Option<String>,
+    pub plan: Option<String>,
+    pub compte: Option<String>,
+    pub maj: String,
+    pub lignes: Vec<(String, String)>,
+}
+impl Prov {
+    pub fn actif(&self) -> bool {
+        self.present && !self.masque
+    }
+}
+
+pub struct Ctx<'a> {
+    pub lang: Lang,
+    pub v: &'a Valeurs,
+    pub provs: &'a [Prov],
+    pub volet: Volet,
+    pub recherche: &'a str,
+    pub defil: f64,
+    pub defil_barre: f64,
+    pub demarrage: bool,
+    pub relais: &'a str,
+    pub version: &'a str,
+    pub build: &'a str,
+    pub peut_reculer: bool,
+    pub peut_avancer: bool,
+    /// Dépenses des 30 derniers jours (€ par jour, du plus ancien au plus récent).
+    pub jours: &'a [f64],
+    pub jeton_apercu: &'a str,
+    /// Fournisseurs à coût : (id, nom).
+    pub sources: &'a [(String, String)],
+    /// Capture hors écran : dessiner le texte de la recherche (en direct, c'est le champ natif).
+    pub dessiner_recherche: bool,
+}
+
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::carte::{Budget, Fenetre};
 
-    fn fs() -> Vec<(String, String, bool)> {
-        vec![("claude".into(), "Claude".into(), true), ("grok".into(), "Grok".into(), false)]
+    fn magasin() -> HashMap<String, String> {
+        HashMap::new()
     }
-
-    #[test]
-    fn volets_et_bascules() {
-        let p = Prefs::default();
-        let v = vue(0, &p, &fs(), "ok", "1.2.3");
-        // 5 volets cliquables + 2 bascules/choix + 1 bouton.
-        assert_eq!(v.zones.iter().filter(|z| matches!(z.1, Zone::Volet(_))).count(), 5);
-        assert!(v.zones.iter().any(|z| z.1 == Zone::Bascule(B_OUVERTURE)));
-        assert!(v.zones.iter().any(|z| z.1 == Zone::Bascule(B_INTERVALLE)));
-        assert!(v.zones.iter().any(|z| z.1 == Zone::Lien(L_QUITTER)));
-        // Un seul volet sélectionné (fond accent) ; « 1 actifs » = fournisseurs actifs.
-        assert_eq!(v.ops.iter().filter(|o| matches!(o, Op::Rect { coul, .. } if coul.base == Base::Accent)).count(), 1);
-        assert!(v.ops.iter().any(|o| matches!(o, Op::Texte { t, .. } if t == "1 actifs")));
-        assert!(v.ops.iter().any(|o| matches!(o, Op::Texte { t, .. } if t == "5 min")));
-    }
-
-    #[test]
-    fn etat_de_la_bascule_se_voit() {
-        let off = vue(1, &Prefs::default(), &fs(), "", "1");
-        let on = vue(1, &Prefs { utilise: true, ..Default::default() }, &fs(), "", "1");
-        let accents = |v: &Vue| v.ops.iter().filter(|o| matches!(o, Op::Rect { coul, .. } if coul.base == Base::Accent)).count();
-        assert_eq!(accents(&off), 1); // le volet seul
-        assert_eq!(accents(&on), 2); // + la bascule allumée
-    }
-
-    #[test]
-    fn intervalle_cycle() {
-        assert_eq!(intervalle_suivant(1), 5);
-        assert_eq!(intervalle_suivant(5), 15);
-        assert_eq!(intervalle_suivant(15), 1);
-        assert_eq!(intervalle_suivant(7), 15);
-    }
-
-    #[test]
-    fn chaque_volet_se_dessine() {
-        for i in 0..5 {
-            let v = vue(i, &Prefs::default(), &fs(), "tour sauté", "1.0.0");
-            assert_eq!(v.h, HAUTEUR);
-            assert!(v.ops.len() > 20, "volet {i}");
-            assert!(v.zones.iter().all(|(z, _)| z.x >= 0.0 && z.x + z.w <= LARGEUR + 0.01 && z.y + z.h <= HAUTEUR + 0.01), "volet {i}");
+    fn fourn() -> Fournisseur {
+        Fournisseur {
+            id: "claude".into(),
+            nom: "Claude".into(),
+            compte: Some("jean@exemple.fr".into()),
+            fenetres: vec![
+                Fenetre { libelle: "Session".into(), utilise: 24.0, remise: Some(10_000 + 5400), duree_s: None, attendu: None, ecart: Some(5.0), tient: Some(true), epuise_s: Some(7200.0) },
+                Fenetre { libelle: "Weekly".into(), utilise: 60.0, remise: None, duree_s: None, attendu: None, ecart: Some(-8.0), tient: Some(true), epuise_s: None },
+            ],
+            budget: Some(Budget { libelle: "Mois".into(), limite: 60.0, utilise: 30.0 }),
+            aujourdhui: 1.5,
+            solde: Some("Solde : 5 $".into()),
+            ..Default::default()
         }
+    }
+
+    #[test]
+    fn chaque_reglage_a_un_defaut_valide_et_des_options_uniques() {
+        let mut vus = std::collections::HashSet::new();
+        for d in DEFS {
+            assert!(vus.insert(d.cle), "clé en double : {}", d.cle);
+            assert!(valide(d, d.defaut), "défaut invalide : {}", d.cle);
+            if let Genre::Choix(o) = d.genre {
+                let valeurs: std::collections::HashSet<_> = o.iter().map(|x| x.0).collect();
+                assert_eq!(valeurs.len(), o.len(), "option en double : {}", d.cle);
+            }
+            assert!(!t(d.titre, Lang::Fr).is_empty());
+        }
+        assert!(DEFS.len() < B_PROV as usize, "les ids de zones ne doivent pas chevaucher");
+    }
+
+    #[test]
+    fn persistance_aller_retour_et_valeurs_refusees() {
+        let mut m = magasin();
+        let v = Valeurs::charge(&m);
+        assert_eq!(v.texte("devise"), "eur");
+        assert!(!v.bool("demarrage") && v.texte("intervalle_min") == "5");
+        assert!(ecrire(&mut m, "devise", "usd"));
+        assert!(ecrire(&mut m, "survol_cartes", "0"));
+        assert!(!ecrire(&mut m, "devise", "yen"), "valeur hors options refusée");
+        assert!(!ecrire(&mut m, "langue", "klingon"));
+        assert!(!ecrire(&mut m, "inconnue", "x") || def("inconnue").is_none());
+        let v = Valeurs::charge(&m);
+        assert_eq!(v.texte("devise"), "usd");
+        assert!(!v.bool("survol_cartes"), "un défaut vrai se désactive");
+        // Une valeur invalide déjà stockée retombe au défaut.
+        m.insert("remplissage".into(), "n'importe quoi".into());
+        assert_eq!(Valeurs::charge(&m).texte("remplissage"), "restant");
+        // Anciens réglages (booléens NSUserDefaults lus en texte, entier de l'intervalle).
+        let mut vieux = magasin();
+        vieux.insert("rafraichir_ouverture".into(), "1".into());
+        vieux.insert("intervalle_min".into(), "15".into());
+        vieux.insert("icone_utilise".into(), "0".into());
+        let v = Valeurs::charge(&vieux);
+        assert!(v.bool("rafraichir_ouverture") && !v.bool("icone_utilise") && v.texte("intervalle_min") == "15");
+    }
+    #[test]
+    fn basculer_inverse_et_normalise() {
+        let mut m = magasin();
+        assert!(basculer(&mut m, "debug"));
+        assert_eq!(m["debug"], "1");
+        assert!(!basculer(&mut m, "debug"));
+        assert_eq!(m["debug"], "0");
+        assert!(!basculer(&mut m, "survol_cartes"), "défaut vrai → faux");
+    }
+    #[test]
+    fn langue_resolue() {
+        assert_eq!(Lang::resoudre("systeme", true), Lang::Fr);
+        assert_eq!(Lang::resoudre("systeme", false), Lang::En);
+        assert_eq!(Lang::resoudre("en", true), Lang::En);
+        assert_eq!(Lang::resoudre("fr", false), Lang::Fr);
+        assert_eq!(t("tab_general", Lang::Fr), "Général");
+        assert_eq!(t("tab_general", Lang::En), "General");
+        assert_eq!(t("clé inexistante", Lang::Fr), "clé inexistante");
+    }
+    #[test]
+    fn intervalle_adaptatif_manuel_et_faible_consommation() {
+        assert_eq!(intervalle_effectif("manuel", "off", false, None, 0), None);
+        assert_eq!(intervalle_effectif("5", "off", false, None, 0), Some(300));
+        assert_eq!(intervalle_effectif("1", "off", false, None, 0), Some(60));
+        assert_eq!(intervalle_effectif("adaptatif", "off", false, Some(900), 1000), Some(120), "menu ouvert récemment");
+        assert_eq!(intervalle_effectif("adaptatif", "off", false, Some(0), 5000), Some(600), "menu délaissé");
+        assert_eq!(intervalle_effectif("adaptatif", "off", false, None, 5000), Some(600));
+        assert_eq!(intervalle_effectif("5", "on", false, None, 0), Some(1800), "faible consommation : plancher 30 min");
+        assert_eq!(intervalle_effectif("5", "auto", true, None, 0), Some(1800));
+        assert_eq!(intervalle_effectif("5", "auto", false, None, 0), Some(300), "auto sans économie d'énergie système");
+        assert_eq!(intervalle_effectif("30", "on", false, None, 0), Some(1800));
+        assert_eq!(intervalle_effectif("illisible", "off", false, None, 0), Some(300));
+    }
+    #[test]
+    fn seuils_suivent_les_cases() {
+        let mut m = magasin();
+        ecrire(&mut m, "seuil_hebdo_actif", "0");
+        ecrire(&mut m, "seuil_session_avert", "60");
+        let (s, h) = seuils(&Valeurs::charge(&m));
+        assert_eq!(s, Some((60.0, 20.0)));
+        assert_eq!(h, None);
+    }
+
+    #[test]
+    fn bande_par_defaut_edition_et_texte() {
+        let mut m = magasin();
+        let v = Valeurs::charge(&m);
+        assert_eq!(bande(&v), vec!["icone", "auto_pct"]);
+        let mut b = bande(&v);
+        bande_ajouter(&mut b, "sep_barre");
+        bande_ajouter(&mut b, "rythme_session");
+        bande_ajouter(&mut b, "n'existe pas");
+        assert_eq!(b, vec!["icone", "auto_pct", "sep_barre", "rythme_session"]);
+        bande_retirer(&mut b, 1);
+        assert_eq!(b, vec!["icone", "sep_barre", "rythme_session"]);
+        bande_retirer(&mut b, 99);
+        m.insert("barre_bande".into(), b.join(","));
+        assert_eq!(bande(&Valeurs::charge(&m)), b);
+        for _ in 0..30 {
+            bande_ajouter(&mut b, "espace");
+        }
+        assert_eq!(b.len(), 12);
+        // Texte : « 76 % restant » + signe de rythme selon la convention choisie.
+        let p = fourn();
+        let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 10_000, cout_fenetre: 12.0 };
+        let j = |l: &[&str]| bande_texte(&l.iter().map(|s| s.to_string()).collect::<Vec<_>>(), &p, &cx);
+        assert_eq!(j(&["icone", "auto_pct"]), (true, "76%".into()));
+        assert_eq!(j(&["auto_pct", "sep_barre", "hebdo_pct"]), (false, "76% | 40%".into()));
+        assert_eq!(j(&["rythme_session", "rythme_hebdo"]), (false, "+5% -8%".into()));
+        let cx2 = ContexteBande { rythme_signe_deficit: false, ..cx };
+        assert_eq!(bande_texte(&["rythme_session".to_string()], &p, &cx2).1, "-5%", "signe inversé : la réserve est +");
+        let cxu = ContexteBande { utilise: true, ..cx };
+        assert_eq!(bande_texte(&["session_pct".to_string()], &p, &cxu).1, "24%");
+        assert_eq!(j(&["remise_dans"]).1, "1 h 30 min");
+        assert_eq!(j(&["nom", "espace", "compte"]).1, "Claude jean@exemple.fr");
+        assert_eq!(j(&["depense_budget"]).1, "30,00\u{a0}€ / 60,00\u{a0}€");
+        assert_eq!(j(&["depense_pct"]).1, "50%");
+        assert_eq!(j(&["cout_jour", "cout_fenetre"]).1, "1,50\u{a0}€ 12,00\u{a0}€");
+        assert_eq!(j(&["solde"]).1, "Solde : 5 $");
+        assert_eq!(j(&["barre_usage"]).1, "▰▰▰▰▱");
+        assert_eq!(j(&["epuise"]).1, "2 h");
+        assert_eq!(j(&["icone"]), (true, String::new()));
+        assert!(!j(&["hebdo_pct", "remise_a"]).0);
+        // Jeton sans donnée : ignoré, pas d'espace parasite.
+        let vide = Fournisseur { nom: "X".into(), ..Default::default() };
+        assert_eq!(bande_texte(&["session_pct".to_string(), "sep_point".to_string(), "nom".to_string()], &vide, &cx).1, "· X");
+    }
+
+    #[test]
+    fn ordre_masque_et_deplacement() {
+        let ids: Vec<String> = ["a", "b", "c", "d"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(ordonner(&ids, &[], &[], true), ids);
+        let ordre = vec!["c".to_string(), "a".to_string(), "zz".to_string()];
+        assert_eq!(ordonner(&ids, &ordre, &[], true), vec!["c", "a", "b", "d"]);
+        assert_eq!(ordonner(&ids, &ordre, &["a".to_string()], true), vec!["c", "b", "d"]);
+        assert_eq!(ordonner(&ids, &ordre, &["a".to_string()], false), vec!["c", "a", "b", "d"], "sans filtre, le masqué reste");
+        let mut o = ids.clone();
+        deplacer(&mut o, "c", -1);
+        assert_eq!(o, vec!["a", "c", "b", "d"]);
+        deplacer(&mut o, "a", -1);
+        assert_eq!(o[0], "a", "borne haute");
+        deplacer(&mut o, "d", 5);
+        assert_eq!(o[3], "d", "borne basse");
+        let mut mq = vec![];
+        basculer_masque(&mut mq, "b");
+        assert_eq!(mq, vec!["b"]);
+        basculer_masque(&mut mq, "b");
+        assert!(mq.is_empty());
+    }
+    #[test]
+    fn courriel_masque() {
+        assert_eq!(masquer_email("jean.dupont@exemple.fr"), "j•••@e•••.fr");
+        assert_eq!(masquer_email("pas un courriel"), "pas un courriel");
+        assert_eq!(masquer_email("@x.fr"), "@x.fr");
+    }
+    #[test]
+    fn ids_de_zones_distincts() {
+        let liens = [L_QUITTER, L_SERVEUR, L_AFFICHAGE, L_FOURNISSEURS, L_DEPOT, L_GITEA, L_ETAT, L_CODEXBAR, L_COPIER_JSON, L_EXPORTER_JSON, L_PARTAGER, L_JOURNAL, L_ESSAI_NOTIF];
+        let set: std::collections::HashSet<_> = liens.iter().collect();
+        assert_eq!(set.len(), liens.len());
+        assert!(liens.iter().all(|l| *l < L_PROV_HAUT));
+        const { assert!(L_PROV_HAUT + 100 <= L_PROV_BAS && L_PROV_BAS + 100 <= L_PROV_OUVRIR) };
     }
 }

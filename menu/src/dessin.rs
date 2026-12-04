@@ -19,7 +19,11 @@ struct Contenu {
 pub static CLIC_T: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 static VUES: Mutex<Option<HashMap<usize, Contenu>>> = Mutex::new(None);
 /// Rappel de clic sur une zone (posé par mac.rs).
-pub static CLIC: Mutex<Option<fn(Zone)>> = Mutex::new(None);
+pub type RappelClic = fn(Zone, crate::carte::R, Id);
+pub static CLIC: Mutex<Option<RappelClic>> = Mutex::new(None);
+/// Défilement (molette) : (x dans la vue, déplacement du contenu vers le bas en pt).
+pub type RappelDefil = fn(f64, f64);
+pub static DEFIL: Mutex<Option<RappelDefil>> = Mutex::new(None);
 
 static ICONES: [(&str, &[u8]); 19] = [
     ("claude", include_bytes!("../assets/ProviderIcon-claude.svg")),
@@ -299,7 +303,7 @@ fn rect_survol(r: crate::carte::R, z: &Zone) -> crate::carte::R {
 }
 
 fn zone_survolable(z: &Zone) -> bool {
-    matches!(z, Zone::Fournisseur(_) | Zone::Apercu | Zone::Partager | Zone::Tableau)
+    crate::carte::SURVOL.load(std::sync::atomic::Ordering::Relaxed) && matches!(z, Zone::Fournisseur(_) | Zone::Apercu | Zone::Partager | Zone::Tableau)
 }
 
 fn pointe(this: Id, ev: Id) -> Option<crate::carte::R> {
@@ -352,11 +356,22 @@ extern "C" fn clic(this: Id, _: Sel, ev: Id) {
     }
     let loc = send!(NSPoint, ev, "locationInWindow");
     let p = send!(NSPoint, this, "convertPoint:fromView:", NSPoint: loc, Id: NIL);
-    if let Some((_, z)) = zones.iter().find(|(r, _)| r.contient(p.x, p.y)) {
+    if let Some((q, z)) = zones.iter().find(|(r, _)| r.contient(p.x, p.y)) {
         let f = *CLIC.lock().unwrap();
         if let Some(f) = f {
-            f(*z);
+            f(*z, *q, this);
         }
+    }
+}
+
+extern "C" fn defiler(this: Id, _: Sel, ev: Id) {
+    let loc = send!(NSPoint, ev, "locationInWindow");
+    let p = send!(NSPoint, this, "convertPoint:fromView:", NSPoint: loc, Id: NIL);
+    let dy = send!(f64, ev, "scrollingDeltaY");
+    let dy = if send!(bool, ev, "hasPreciseScrollingDeltas") { dy } else { dy * 10.0 };
+    let f = *DEFIL.lock().unwrap();
+    if let Some(f) = f {
+        f(p.x, -dy);
     }
 }
 
@@ -369,6 +384,7 @@ fn classe() -> Id {
         ("isFlipped", est_retournee as *const c_void, "c@:"),
         ("drawRect:", dessiner_vue as *const c_void, "v@:{CGRect={CGPoint=dd}{CGSize=dd}}"),
         ("mouseDown:", clic as *const c_void, "v@:@"),
+        ("scrollWheel:", defiler as *const c_void, "v@:@"),
         ("mouseMoved:", souris_bouge as *const c_void, "v@:@"),
         ("mouseEntered:", souris_bouge as *const c_void, "v@:@"),
         ("mouseExited:", souris_sort as *const c_void, "v@:@"),
@@ -461,6 +477,13 @@ pub fn icone_barre(vue: &Vue) -> Id {
     let (rep, img) = bitmap_dessin(vue, 18.0, 18.0, 2.0, None);
     let _ = rep;
     send!((), img, "setTemplate:", bool: true);
+    img
+}
+
+/// Icône de barre en couleur (hors gabarit) : « Couleur par fournisseur ».
+pub fn icone_barre_couleur(vue: &Vue) -> Id {
+    let (_rep, img) = bitmap_dessin(vue, 18.0, 18.0, 2.0, None);
+    send!((), img, "setTemplate:", bool: false);
     img
 }
 

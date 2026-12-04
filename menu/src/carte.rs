@@ -82,6 +82,18 @@ pub enum Zone {
     Volet(u8),
     Bascule(u16),
     Lien(u16),
+    /// Menu local d'un réglage (indice du catalogue).
+    Choix(u16),
+    /// Segment d'un contrôle segmenté : (réglage, indice de l'option).
+    Option(u16, u8),
+    /// Jeton de la palette (indice) ou de la bande (100 + indice).
+    Jeton(u16),
+    /// Retour (-1) / avance (+1) de l'historique des volets.
+    Nav(i8),
+    /// Fournisseur de la barre latérale des Réglages.
+    Prov(u8),
+    Tri,
+    Filtre,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -161,6 +173,8 @@ pub struct Donnees {
     /// Séparations ordonnées de Grignote : (id, nom, ids de comptes).
     pub categories: Vec<(String, String, Vec<String>)>,
     pub depenses: Option<Depenses>,
+    /// Dollars pour 1 € (`taux.usd_par_eur`), 0 si l'API n'en donne pas.
+    pub usd_par_eur: f64,
 }
 
 /// (jour ISO, total €, € par fournisseur)
@@ -249,6 +263,7 @@ pub fn analyser(v: &Value) -> Donnees {
     let mut d = Donnees {
         maj: v["maj"].as_str().and_then(epoch_iso),
         fraiche: v["vue_fraiche"].as_bool().unwrap_or(true),
+        usd_par_eur: v["taux"]["usd_par_eur"].as_f64().unwrap_or(0.0),
         ..Default::default()
     };
     for a in v["alertes"].as_array().into_iter().flatten() {
@@ -355,6 +370,17 @@ pub fn hex_coul(h: &str) -> Option<Coul> {
 /// Onglets : tous les fournisseurs de l'API, dans l'ordre des séparations de Grignote
 /// (`categories`), puis ceux qui n'y figurent pas.
 pub fn visibles(d: &Donnees) -> Vec<&Fournisseur> {
+    visibles_avec(d, &config())
+}
+/// Onglets après masquage et ordre locaux des Réglages.
+pub fn visibles_avec<'a>(d: &'a Donnees, cfg: &Config) -> Vec<&'a Fournisseur> {
+    let tous = tous(d);
+    let ids: Vec<String> = tous.iter().map(|p| p.id.clone()).collect();
+    let ordre = crate::reglages::ordonner(&ids, &cfg.ordre, &cfg.masques, true);
+    ordre.iter().filter_map(|id| tous.iter().find(|p| &p.id == id).copied()).collect()
+}
+/// Tous les fournisseurs de l'API, dans l'ordre des séparations de Grignote.
+pub fn tous(d: &Donnees) -> Vec<&Fournisseur> {
     let mut v: Vec<&Fournisseur> = vec![];
     for (_, _, ids) in &d.categories {
         for id in ids {
@@ -388,7 +414,61 @@ pub fn pour_icone<'a>(v: &[&'a Fournisseur]) -> Option<&'a Fournisseur> {
 
 // ───────────────────────────── formats ─────────────────────────────
 
+/// Réglages d'affichage de la fenêtre Réglages qui touchent le contenu du menu. Instantané global
+/// posé par `mac.rs` à chaque changement ; les tests restent sur le défaut.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Config {
+    /// Montants en dollars (`usd_par_eur` de l'API) au lieu d'euros.
+    pub usd: bool,
+    pub taux: f64,
+    /// Barres « utilisé » au lieu de « restant ».
+    pub rempl_utilise: bool,
+    pub marqueurs: Vec<f64>,
+    pub rythme: bool,
+    /// Heure de remise à zéro (horloge) au lieu du compte à rebours.
+    pub horloge: bool,
+    pub masquer_infos: bool,
+    pub credits: bool,
+    pub survol: bool,
+    pub compacte: bool,
+    pub cout: bool,
+    pub cout_sous_menu: bool,
+    pub cout_jours: usize,
+    pub masques: Vec<String>,
+    pub ordre: Vec<String>,
+    pub cout_exclus: Vec<String>,
+    /// Décalage local en secondes (est de UTC).
+    pub decalage: i64,
+}
+impl Default for Config {
+    fn default() -> Self {
+        Config { usd: false, taux: 1.0, rempl_utilise: false, marqueurs: vec![], rythme: true, horloge: false, masquer_infos: false, credits: true, survol: true, compacte: false, cout: true, cout_sous_menu: true, cout_jours: 30, masques: vec![], ordre: vec![], cout_exclus: vec![], decalage: 0 }
+    }
+}
+static CONFIG: std::sync::RwLock<Option<Config>> = std::sync::RwLock::new(None);
+pub fn config() -> Config {
+    CONFIG.read().unwrap().clone().unwrap_or_default()
+}
+/// Survol des cartes actif (réglage « Mettre les cartes en surbrillance au survol »).
+pub static SURVOL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+pub fn poser_config(c: Config) {
+    SURVOL.store(c.survol, std::sync::atomic::Ordering::Relaxed);
+    *CONFIG.write().unwrap() = Some(c);
+}
+/// « 14:30 » à l'heure locale (décalage de la configuration).
+pub fn heure_locale(t: i64) -> String {
+    heure_avec(t, config().decalage)
+}
+pub fn heure_avec(t: i64, decalage: i64) -> String {
+    let s = (t + decalage).rem_euclid(86400);
+    format!("{:02}:{:02}", s / 3600, s % 3600 / 60)
+}
+
 pub fn eur(x: f64) -> String {
+    let cfg = config();
+    if cfg.usd {
+        return usd(x * cfg.taux);
+    }
     let neg = x < 0.0;
     let cents = (x.abs() * 100.0).round() as u64;
     let (ent, frac) = (cents / 100, cents % 100);
@@ -401,6 +481,22 @@ pub fn eur(x: f64) -> String {
         g.push(ch);
     }
     format!("{}{g},{frac:02}\u{a0}€", if neg && cents > 0 { "-" } else { "" })
+}
+
+/// « 1 234,50 $ » (les séparateurs restent ceux du français).
+pub fn usd(x: f64) -> String {
+    let neg = x < 0.0;
+    let cents = (x.abs() * 100.0).round() as u64;
+    let (ent, frac) = (cents / 100, cents % 100);
+    let s = ent.to_string();
+    let mut g = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            g.push('\u{202f}');
+        }
+        g.push(ch);
+    }
+    format!("{}{g},{frac:02}\u{a0}$", if neg && cents > 0 { "-" } else { "" })
 }
 
 pub fn pct(x: f64) -> String {
@@ -651,16 +747,140 @@ pub fn texte_synthese(s: &Synthese) -> Vec<String> {
 
 /// Section « Usage et dépenses · 30 j » de l'onglet Aperçu (cotes relevées sur CodexBar 0.85.0).
 pub fn apercu(d: &Donnees) -> Vue {
+    apercu_avec(d, &config())
+}
+/// Aperçu ; en disposition « compacte » (Réglages › Menu) les deux lignes de détail disparaissent.
+pub fn apercu_avec(d: &Donnees, cfg: &Config) -> Vue {
     let t = texte_synthese(&synthese(d));
-    let ops = vec![
+    let mut ops = vec![
         texte_op(PAD, 22.0, &t[0], 13.0, 0.3, c(Base::Secondaire), Align::G),
         texte_op(PAD, 46.0, &t[1], 22.0, 0.4, c(Base::Label), Align::G),
         texte_op(PAD, 70.0, &t[2], 10.0, 0.0, c(Base::Secondaire), Align::G),
-        texte_op(PAD, 91.0, &t[3], 10.0, 0.0, c(Base::Secondaire), Align::G),
-        texte_op(PAD, 111.0, &t[4], 10.0, 0.0, c(Base::Secondaire), Align::G),
-        Op::Ligne { x1: PAD, x2: LARGEUR - PAD, y: 127.0, coul: c(Base::Separateur) },
     ];
+    if cfg.compacte {
+        ops.push(Op::Ligne { x1: PAD, x2: LARGEUR - PAD, y: 87.0, coul: c(Base::Separateur) });
+        return Vue { h: 87.5, ops, zones: vec![] };
+    }
+    ops.push(texte_op(PAD, 91.0, &t[3], 10.0, 0.0, c(Base::Secondaire), Align::G));
+    ops.push(texte_op(PAD, 111.0, &t[4], 10.0, 0.0, c(Base::Secondaire), Align::G));
+    ops.push(Op::Ligne { x1: PAD, x2: LARGEUR - PAD, y: 127.0, coul: c(Base::Separateur) });
     Vue { h: 127.5, ops, zones: vec![] }
+}
+
+/// Fournisseurs que connaît l'app (icônes embarquées) : (id, nom). Ceux que l'API ne rapporte pas
+/// figurent dans les Réglages, grisés.
+pub const CATALOGUE: &[(&str, &str)] = &[
+    ("claude", "Claude"),
+    ("claudeplatform", "Claude Platform"),
+    ("grok", "Grok"),
+    ("gemini", "Gemini"),
+    ("openrouter", "OpenRouter"),
+    ("kimi", "Kimi"),
+    ("deepseek", "DeepSeek"),
+    ("mistral", "Mistral"),
+    ("xai", "xAI"),
+    ("elevenlabs", "ElevenLabs"),
+    ("huggingface", "Hugging Face"),
+    ("hetzner", "Hetzner"),
+    ("ovh", "OVHcloud"),
+    ("infomaniak", "Infomaniak"),
+    ("zai", "z.ai"),
+    ("litellm", "LiteLLM"),
+    ("perplexity", "Perplexity"),
+    ("typesafe", "TypeSafe"),
+];
+
+/// Lignes de détail d'un fournisseur pour son volet de Réglages.
+pub fn lignes_fournisseur(p: &Fournisseur, now: i64) -> Vec<(String, String)> {
+    let mut v = vec![];
+    for w in &p.fenetres {
+        let reste = w.remise.map(|t| t - now).filter(|s| *s >= 0).map(|s| format!(" · {}", duree(s as f64))).unwrap_or_default();
+        v.push((libelle_fr(&w.libelle).to_string(), format!("{} utilisé{reste}", pct(w.utilise))));
+    }
+    if let Some(b) = &p.budget {
+        v.push((b.libelle.clone(), format!("{} / {}", eur(b.utilise), eur(b.limite))));
+    }
+    if let Some(s) = &p.solde {
+        v.push(("Solde".into(), s.clone()));
+    }
+    v.push(("Aujourd'hui".into(), eur(p.aujourdhui)));
+    v.push(("30 jours".into(), eur(p.j30)));
+    v
+}
+
+/// Fournisseurs des Réglages : ceux de l'API (masquage local appliqué) puis le reste du catalogue.
+pub fn provs_reglages(d: Option<&Donnees>, cfg: &Config, now: i64) -> Vec<crate::reglages::Prov> {
+    let mut out: Vec<crate::reglages::Prov> = vec![];
+    for p in d.map(tous).unwrap_or_default() {
+        out.push(crate::reglages::Prov {
+            id: p.id.clone(),
+            nom: p.nom.clone(),
+            present: true,
+            masque: cfg.masques.contains(&p.id),
+            erreur: p.erreur.clone(),
+            plan: p.plan.clone(),
+            compte: p.compte.clone(),
+            maj: maj_relatif(now, p.maj.or(d.and_then(|d| d.maj))),
+            lignes: lignes_fournisseur(p, now),
+        });
+    }
+    for (id, nom) in CATALOGUE {
+        if !out.iter().any(|p| p.id == *id) {
+            out.push(crate::reglages::Prov { id: id.to_string(), nom: nom.to_string(), masque: cfg.masques.contains(&id.to_string()), ..Default::default() });
+        }
+    }
+    out
+}
+
+/// Dépenses des 30 derniers jours (€ par jour, du plus ancien au plus récent), sans les sources exclues.
+pub fn jours_depenses(d: &Donnees, exclus: &[String]) -> Vec<f64> {
+    let Some(x) = &d.depenses else { return vec![] };
+    x.par_jour
+        .iter()
+        .map(|(_, total, par)| if exclus.is_empty() { *total } else { par.iter().filter(|(id, _)| !exclus.contains(id)).map(|a| a.1).sum() })
+        .collect()
+}
+
+/// JSON d'export des dépenses (Réglages › Usage et dépenses › Copier / Exporter le JSON).
+pub fn export_json(d: &Donnees, exclus: &[String], cfg: &Config) -> String {
+    let k = if cfg.usd { cfg.taux } else { 1.0 };
+    let jours: Vec<serde_json::Value> = d
+        .depenses
+        .iter()
+        .flat_map(|x| x.par_jour.iter())
+        .map(|(j, total, par)| {
+            let par: Vec<&(String, f64)> = par.iter().filter(|(id, _)| !exclus.contains(id)).collect();
+            let somme: f64 = if exclus.is_empty() { *total } else { par.iter().map(|a| a.1).sum() };
+            serde_json::json!({"jour": j, "total": (somme * k * 100.0).round() / 100.0, "par_fournisseur": par.iter().map(|(id, v)| (id.clone(), serde_json::json!((v * k * 100.0).round() / 100.0))).collect::<serde_json::Map<_, _>>()})
+        })
+        .collect();
+    let total: f64 = jours.iter().filter_map(|j| j["total"].as_f64()).sum();
+    serde_json::to_string_pretty(&serde_json::json!({"source": "grignote", "devise": if cfg.usd { "USD" } else { "EUR" }, "total": (total * 100.0).round() / 100.0, "jours": jours})).unwrap_or_default()
+}
+
+/// Icône de barre recolorée : jauges à la teinte du fournisseur, contraste renforcé pour les
+/// écrans inactifs. Sans option, l'icône reste en gabarit noir.
+pub fn icone_teinte(mut v: Vue, tint: Option<Coul>, contraste: bool) -> Vue {
+    for o in &mut v.ops {
+        if let Op::Jauge { piste, plein, contour, .. } = o {
+            if let Some(t) = tint {
+                let k = plein.a;
+                piste.base = t.base;
+                plein.base = t.base;
+                plein.a = k;
+                if let Some(c) = contour {
+                    c.base = t.base;
+                }
+            }
+            if contraste {
+                piste.a = (piste.a * 1.8).min(1.0);
+                if let Some(c) = contour {
+                    c.a = (c.a * 1.8).min(1.0);
+                }
+            }
+        }
+    }
+    v
 }
 
 /// Fournisseur le plus dépensier sur 30 j (carte montrée sous l'Aperçu).
@@ -719,10 +939,13 @@ impl Plan {
 /// Carte du fournisseur : en-tête (nom, compte, mise à jour, plan), fenêtres de quota en
 /// % **restant** avec marqueur de rythme, budget, coût. `actualisation` : relevé en cours.
 pub fn carte(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool) -> Vue {
+    carte_avec(p, d, now, actualisation, &config())
+}
+pub fn carte_avec(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool, cfg: &Config) -> Vue {
     let mut pl = Plan { ops: vec![], y: 0.0, apres_ligne: true };
     let tint = teinte(p);
     pl.ops.push(texte_op(PAD, 19.0, &p.nom, 13.0, 0.3, c(Base::Label), Align::G));
-    if let Some(compte) = &p.compte {
+    if let Some(compte) = p.compte.as_ref().map(|c| if cfg.masquer_infos { crate::reglages::masquer_email(c) } else { c.clone() }) {
         pl.ops.push(texte_op(LARGEUR - PAD - 12.0, 19.0, compte, 11.0, 0.0, c(Base::Secondaire), Align::D));
         pl.ops.push(Op::Icone { r: r(LARGEUR - PAD - 8.0, 12.0, 8.0, 14.0), nom: "sf:chevron.right".into(), coul: c(Base::Secondaire) });
     }
@@ -752,17 +975,23 @@ pub fn carte(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool) -> Vue
     for w in &p.fenetres {
         let yt = y + 30.0 - if section && p.fenetres.first() != Some(w) { 1.0 } else { 0.0 };
         let restant = (100.0 - w.utilise).clamp(0.0, 100.0);
-        let titre = format!("{} {} restant", libelle_fr(&w.libelle), pct(restant));
+        let affiche = if cfg.rempl_utilise { w.utilise.clamp(0.0, 100.0) } else { restant };
+        let titre = format!("{} {} {}", libelle_fr(&w.libelle), pct(affiche), if cfg.rempl_utilise { "utilisé" } else { "restant" });
         pl.ops.push(texte_op(PAD, yt, &titre, 13.0, 0.3, c(Base::Label), Align::G));
         let reste = w.remise.map(|t| (t - now) as f64);
         if let Some(s) = reste.filter(|s| *s >= 0.0) {
-            let long = format!("Remise à zéro dans {}", duree(s));
+            let (long, court) = if cfg.horloge {
+                let h = heure_avec(w.remise.unwrap_or(0), cfg.decalage);
+                (format!("Remise à zéro à {h}"), format!("Remise à {h}"))
+            } else {
+                (format!("Remise à zéro dans {}", duree(s)), format!("Remise dans {}", duree(s)))
+            };
             // Largeurs estimées (13 pt semi-gras ≈ 7,3 pt/car., 10 pt ≈ 5,1) : on abrège si ça déborde.
-            let texte = if titre.chars().count() as f64 * 7.3 + long.chars().count() as f64 * 5.1 > CONTENU - 8.0 { format!("Remise dans {}", duree(s)) } else { long };
+            let texte = if titre.chars().count() as f64 * 7.3 + long.chars().count() as f64 * 5.1 > CONTENU - 8.0 { court } else { long };
             pl.ops.push(texte_op(LARGEUR - PAD, yt, texte, 10.0, 0.0, c(Base::Secondaire), Align::D));
         }
         // Rythme : calculé par Grignote (attendu_pct, ecart_pct < 0 = réserve) ; rien sans lui.
-        let rt = w.ecart.map(|e| {
+        let rt = w.ecart.filter(|_| cfg.rythme).map(|e| {
             if e <= 0.0 {
                 format!("{} en réserve · Tient jusqu'à la remise", pct(-e))
             } else {
@@ -770,8 +999,10 @@ pub fn carte(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool) -> Vue
                 format!("{} de déficit{fin}", pct(e))
             }
         });
-        let marques = w.attendu.map(|a| vec![(100.0 - a) / 100.0]).unwrap_or_default();
-        pl.ops.push(Op::Jauge { r: r(PAD, yt + 13.0, CONTENU, 6.0), piste: ca(Base::Tertiaire, 0.22), plein: tint, frac: restant / 100.0, contour: None, marques });
+        let sens = |pos_restant: f64| if cfg.rempl_utilise { 1.0 - pos_restant } else { pos_restant };
+        let mut marques: Vec<f64> = w.attendu.filter(|_| cfg.rythme).map(|a| vec![sens((100.0 - a) / 100.0)]).unwrap_or_default();
+        marques.extend(cfg.marqueurs.iter().map(|m| sens(m / 100.0)));
+        pl.ops.push(Op::Jauge { r: r(PAD, yt + 13.0, CONTENU, 6.0), piste: ca(Base::Tertiaire, 0.22), plein: tint, frac: affiche / 100.0, contour: None, marques });
         y = yt + 16.0;
         if let Some(t) = rt {
             y += 15.5;
@@ -784,7 +1015,7 @@ pub fn carte(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool) -> Vue
         pl.ops.push(texte_op(PAD, y, format!("Forfait renouvelé le {}", date_fr(t)), 11.0, 0.0, c(Base::Secondaire), Align::G));
         section = true;
     }
-    if let Some((n, delais)) = &p.credits {
+    if let Some((n, delais)) = p.credits.as_ref().filter(|_| cfg.credits) {
         y += 34.0;
         pl.ops.push(texte_op(PAD, y, "Crédits de remise de limite", 13.0, 0.3, c(Base::Label), Align::G));
         y += 18.0;
@@ -799,7 +1030,7 @@ pub fn carte(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool) -> Vue
         }
         section = true;
     }
-    if let Some(sd) = p.solde.as_deref().filter(|t| Some(*t) != p.plan.as_deref()) {
+    if let Some(sd) = p.solde.as_deref().filter(|t| cfg.credits && Some(*t) != p.plan.as_deref()) {
         y += if section { 19.0 } else { 26.0 };
         pl.ops.push(texte_op(PAD, y, sd, 11.0, 0.0, c(Base::Label), Align::G));
         section = true;
@@ -933,6 +1164,11 @@ pub fn historique(p: Option<&Fournisseur>, d: &Donnees) -> Vue {
                 .collect()
         })
         .unwrap_or_default();
+    let serie = {
+        let n = config().cout_jours.max(1);
+        let debut = serie.len().saturating_sub(n);
+        serie[debut..].to_vec()
+    };
     if serie.is_empty() {
         ops.push(texte_op(PAD, 48.0, "Aucune donnée", 11.0, 0.0, c(Base::Secondaire), Align::G));
         return Vue { h: 70.0, ops, zones: vec![] };
@@ -1384,5 +1620,149 @@ mod tests {
         assert_eq!(p[2][1].1, "À propos de Grignote Menu (v1.2.3)");
         assert_eq!(p[2].iter().map(|l| l.2).collect::<Vec<_>>(), ["⌘,", "", "⌘Q"]);
         assert!(actions_apercu("1.2.3", false).h > 150.0 && partage_apercu().h > 30.0);
+    }
+}
+
+#[cfg(test)]
+mod tests_reglages {
+    use super::*;
+    use serde_json::json;
+
+    fn donnees() -> Donnees {
+        let mut v = json!({"maj":"2026-12-04T09:42:44Z","vue_fraiche":true,"alertes":[],"taux":{"date":"2026-12-03","usd_par_eur":1.1},"fournisseurs":[
+          {"id":"claude","nom":"Claude","categorie":"abonnement","compte":"jean@exemple.fr","conso":{"aujourdhui":2.0,"30j":30.0},"erreur":null,"etat":null,"facture":null,
+           "fenetres":[{"libelle":"Session","utilise_pct":24.0,"remise":"2026-12-04T14:30:00Z","duree_min":300,"attendu_pct":20.0,"ecart_pct":4.0,"tient_jusqu_a_remise":true}],
+           "credits_remise":{"disponibles":2,"delais":["2026-12-10T00:00:00Z"]}},
+          {"id":"grok","nom":"Grok","categorie":"tokens","conso":{"aujourdhui":1.0,"30j":10.0},"fenetres":[],"etat":null,"facture":null,"erreur":null},
+          {"id":"mistral","nom":"Mistral","categorie":"tokens","conso":{"aujourdhui":0.0,"30j":0.0},"fenetres":[],"etat":null,"facture":null,"erreur":null}]});
+        v["depenses"] = json!({"30j": {"total_eur": 7.0, "abonnements": {"total": 3, "avec_depense": 2}, "couverture": {"jours": 3, "sur": 30},
+          "par_jour": [{"jour":"2026-12-01","total_eur":3.0,"par_fournisseur":{"claude":2.0,"grok":1.0}},{"jour":"2026-12-02","total_eur":4.0,"par_fournisseur":{"claude":1.0,"grok":3.0}}]}});
+        analyser(&v)
+    }
+    fn textes(v: &Vue) -> Vec<String> {
+        v.ops.iter().filter_map(|o| if let Op::Texte { t, .. } = o { Some(t.clone()) } else { None }).collect()
+    }
+    const NOW: i64 = 1_796_378_160; // 2026-12-04 09:56 UTC
+
+    #[test]
+    fn taux_lu_et_dollars() {
+        let d = donnees();
+        assert_eq!(d.usd_par_eur, 1.1);
+        assert_eq!(usd(1234.5), "1\u{202f}234,50\u{a0}$");
+        assert_eq!(usd(-0.001), "0,00\u{a0}$");
+        assert_eq!(analyser(&json!({"fournisseurs": []})).usd_par_eur, 0.0, "sans taux : 0 (l'appelant retombe sur 1)");
+    }
+    #[test]
+    fn remplissage_utilise_ou_restant() {
+        let d = donnees();
+        let p = &d.fournisseurs[0];
+        let restant = carte_avec(p, &d, NOW, false, &Config::default());
+        let utilise = carte_avec(p, &d, NOW, false, &Config { rempl_utilise: true, ..Config::default() });
+        assert!(textes(&restant).iter().any(|t| t.contains("76") && t.ends_with("restant")), "{:?}", textes(&restant));
+        assert!(textes(&utilise).iter().any(|t| t.contains("24") && t.ends_with("utilisé")), "{:?}", textes(&utilise));
+        let frac = |v: &Vue| v.ops.iter().find_map(|o| if let Op::Jauge { frac, .. } = o { Some(*frac) } else { None }).unwrap();
+        assert!((frac(&restant) - 0.76).abs() < 1e-9 && (frac(&utilise) - 0.24).abs() < 1e-9);
+        let marque = |v: &Vue| v.ops.iter().find_map(|o| if let Op::Jauge { marques, .. } = o { marques.first().copied() } else { None }).unwrap();
+        assert!((marque(&restant) - 0.80).abs() < 1e-9 && (marque(&utilise) - 0.20).abs() < 1e-9, "le repère de rythme suit le sens de la barre");
+    }
+    #[test]
+    fn rythme_marqueurs_et_horloge() {
+        let d = donnees();
+        let p = &d.fournisseurs[0];
+        let base = carte_avec(p, &d, NOW, false, &Config::default());
+        assert!(textes(&base).iter().any(|t| t.contains("de déficit")));
+        let sans = carte_avec(p, &d, NOW, false, &Config { rythme: false, ..Config::default() });
+        assert!(!textes(&sans).iter().any(|t| t.contains("de déficit")), "texte de rythme masqué");
+        let marques = |v: &Vue| v.ops.iter().find_map(|o| if let Op::Jauge { marques, .. } = o { Some(marques.clone()) } else { None }).unwrap();
+        assert_eq!(marques(&sans), Vec::<f64>::new(), "repère de rythme masqué");
+        let avec = carte_avec(p, &d, NOW, false, &Config { rythme: false, marqueurs: vec![50.0, 20.0], ..Config::default() });
+        assert_eq!(marques(&avec), vec![0.5, 0.2], "marqueurs de seuil (part restante)");
+        assert!(textes(&base).iter().any(|t| t.starts_with("Remise") && t.contains(" dans ")), "{:?}", textes(&base));
+        let h = carte_avec(p, &d, NOW, false, &Config { horloge: true, decalage: 3600, ..Config::default() });
+        assert!(textes(&h).iter().any(|t| t == "Remise à zéro à 15:30"), "{:?}", textes(&h));
+    }
+    #[test]
+    fn identite_credits_et_survol() {
+        let d = donnees();
+        let p = &d.fournisseurs[0];
+        let clair = carte_avec(p, &d, NOW, false, &Config::default());
+        assert!(textes(&clair).iter().any(|t| t == "jean@exemple.fr"));
+        assert!(textes(&clair).iter().any(|t| t.contains("Crédits")));
+        let masque = carte_avec(p, &d, NOW, false, &Config { masquer_infos: true, credits: false, ..Config::default() });
+        assert!(textes(&masque).iter().any(|t| t == "j•••@e•••.fr") && !textes(&masque).iter().any(|t| t == "jean@exemple.fr"));
+        assert!(!textes(&masque).iter().any(|t| t.contains("Crédits")), "crédits masqués");
+    }
+    #[test]
+    fn apercu_compact() {
+        let d = donnees();
+        let large = apercu_avec(&d, &Config::default());
+        let compact = apercu_avec(&d, &Config { compacte: true, ..Config::default() });
+        assert!(compact.h < large.h && compact.ops.len() < large.ops.len());
+    }
+    #[test]
+    fn masque_et_ordre_locaux_des_onglets() {
+        let d = donnees();
+        let ids = |c: &Config| visibles_avec(&d, c).iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&Config::default()), vec!["claude", "grok", "mistral"]);
+        assert_eq!(ids(&Config { masques: vec!["grok".into()], ..Config::default() }), vec!["claude", "mistral"]);
+        assert_eq!(ids(&Config { ordre: vec!["mistral".into(), "claude".into()], ..Config::default() }), vec!["mistral", "claude", "grok"]);
+        assert_eq!(tous(&d).len(), 3, "les Réglages voient tous les fournisseurs, masqués compris");
+    }
+    #[test]
+    fn jours_depenses_et_export() {
+        let d = donnees();
+        assert_eq!(jours_depenses(&d, &[]), vec![3.0, 4.0]);
+        assert_eq!(jours_depenses(&d, &["grok".to_string()]), vec![2.0, 1.0]);
+        let j: Value = serde_json::from_str(&export_json(&d, &["grok".to_string()], &Config::default())).unwrap();
+        assert_eq!(j["devise"], "EUR");
+        assert_eq!(j["total"], 3.0);
+        assert_eq!(j["jours"][0]["par_fournisseur"]["claude"], 2.0);
+        assert!(j["jours"][0]["par_fournisseur"].get("grok").is_none());
+        let u: Value = serde_json::from_str(&export_json(&d, &[], &Config { usd: true, taux: 1.1, ..Config::default() })).unwrap();
+        assert_eq!(u["devise"], "USD");
+        assert_eq!(u["total"], 7.7);
+    }
+    #[test]
+    fn historique_borne_par_la_fenetre() {
+        let d = donnees();
+        let nb = |v: &Vue| v.ops.iter().filter(|o| matches!(o, Op::Rect { .. })).count();
+        poser_config(Config { cout_jours: 1, ..Config::default() });
+        let court = historique(None, &d);
+        poser_config(Config::default());
+        let long = historique(None, &d);
+        assert!(nb(&court) < nb(&long) || court.ops.len() < long.ops.len(), "7/14/30 jours bornent la série");
+    }
+    #[test]
+    fn provs_des_reglages_et_catalogue() {
+        let d = donnees();
+        let cfg = Config { masques: vec!["grok".into()], ..Config::default() };
+        let v = provs_reglages(Some(&d), &cfg, NOW);
+        assert_eq!(v.len(), 3 + CATALOGUE.len() - 3, "API puis le reste du catalogue, sans doublon");
+        let grok = v.iter().find(|p| p.id == "grok").unwrap();
+        assert!(grok.present && grok.masque && !grok.actif());
+        let gem = v.iter().find(|p| p.id == "gemini").unwrap();
+        assert!(!gem.present && !gem.actif());
+        let claude = v.iter().find(|p| p.id == "claude").unwrap();
+        assert!(claude.actif() && claude.lignes.iter().any(|(l, v)| l == "Session" && v.starts_with("24")));
+        assert!(!provs_reglages(None, &cfg, NOW).iter().any(|p| p.present));
+    }
+    #[test]
+    fn icone_teinte_et_contraste() {
+        let base = icone_barre(Some(50.0), Some(50.0), true);
+        let intacte = icone_teinte(base.clone(), None, false);
+        assert_eq!(intacte, base);
+        let t = c(Base::Rgb(0.8, 0.4, 0.2));
+        let col = icone_teinte(base.clone(), Some(t), false);
+        assert!(col.ops.iter().all(|o| matches!(o, Op::Jauge { plein, .. } if plein.base == t.base)));
+        let fort = icone_teinte(base.clone(), None, true);
+        let (Op::Jauge { piste: p1, .. }, Op::Jauge { piste: p2, .. }) = (&base.ops[0], &fort.ops[0]) else { panic!() };
+        assert!(p2.a > p1.a);
+    }
+    #[test]
+    fn heure_locale_suit_le_decalage() {
+        poser_config(Config { decalage: 3600, ..Config::default() });
+        assert_eq!(heure_locale(14 * 3600 + 30 * 60), "15:30");
+        poser_config(Config::default());
+        assert_eq!(heure_locale(14 * 3600 + 30 * 60), "14:30");
     }
 }
