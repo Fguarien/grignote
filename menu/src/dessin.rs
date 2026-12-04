@@ -87,32 +87,43 @@ fn image_sf(symbole: &str) -> Id {
 
 /// Icône teintée (les SVG/symboles sont des gabarits : on les peint avec `coul` via SourceIn).
 fn dessiner_icone(r: R, nom: &str, coul: Coul, retourne: bool, h: f64) {
-    let img = match nom.strip_prefix("sf:") {
-        Some(s) => image_sf(s),
-        None => image_svg(nom),
+    let cle_src = format!("{nom}|{:.2}x{:.2}|{:?}|{:.3}|{}", r.w, r.h, coul.base, coul.a, est_sombre());
+    let cache = TEINTEES.lock().unwrap().as_ref().and_then(|m| m.get(&cle_src).copied());
+    let (tmp, w, hh) = match cache {
+        Some(p) => {
+            let t = send!(NSSize, p as Id, "size");
+            (p as Id, t.w, t.h)
+        }
+        None => {
+            let img = match nom.strip_prefix("sf:") {
+                Some(s) => image_sf(s),
+                None => image_svg(nom),
+            };
+            if img.is_null() {
+                return;
+            }
+            // Proportions conservées, centrées dans `r`.
+            let t = send!(NSSize, img, "size");
+            let (iw, ih) = if t.w > 0.0 && t.h > 0.0 { (t.w, t.h) } else { (r.w, r.h) };
+            let k = (r.w / iw).min(r.h / ih);
+            let (w, hh) = (iw * k, ih * k);
+            // Image temporaire à la taille de destination, teintée.
+            let tmp = send!(Id, m0(cls("NSImage"), "alloc"), "initWithSize:", NSSize: NSSize { w, h: hh });
+            m0(tmp, "lockFocus");
+            let plein = rect(0.0, 0.0, w, hh);
+            send!((), img, "drawInRect:fromRect:operation:fraction:", NSRect: plein, NSRect: NSRect::default(), isize: 2, f64: 1.0);
+            m0(couleur(coul), "set");
+            remplir(plein, 3); // NSCompositingOperationSourceIn
+            m0(tmp, "unlockFocus");
+            TEINTEES.lock().unwrap().get_or_insert_with(HashMap::new).insert(cle_src, tmp as usize);
+            (tmp, w, hh)
+        }
     };
-    if img.is_null() {
-        return;
-    }
-    // Proportions conservées, centrées dans `r`.
-    let t = send!(NSSize, img, "size");
-    let (iw, ih) = if t.w > 0.0 && t.h > 0.0 { (t.w, t.h) } else { (r.w, r.h) };
-    let k = (r.w / iw).min(r.h / ih);
-    let (w, hh) = (iw * k, ih * k);
     let dest = R { x: r.x + (r.w - w) / 2.0, y: r.y + (r.h - hh) / 2.0, w, h: hh };
-    // Image temporaire à la taille de destination, teintée.
-    let tmp = send!(Id, m0(cls("NSImage"), "alloc"), "initWithSize:", NSSize: NSSize { w, h: hh });
-    m0(tmp, "lockFocus");
-    let plein = rect(0.0, 0.0, w, hh);
-    send!((), img, "drawInRect:fromRect:operation:fraction:", NSRect: plein, NSRect: NSRect::default(), isize: 2, f64: 1.0);
-    m0(couleur(coul), "set");
-    remplir(plein, 3); // NSCompositingOperationSourceIn
-    m0(tmp, "unlockFocus");
     let d = if retourne { dest } else { R { y: h - dest.y - dest.h, ..dest } };
     send!((), tmp, "drawInRect:fromRect:operation:fraction:respectFlipped:hints:",
         NSRect: nsrect(d), NSRect: NSRect::default(), isize: 2, f64: 1.0, bool: true, Id: NIL);
 }
-
 #[link(name = "AppKit", kind = "framework")]
 extern "C" {
     fn NSRectFillUsingOperation(r: NSRect, op: usize);
@@ -209,10 +220,7 @@ extern "C" fn dessiner_vue(this: Id, _: Sel, _dirty: NSRect) {
     if let Some(z) = survol {
         // CodexBar (StatusItemController+SwitcherViews.swift, hoverPlateColor) : rayon 6, noir à 9,5 %
         // en clair, labelColor à 6 % en sombre ; la cellule sélectionnée (fond bleu) passe par-dessus.
-        let sombre = {
-            let ap = m0(cls("NSAppearance"), "currentDrawingAppearance");
-            !ap.is_null() && to_string(m0(ap, "name")).contains("Dark")
-        };
+        let sombre = est_sombre();
         let coul = if sombre { crate::carte::ca(crate::carte::Base::Label, 0.06) } else { crate::carte::ca(crate::carte::Base::Rgb(0.0, 0.0, 0.0), 0.095) };
         dessiner_ops(&[Op::Rect { r: z, rayon: 6.0, coul }], true, vue.h);
     }
@@ -221,6 +229,68 @@ extern "C" fn dessiner_vue(this: Id, _: Sel, _dirty: NSRect) {
         crate::relais::journal(&format!("onglet : clic -> dessin en {:.1} ms", t.elapsed().as_secs_f64() * 1000.0));
     }
 }
+
+fn est_sombre() -> bool {
+    let ap = m0(cls("NSAppearance"), "currentDrawingAppearance");
+    !ap.is_null() && to_string(m0(ap, "name")).contains("Dark")
+}
+
+/// Images teintées déjà calculées (icône, taille, couleur, apparence) : le dessin d'une bascule ne
+/// décode plus de SVG ni ne recrée d'image.
+static TEINTEES: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
+
+/// (Re)pose la zone de suivi de la souris : ActiveAlways + InVisibleRect + MouseMoved +
+/// MouseEnteredAndExited (0x283). Rappelée par `updateTrackingAreas` et `viewDidMoveToWindow` :
+/// la fenêtre d'un menu n'existe qu'à l'ouverture, une zone posée avant n'y serait pas rattachée.
+fn poser_zone_suivi(v: Id) {
+    let survolable = VUES.lock().unwrap().as_ref().and_then(|m| m.get(&(v as usize))).map(|c| c.vue.zones.iter().any(|(_, z)| zone_survolable(z))).unwrap_or(false);
+    if !survolable {
+        return;
+    }
+    let anciennes = m0(v, "trackingAreas");
+    let n = send!(usize, anciennes, "count");
+    for i in (0..n).rev() {
+        let a = send!(Id, anciennes, "objectAtIndex:", usize: i);
+        m1(v, "removeTrackingArea:", a);
+    }
+    let zone = send!(Id, m0(cls("NSTrackingArea"), "alloc"), "initWithRect:options:owner:userInfo:", NSRect: rect(0.0, 0.0, 0.0, 0.0), usize: 0x283, Id: v, Id: NIL);
+    m1(v, "addTrackingArea:", zone);
+}
+
+extern "C" fn mise_a_jour_suivi(this: Id, _: Sel) {
+    poser_zone_suivi(this);
+}
+
+extern "C" fn dans_fenetre(this: Id, _: Sel) {
+    let w = m0(this, "window");
+    if !w.is_null() {
+        send!((), w, "setAcceptsMouseMovedEvents:", bool: true);
+    }
+    poser_zone_suivi(this);
+    crate::relais::journal(&format!("vue rattachée à une fenêtre (zone de suivi posée, fenêtre : {})", if w.is_null() { "aucune" } else { "oui" }));
+}
+
+/// Sondage de la souris (repli) : position écran → cellule, pour les menus qui ne livrent pas mouseMoved.
+pub fn survol_ecran(v: Id) {
+    let w = m0(v, "window");
+    if w.is_null() {
+        return;
+    }
+    let s = send!(NSPoint, cls("NSEvent"), "mouseLocation");
+    let f = get_rect(w, "frame");
+    let fen = NSPoint { x: s.x - f.x, y: s.y - f.y };
+    let p = send!(NSPoint, v, "convertPoint:fromView:", NSPoint: fen, Id: NIL);
+    let z = {
+        let g = VUES.lock().unwrap();
+        g.as_ref().and_then(|m| m.get(&(v as usize))).and_then(|c| c.vue.zones.iter().find(|(r, z)| zone_survolable(z) && r.contient(p.x, p.y)).map(|(r, _)| *r))
+    };
+    if !PREMIER_SONDAGE.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        crate::relais::journal("premier sondage de la souris (repli) : actif");
+    }
+    regler_survol(v, z);
+}
+static PREMIER_SONDAGE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static PREMIER_EVENEMENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn zone_survolable(z: &Zone) -> bool {
     matches!(z, Zone::Fournisseur(_) | Zone::Apercu | Zone::Partager | Zone::Tableau)
@@ -242,6 +312,10 @@ fn regler_survol(this: Id, z: Option<crate::carte::R>) {
             _ => None,
         }
     };
+    crate::relais::journal(&match z {
+        Some(q) => format!("survol : cellule x={:.0} y={:.0}", q.x, q.y),
+        None => "survol : aucune cellule".to_string(),
+    });
     // Seules les deux cellules concernées sont redessinées (l'ancienne et la nouvelle).
     if let Some(ancien) = ancien {
         for q in [ancien, z].into_iter().flatten() {
@@ -251,10 +325,14 @@ fn regler_survol(this: Id, z: Option<crate::carte::R>) {
 }
 
 extern "C" fn souris_bouge(this: Id, _: Sel, ev: Id) {
+    if !PREMIER_EVENEMENT.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        crate::relais::journal("premier mouseEntered/mouseMoved reçu : la zone de suivi fonctionne");
+    }
     regler_survol(this, pointe(this, ev));
 }
 
 extern "C" fn souris_sort(this: Id, _: Sel, _: Id) {
+    crate::relais::journal("mouseExited");
     regler_survol(this, None);
 }
 
@@ -288,6 +366,8 @@ fn classe() -> Id {
         ("mouseMoved:", souris_bouge as *const c_void, "v@:@"),
         ("mouseEntered:", souris_bouge as *const c_void, "v@:@"),
         ("mouseExited:", souris_sort as *const c_void, "v@:@"),
+        ("updateTrackingAreas", mise_a_jour_suivi as *const c_void, "v@:"),
+        ("viewDidMoveToWindow", dans_fenetre as *const c_void, "v@:"),
         ("acceptsFirstMouse:", premier_clic as *const c_void, "c@:@"),
     ])
 }
@@ -296,13 +376,8 @@ fn classe() -> Id {
 pub fn creer_vue(vue: Vue, largeur: f64, fond: Option<Coul>) -> Id {
     let h = vue.h;
     let v = send!(Id, m0(classe(), "alloc"), "initWithFrame:", NSRect: rect(0.0, 0.0, largeur, h));
-    let survolable = vue.zones.iter().any(|(_, z)| zone_survolable(z));
     VUES.lock().unwrap().get_or_insert_with(HashMap::new).insert(v as usize, Contenu { vue, fond, survol: None });
-    if survolable {
-        // NSTrackingMouseEnteredAndExited | MouseMoved | ActiveAlways | InVisibleRect
-        let zone = send!(Id, m0(cls("NSTrackingArea"), "alloc"), "initWithRect:options:owner:userInfo:", NSRect: rect(0.0, 0.0, 0.0, 0.0), usize: 0x283, Id: v, Id: NIL);
-        m1(v, "addTrackingArea:", zone);
-    }
+    poser_zone_suivi(v);
     v
 }
 
@@ -311,7 +386,6 @@ pub fn remplacer(v: Id, vue: Vue) {
     let h = vue.h;
     if let Some(c) = VUES.lock().unwrap().get_or_insert_with(HashMap::new).get_mut(&(v as usize)) {
         c.vue = vue;
-        c.survol = None;
     }
     // Hauteur changée : on redimensionne la vue en place (le menu reste ouvert).
     let f = get_rect(v, "frame");
@@ -338,6 +412,7 @@ pub fn empiler(enfants: Vec<Vue>, largeur: f64, fond: Coul) -> Id {
 
 /// Rendu hors écran d'une vue en PNG (2×), dans l'apparence demandée.
 pub fn png(vue: Id, sombre: bool, chemin: &str) -> Result<(), String> {
+    *TEINTEES.lock().unwrap() = None; // la teinte dépend de l'apparence : pas de cache entre clair et sombre
     let nom = if sombre { "NSAppearanceNameDarkAqua" } else { "NSAppearanceNameAqua" };
     let app = send!(Id, cls("NSAppearance"), "appearanceNamed:", Id: nss(nom));
     m1(vue, "setAppearance:", app);
