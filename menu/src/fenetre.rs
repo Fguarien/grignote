@@ -53,6 +53,8 @@ struct Colonne<'a> {
     x0: f64,
     w: f64,
     y: f64,
+    /// Cadre du champ hexadécimal (coordonnées de colonne), pour le champ natif.
+    hex: Option<R>,
 }
 
 impl<'a> Colonne<'a> {
@@ -469,6 +471,17 @@ impl<'a> Colonne<'a> {
         let sous = [p.plan.clone(), p.compte.clone().map(|c| if self.cx.v.bool("masquer_infos") { masquer_email(&c) } else { c })].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         self.ops.push(tx(x0 + 60.0, self.y + 44.0, if sous.is_empty() { p.maj.clone() } else { sous }, 12.0, 0.0, c(Base::Secondaire), Align::G));
         self.y += h + 18.0;
+        let mut ident = vec![Rang::Info(self.t("State"), if !p.present { self.t("provider_not_reported") } else if p.masque { self.t("Disabled") } else { self.t("Enabled") })];
+        if let Some(cpt) = &p.compte {
+            ident.push(Rang::Info(self.t("Account"), if self.cx.v.bool("masquer_infos") { masquer_email(cpt) } else { cpt.clone() }));
+        }
+        if let Some(pl) = &p.plan {
+            ident.push(Rang::Info(self.t("Plan"), pl.clone()));
+        }
+        if p.present {
+            ident.push(Rang::Bouton { id: L_ACTUALISER, titre: self.t("Refresh"), sous: None, bouton: self.t("Refresh") });
+        }
+        self.groupe(ident);
         let t = self.t("section_options");
         self.titre(&t);
         let n = self.cx.provs.len();
@@ -492,7 +505,111 @@ impl<'a> Colonne<'a> {
             info = vec![Rang::Info(self.t("provider_not_reported"), String::new())];
         }
         self.groupe(info);
+        self.accent(i);
+        self.alertes(i);
         self.groupe(vec![Rang::Bouton { id: L_PROV_OUVRIR + i as u16, titre: self.t("server_hidden"), sous: Some(self.t("server_settings_sub")), bouton: self.t("relay_open") }]);
+    }
+}
+
+impl Colonne<'_> {
+    /// Couleur d'accent : champ hexadécimal (natif en vrai, dessiné en capture), pastille, retour au défaut.
+    fn accent(&mut self, i: usize) {
+        let p = &self.cx.provs[i];
+        let t = self.t("provider_accent_color_title");
+        self.titre(&t);
+        let (x0, w) = (self.x0, self.w);
+        let h = 52.0;
+        self.ops.push(Op::Rect { r: r(x0, self.y, w, h), rayon: 10.0, coul: ca(Base::Label, 0.045) });
+        let champ = r(x0 + 12.0, self.y + 13.0, 92.0, 26.0);
+        self.ops.push(Op::Rect { r: champ, rayon: 6.0, coul: ca(Base::Label, 0.07) });
+        if self.cx.dessiner_recherche {
+            self.ops.push(tx(champ.x + 8.0, champ.y + 13.0, p.accent.clone(), 13.0, 0.0, c(Base::Label), Align::G));
+        }
+        self.hex = Some(champ);
+        let (rr, gg, bb) = crate::carte::hex_coul(&p.accent).map(|k| match k.base { Base::Rgb(a, b, c) => (a, b, c), _ => (0.5, 0.5, 0.5) }).unwrap_or((0.5, 0.5, 0.5));
+        let pastille = r(champ.x + champ.w + 10.0, self.y + 14.0, 44.0, 24.0);
+        self.ops.push(Op::Rect { r: pastille, rayon: 12.0, coul: c(Base::Rgb(rr, gg, bb)) });
+        self.zones.push((pastille, Zone::Accent(i as u8)));
+        if p.accent_perso {
+            let l = self.t("provider_accent_color_reset");
+            let bw = 20.0 + l.chars().count() as f64 * 7.0;
+            let cadre = r(x0 + w - 12.0 - bw, self.y + 13.0, bw, 26.0);
+            self.ops.push(Op::Rect { r: cadre, rayon: 7.0, coul: ca(Base::Label, 0.1) });
+            self.ops.push(tx(cadre.x + bw / 2.0, cadre.y + 13.0, l, 12.0, 0.0, c(Base::Label), Align::C));
+            self.zones.push((cadre, Zone::AccentRaz(i as u8)));
+        }
+        self.y += h + 4.0;
+        self.note(&self.t("provider_accent_color_footer"));
+    }
+
+    /// « Avertissement 50 %, Critique 20 % » ou « Désactivé ».
+    fn texte_seuil(&self, s: crate::reglages::Seuil) -> String {
+        match s {
+            Some((a, k)) => format!("{} {} %, {} {} %", self.t("quota_warning_warning"), a.round(), self.t("quota_warning_critical"), k.round()),
+            None => self.t("quota_warning_off"),
+        }
+    }
+
+    /// Alertes de quota par fenêtre : Global / Personnalisé / Désactivé, seuils propres.
+    fn alertes(&mut self, i: usize) {
+        use crate::reglages::{seuils, Alerte};
+        let p = &self.cx.provs[i];
+        let t = self.t("quota_warnings_title");
+        self.titre(&t);
+        let glob = seuils(self.cx.v);
+        let (x0, w) = (self.x0, self.w);
+        let hauteurs: Vec<f64> = p.fenetres.iter().map(|(_, m)| if matches!(m, Alerte::Perso(..)) { 84.0 } else { 64.0 }).collect();
+        let total: f64 = hauteurs.iter().sum();
+        self.ops.push(Op::Rect { r: r(x0, self.y, w, total), rayon: 10.0, coul: ca(Base::Label, 0.045) });
+        let mut ry = self.y;
+        for (j, ((nom, mode), h)) in p.fenetres.iter().zip(&hauteurs).enumerate() {
+            let milieu = ry + 24.0;
+            let libelle = match nom.as_str() {
+                "Session" => self.t("Session"),
+                "Weekly" => self.t("quota_warning_weekly_capitalized"),
+                autre => autre.to_string(),
+            };
+            self.ops.push(tx(x0 + 12.0, milieu, libelle, 13.0, 0.3, c(Base::Label), Align::G));
+            let sx = x0 + 150.0;
+            let seg = r(sx, milieu - 13.0, 252.0, 26.0);
+            self.ops.push(Op::Rect { r: seg, rayon: 7.0, coul: ca(Base::Label, 0.09) });
+            let actif = match mode { Alerte::Global => 0, Alerte::Perso(..) => 1, Alerte::Off => 2 };
+            for (k, cle) in [k("quota_warning_global"), k("Custom"), k("quota_warning_off")].iter().enumerate() {
+                let cell = r(sx + k as f64 * 84.0, seg.y, 84.0, 26.0);
+                if k == actif {
+                    self.ops.push(Op::Rect { r: r(cell.x + 2.0, cell.y + 2.0, cell.w - 4.0, cell.h - 4.0), rayon: 5.0, coul: ca(Base::Label, 0.16) });
+                }
+                self.ops.push(tx(cell.x + 42.0, cell.y + 13.0, self.t(cle), 12.0, 0.0, c(Base::Label), Align::C));
+                self.zones.push((cell, Zone::Alerte(i as u8, j as u8, k as u8)));
+            }
+            if matches!(mode, Alerte::Global) {
+                let s = crate::reglages::seuil_fenetre(glob, &[], &p.id, nom, j);
+                let txt = self.t("quota_warning_inherited").replace("%@", &self.texte_seuil(s));
+                self.ops.push(tx(sx + 2.0, milieu + 28.0, txt, 11.0, 0.0, c(Base::Secondaire), Align::G));
+            }
+            if let Alerte::Perso(a, kk) = mode {
+                let y2 = ry + 62.0;
+                let mut x = x0 + 150.0;
+                for (n, (cle, v)) in [(k("quota_warning_warning"), a), (k("quota_warning_critical"), kk)].iter().enumerate() {
+                    let l = self.t(cle);
+                    self.ops.push(tx(x, y2, l.clone(), 12.0, 0.0, c(Base::Secondaire), Align::G));
+                    x += 12.0 + l.chars().count() as f64 * 6.4;
+                    let boite = r(x, y2 - 12.0, 64.0, 24.0);
+                    self.ops.push(Op::Rect { r: boite, rayon: 6.0, coul: ca(Base::Label, 0.09) });
+                    self.ops.push(tx(boite.x + 10.0, y2, format!("{}", v.round()), 13.0, 0.0, c(Base::Label), Align::G));
+                    self.ops.push(Op::Icone { r: r(boite.x + 44.0, boite.y + 6.0, 12.0, 12.0), nom: "sf:chevron.up.chevron.down".into(), coul: c(Base::Secondaire) });
+                    self.zones.push((boite, Zone::AlerteVal(i as u8, j as u8, n as u8)));
+                    self.ops.push(tx(boite.x + 72.0, y2, "%", 12.0, 0.0, c(Base::Secondaire), Align::G));
+                    x += 64.0 + 40.0;
+                }
+            }
+            ry += h;
+            if j + 1 < p.fenetres.len() {
+                self.ops.push(Op::Ligne { x1: x0 + 12.0, x2: x0 + w - 12.0, y: ry, coul: c(Base::Separateur) });
+            }
+        }
+        self.y += total + 4.0;
+        self.note(&self.t("quota_warning_provider_inherits"));
     }
 }
 
@@ -582,6 +699,8 @@ pub struct Rendu {
     /// Défilement maximal du contenu et de la barre latérale.
     pub defil_max: f64,
     pub barre_max: f64,
+    /// Cadre (fenêtre) du champ hexadécimal de la couleur d'accent, s'il est visible.
+    pub champ_hex: Option<R>,
 }
 
 pub fn titre_volet(cx: &Ctx) -> String {
@@ -596,7 +715,7 @@ pub fn rendre(cx: &Ctx) -> Rendu {
     let x0 = bar + 20.0;
     let w = LARGEUR - x0 - 16.0;
     // Contenu, en coordonnées de colonne.
-    let mut col = Colonne { cx, ops: vec![], zones: vec![], x0, w, y: 6.0 };
+    let mut col = Colonne { cx, ops: vec![], zones: vec![], x0, w, y: 6.0, hex: None };
     match cx.volet {
         Volet::Reglage(V_GENERAL) => col.general(),
         Volet::Reglage(V_USAGE) => col.usage(),
@@ -607,6 +726,7 @@ pub fn rendre(cx: &Ctx) -> Rendu {
         Volet::Reglage(_) => col.apropos(),
         Volet::Fournisseur(i) => col.fournisseur(i as usize),
     }
+    let champ_hex = col.hex;
     let hauteur_contenu = col.y + 10.0;
     let defil_max = (hauteur_contenu - (HAUTEUR - ENTETE)).max(0.0);
     let defil = cx.defil.clamp(0.0, defil_max);
@@ -717,7 +837,8 @@ pub fn rendre(cx: &Ctx) -> Rendu {
     let bt = if cx.barre_visible { r(BARRE - 34.0, 8.0, 30.0, 30.0) } else { r(12.0, 10.0, 30.0, 30.0) };
     o.ops.push(Op::Icone { r: r(bt.x + 5.0, bt.y + 6.0, 20.0, 18.0), nom: "sf:sidebar.left".into(), coul: c(Base::Secondaire) });
     o.zones.push((bt, Zone::BarreLaterale));
-    Rendu { vue: o, defil_max, barre_max }
+    let champ_hex = champ_hex.map(|q| R { y: q.y + dy, ..q }).filter(|q| q.y >= ENTETE && q.y + q.h <= HAUTEUR);
+    Rendu { vue: o, defil_max, barre_max, champ_hex }
 }
 
 fn decale(op: Op, dy: f64) -> Op {
@@ -891,6 +1012,34 @@ mod tests {
         assert!(textes(&g).iter().any(|t| t.contains("0.3.0")));
     }
     const V_APROPOS_I: u8 = 6;
+
+    #[test]
+    fn detail_fournisseur_couleur_et_alertes() {
+        let v = Valeurs::default();
+        let mut ps = provs();
+        ps[0].accent = "#AB87EA".into();
+        ps[0].fenetres = vec![("Session".into(), crate::reglages::Alerte::Global), ("Weekly".into(), crate::reglages::Alerte::Perso(60.0, 25.0))];
+        let cx = Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Fournisseur(0), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
+        let mut zones = vec![];
+        let mut textes_vus = vec![];
+        let max = rendre(&cx).defil_max;
+        for haut in [0.0, max / 2.0, max] {
+            let r = rendre(&Ctx { defil: haut, ..cx });
+            zones.extend(r.vue.zones.iter().map(|z| z.1));
+            textes_vus.extend(textes(&r));
+        }
+        for t in ["Accent color", "Quota warnings", "Inherited: Warning 50 %, Critical 20 %", "#AB87EA"] {
+            assert!(textes_vus.iter().any(|x| x == t), "{t} absent : {textes_vus:?}");
+        }
+        assert!(textes_vus.iter().any(|t| t.contains("Uses the global quota warning settings")));
+        for k in 0..3 {
+            assert!(zones.contains(&Zone::Alerte(0, 0, k)) && zones.contains(&Zone::Alerte(0, 1, k)));
+        }
+        assert!(zones.contains(&Zone::AlerteVal(0, 1, 0)) && zones.contains(&Zone::AlerteVal(0, 1, 1)), "fenêtre personnalisée : deux valeurs {zones:?} max {max}");
+        assert!(!zones.contains(&Zone::AlerteVal(0, 0, 0)), "global : pas de champs");
+        assert!(zones.contains(&Zone::Accent(0)));
+        assert!(!zones.contains(&Zone::AccentRaz(0)), "pas de retour au défaut sans surcharge");
+    }
 
     #[test]
     fn bouton_de_barre_masque_et_affiche() {
