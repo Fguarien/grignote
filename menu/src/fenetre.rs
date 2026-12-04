@@ -593,7 +593,8 @@ pub fn titre_volet(cx: &Ctx) -> String {
 }
 
 pub fn rendre(cx: &Ctx) -> Rendu {
-    let x0 = BARRE + 20.0;
+    let bar = if cx.barre_visible { BARRE } else { 0.0 };
+    let x0 = bar + 20.0;
     let w = LARGEUR - x0 - 16.0;
     // Contenu, en coordonnées de colonne.
     let mut col = Colonne { cx, ops: vec![], zones: vec![], x0, w, y: 6.0 };
@@ -624,8 +625,8 @@ pub fn rendre(cx: &Ctx) -> Rendu {
         }
     }
     // En-tête : recouvre ce qui défile dessous, puis retour/avance et titre.
-    o.ops.push(Op::Rect { r: r(BARRE, 0.0, LARGEUR - BARRE, ENTETE), rayon: 0.0, coul: c(Base::Fenetre) });
-    let nav = r(BARRE + 14.0, 12.0, 72.0, 28.0);
+    o.ops.push(Op::Rect { r: r(bar, 0.0, LARGEUR - bar, ENTETE), rayon: 0.0, coul: c(Base::Fenetre) });
+    let nav = r(if cx.barre_visible { BARRE + 14.0 } else { 54.0 }, 12.0, 72.0, 28.0);
     o.ops.push(Op::Rect { r: nav, rayon: 14.0, coul: ca(Base::Label, 0.06) });
     o.ops.push(Op::Icone { r: r(nav.x + 11.0, nav.y + 7.0, 14.0, 14.0), nom: "sf:chevron.left".into(), coul: if cx.peut_reculer { c(Base::Label) } else { c(Base::Tertiaire) } });
     o.ops.push(Op::Icone { r: r(nav.x + 47.0, nav.y + 7.0, 14.0, 14.0), nom: "sf:chevron.right".into(), coul: if cx.peut_avancer { c(Base::Label) } else { c(Base::Tertiaire) } });
@@ -637,6 +638,8 @@ pub fn rendre(cx: &Ctx) -> Rendu {
     }
     o.ops.push(tx(nav.x + 88.0, 26.0, titre_volet(cx), 13.0, 0.3, c(Base::Secondaire), Align::G));
     // Barre latérale (défilante sous la recherche).
+    let mut barre_max = 0.0;
+    if cx.barre_visible {
     let (volets, provs) = filtrer(cx);
     let mut b = Vue::default();
     let mut y = HAUT_BARRE + 6.0;
@@ -645,11 +648,11 @@ pub fn rendre(cx: &Ctx) -> Rendu {
         let choisi = cx.volet == Volet::Reglage(*i as u8);
         let ligne = r(18.0, y, BARRE - 36.0, 30.0);
         if choisi {
-            b.ops.push(Op::Rect { r: ligne, rayon: 7.0, coul: c(Base::Accent) });
+            b.ops.push(Op::Rect { r: ligne, rayon: 7.0, coul: ca(Base::Label, 0.12) });
         }
         b.ops.push(Op::Rect { r: r(26.0, y + 4.0, 22.0, 22.0), rayon: 5.0, coul: c(Base::Rgb(cr, cg, cb)) });
         b.ops.push(Op::Icone { r: r(29.0, y + 7.0, 16.0, 16.0), nom: format!("sf:{sym}"), coul: c(Base::Blanc) });
-        b.ops.push(tx(58.0, y + 15.0, t(cle, cx.lang), 13.0, 0.0, if choisi { c(Base::Blanc) } else { c(Base::Label) }, Align::G));
+        b.ops.push(tx(58.0, y + 15.0, t(cle, cx.lang), 13.0, 0.0, c(Base::Label), Align::G));
         b.zones.push((ligne, Zone::Volet(*i as u8)));
         y += 32.0;
     }
@@ -665,9 +668,9 @@ pub fn rendre(cx: &Ctx) -> Rendu {
         let choisi = cx.volet == Volet::Fournisseur(*i as u8);
         let ligne = r(18.0, y, BARRE - 36.0, 30.0);
         if choisi {
-            b.ops.push(Op::Rect { r: ligne, rayon: 7.0, coul: c(Base::Accent) });
+            b.ops.push(Op::Rect { r: ligne, rayon: 7.0, coul: ca(Base::Label, 0.12) });
         }
-        let coul = if choisi { c(Base::Blanc) } else if p.actif() { c(Base::Label) } else { c(Base::Tertiaire) };
+        let coul = if p.actif() { c(Base::Label) } else { c(Base::Tertiaire) };
         b.ops.push(Op::Icone { r: r(26.0, y + 7.0, 16.0, 16.0), nom: crate::carte::nom_icone(&p.id), coul });
         b.ops.push(tx(52.0, y + 15.0, p.nom.clone(), 13.0, 0.0, coul, Align::G));
         if p.actif() {
@@ -680,7 +683,7 @@ pub fn rendre(cx: &Ctx) -> Rendu {
     if volets.is_empty() && provs.is_empty() {
         b.ops.push(tx(BARRE / 2.0, y + 20.0, t("No matching settings or providers", cx.lang), 12.0, 0.0, c(Base::Secondaire), Align::C));
     }
-    let barre_max = (y + 12.0 - HAUTEUR).max(0.0);
+    barre_max = (y + 12.0 - HAUTEUR).max(0.0);
     let db = cx.defil_barre.clamp(0.0, barre_max);
     // Fond de la barre latérale, puis liste décalée, puis zone de recherche par-dessus.
     o.ops.insert(0, Op::Rect { r: r(0.0, 0.0, BARRE, HAUTEUR), rayon: 0.0, coul: ca(Base::Label, 0.05) });
@@ -699,10 +702,10 @@ pub fn rendre(cx: &Ctx) -> Rendu {
     o.ops.push(Op::Rect { r: r(0.0, 0.0, BARRE, HAUT_BARRE), rayon: 0.0, coul: ca(Base::Label, 0.05) });
     // Icônes du haut (tri alphabétique, filtre) ; la recherche (champ natif) vient dessous.
     let tri = cx.v.bool("tri_alpha");
-    o.ops.push(Op::Icone { r: r(BARRE - 98.0, 14.0, 18.0, 18.0), nom: "sf:arrow.up.arrow.down".into(), coul: if tri { c(Base::Accent) } else { c(Base::Secondaire) } });
-    o.zones.push((r(BARRE - 104.0, 8.0, 30.0, 30.0), Zone::Tri));
-    o.ops.push(Op::Icone { r: r(BARRE - 62.0, 14.0, 18.0, 18.0), nom: "sf:chevron.down".into(), coul: c(Base::Secondaire) });
-    o.zones.push((r(BARRE - 68.0, 8.0, 30.0, 30.0), Zone::Filtre));
+    o.ops.push(Op::Icone { r: r(BARRE - 132.0, 14.0, 18.0, 18.0), nom: "sf:arrow.up.arrow.down".into(), coul: if tri { c(Base::Accent) } else { c(Base::Secondaire) } });
+    o.zones.push((r(BARRE - 138.0, 8.0, 30.0, 30.0), Zone::Tri));
+    o.ops.push(Op::Icone { r: r(BARRE - 96.0, 14.0, 18.0, 18.0), nom: "sf:chevron.down".into(), coul: c(Base::Secondaire) });
+    o.zones.push((r(BARRE - 102.0, 8.0, 30.0, 30.0), Zone::Filtre));
     o.ops.push(Op::Rect { r: RECH, rayon: 8.0, coul: ca(Base::Label, 0.07) });
     o.ops.push(Op::Icone { r: r(RECH.x + 9.0, RECH.y + 6.0, 14.0, 14.0), nom: "sf:magnifyingglass".into(), coul: c(Base::Secondaire) });
     if cx.recherche.is_empty() {
@@ -710,6 +713,11 @@ pub fn rendre(cx: &Ctx) -> Rendu {
     } else if cx.dessiner_recherche {
         o.ops.push(tx(RECH.x + 30.0, RECH.y + 13.0, cx.recherche.to_string(), 13.0, 0.0, c(Base::Label), Align::G));
     }
+    }
+    // Bouton de barre latérale : à droite de l'en-tête de la barre, ou en tête du contenu si elle est masquée.
+    let bt = if cx.barre_visible { r(BARRE - 34.0, 8.0, 30.0, 30.0) } else { r(12.0, 10.0, 30.0, 30.0) };
+    o.ops.push(Op::Icone { r: r(bt.x + 5.0, bt.y + 6.0, 20.0, 18.0), nom: "sf:sidebar.left".into(), coul: c(Base::Secondaire) });
+    o.zones.push((bt, Zone::BarreLaterale));
     Rendu { vue: o, defil_max, barre_max }
 }
 
@@ -740,7 +748,7 @@ mod tests {
         let ps = provs();
         let jours = vec![1.0, 0.0, 3.0, 2.0, 5.0, 0.5, 1.0, 2.0];
         let sources = vec![("claude".to_string(), "Claude".to_string())];
-        let cx = Ctx { lang: Lang::Fr, v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "ok", version: "0.3.0", build: "0.3.0", peut_reculer: true, peut_avancer: false, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
+        let cx = Ctx { lang: Lang::Fr, v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "ok", version: "0.3.0", build: "0.3.0", peut_reculer: true, peut_avancer: false, barre_visible: true, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
         rendre(&cx)
     }
     fn textes(r: &Rendu) -> Vec<String> {
@@ -838,7 +846,7 @@ mod tests {
     fn la_recherche_filtre_vraiment() {
         let v = Valeurs::default();
         let ps = provs();
-        let cx = |q: &'static str| Ctx { lang: Lang::Fr, v: &v, provs: &ps, volet: Volet::Reglage(0), recherche: q, defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
+        let cx = |q: &'static str| Ctx { lang: Lang::Fr, v: &v, provs: &ps, volet: Volet::Reglage(0), recherche: q, defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
         let (vo, pr) = filtrer(&cx(""));
         assert_eq!(vo.len(), VOLETS.len());
         assert_eq!(pr.len(), 3);
@@ -884,6 +892,24 @@ mod tests {
         assert!(textes(&g).iter().any(|t| t.contains("0.3.0")));
     }
     const V_APROPOS_I: u8 = 6;
+
+    #[test]
+    fn bouton_de_barre_masque_et_affiche() {
+        let v = Valeurs::default();
+        let ps = provs();
+        let cx = |vis: bool| Ctx { lang: Lang::Fr, v: &v, provs: &ps, volet: Volet::Reglage(0), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: vis, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
+        let ouverte = rendre(&cx(true));
+        let fermee = rendre(&cx(false));
+        for r in [&ouverte, &fermee] {
+            assert_eq!(r.vue.zones.iter().filter(|(_, k)| *k == Zone::BarreLaterale).count(), 1);
+        }
+        assert!(ouverte.vue.zones.iter().any(|(_, k)| matches!(k, Zone::Volet(_))));
+        assert!(!fermee.vue.zones.iter().any(|(_, k)| matches!(k, Zone::Volet(_) | Zone::Prov(_) | Zone::Tri)), "barre masquée : plus de liste");
+        let (z, _) = fermee.vue.zones.iter().find(|(_, k)| *k == Zone::BarreLaterale).unwrap();
+        assert!(z.x < BARRE, "le bouton reste accessible à gauche");
+        assert!(!ouverte.vue.ops.iter().any(|o| matches!(o, Op::Rect { r, coul, .. } if r.x == 18.0 && coul.base == Base::Accent)), "sélection grise, pas d'accent plein");
+    }
+
 
     #[test]
     fn couper_en_lignes() {
