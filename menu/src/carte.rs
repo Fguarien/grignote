@@ -90,6 +90,8 @@ pub enum Zone {
     Jeton(u16),
     /// Éditeur de conditionnels : (action, indice). Voir `conditions_ui`.
     Cond(u8, u8),
+    /// « Use all-providers layout » : retire la disposition propre du fournisseur choisi.
+    BandeToutes,
     /// Retour (-1) / avance (+1) de l'historique des volets.
     Nav(i8),
     /// Fournisseur de la barre latérale des Réglages.

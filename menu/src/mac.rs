@@ -441,7 +441,7 @@ fn bande_pour(d: &carte::Donnees, v: &Valeurs) -> Option<(bool, String, Option<b
     let voulu = v.texte("barre_fournisseur");
     let p = vis.iter().find(|p| p.id == voulu).copied().or(source)?;
     let cx = reglages::ContexteBande { utilise: v.bool("icone_utilise"), rythme_signe_deficit: v.texte("signe_rythme") == "deficit", now: maintenant(), cout_fenetre: p.j30, libelles: v.bool("barre_libelles"), serre: v.texte("barre_espace") == "serre", fr: v.langue(systeme_fr()) == reglages::Lang::Fr, conditionnels: reglages::conditionnels(v), metrique: reglages::metrique_index(&v.liste("metrique_fenetre"), &p.id, &p.fenetres.iter().map(|w| w.libelle.clone()).collect::<Vec<_>>()) };
-    let (icone, texte) = reglages::bande_texte(&reglages::bande(v), p, &cx);
+    let (icone, texte) = reglages::bande_texte(&reglages::bande_pour(v, &p.id), p, &cx);
     let deficit = p.fenetres.first().and_then(|w| w.ecart).map(|e| e > 0.0);
     Some((icone, texte, deficit))
 }
@@ -669,7 +669,7 @@ fn poser(cle: &str, valeur: &str) {
         poser_alerte_val(valeur);
         return;
     }
-    const LIBRES: [&str; 13] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition"];
+    const LIBRES: [&str; 14] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition", "bandes_fournisseur"];
     if LIBRES.contains(&cle) {
         Defauts.ecrire(cle, valeur);
     } else if !reglages::ecrire(&mut Defauts, cle, valeur) {
@@ -889,26 +889,30 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
             }
         }
         Zone::Jeton(n) => {
-            let mut bande = reglages::bande(&v);
+            let scope = v.texte("barre_fournisseur");
+            let mut bande = reglages::bande_portee(&v, &scope);
             if n >= reglages::J_POSE {
                 reglages::bande_retirer(&mut bande, (n - reglages::J_POSE) as usize);
             } else if let Some(j) = reglages::JETONS.get(n as usize) {
                 reglages::bande_ajouter(&mut bande, j.0);
             }
-            liste_ecrire("barre_bande", &bande);
+            let (cle, val) = reglages::ecrire_bande(&v, &scope, &bande);
+            poser(cle, &val);
             return;
         }
         Zone::Cond(action, i) => {
             let lib = reglages::conditionnels(&v);
             let edition = crate::conditions::Edition::depuis_texte(&v.texte("cond_edition"));
-            let bande = reglages::bande(&v);
+            let scope = v.texte("barre_fournisseur");
+            let bande = reglages::bande_portee(&v, &scope);
             let jetons: Vec<&str> = reglages::JETONS.iter().map(|j| j.0).collect();
             let sortie = crate::conditions::clic(action, i as usize, edition.clone(), &lib, &bande, &jetons);
             if let Some(c) = &sortie.conditionnels {
                 poser("conditionnels", c);
             }
             if let Some(b) = &sortie.bande {
-                liste_ecrire("barre_bande", b);
+                let (cle, val) = reglages::ecrire_bande(&v, &scope, b);
+                poser(cle, &val);
             }
             if let Some(e) = &sortie.edition {
                 poser("cond_edition", e);
@@ -927,6 +931,11 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
                     }
                 });
             }
+            return;
+        }
+        Zone::BandeToutes => {
+            let scope = v.texte("barre_fournisseur");
+            poser("bandes_fournisseur", &reglages::utiliser_toutes(&v, &scope));
             return;
         }
         Zone::BarreLaterale => {

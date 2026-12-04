@@ -193,7 +193,7 @@ impl Valeurs {
                 }
             }
         }
-        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition"] {
+        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition", "bandes_fournisseur"] {
             if let Some(v) = mag.lire(cle) {
                 m.insert(cle.to_string(), v);
             }
@@ -399,6 +399,7 @@ pub const JETONS: &[(&str, &str, &str, &str)] = &[
     ("sep_tiret", "structure", "-", "circle.dotted"),
     ("sep_puce", "structure", "•", "circle.dotted"),
     ("espace", "structure", k("menu_bar_layout_token_space"), "space"),
+    ("saut", "structure", k("menu_bar_layout_token_line_break"), "return"),
 ];
 pub const GROUPES_JETONS: &[(&str, &str)] = &[("identite", k("menu_bar_layout_group_identity")), ("usage", k("menu_bar_layout_group_usage")), ("temps", k("menu_bar_layout_group_time")), ("argent", k("menu_bar_layout_group_money")), ("structure", k("menu_bar_layout_group_structure"))];
 pub const BANDE_DEFAUT: &[&str] = &["icone", "auto_pct"];
@@ -406,6 +407,51 @@ pub const BANDE_DEFAUT: &[&str] = &["icone", "auto_pct"];
 /// Bibliothèque de jetons conditionnels (réglage libre `conditionnels`).
 pub fn conditionnels(v: &Valeurs) -> Vec<crate::conditions::Conditionnel> {
     crate::conditions::decoder(&v.texte("conditionnels"))
+}
+
+/// Dispositions propres à un fournisseur (réglage libre `bandes_fournisseur`) : « id<TAB>jeton,jeton » par ligne.
+pub fn bandes_fournisseur(v: &Valeurs) -> Vec<(String, Vec<String>)> {
+    v.texte("bandes_fournisseur")
+        .lines()
+        .filter_map(|l| {
+            let (id, j) = l.split_once('\t')?;
+            (!id.is_empty()).then(|| (id.to_string(), j.split(',').filter(|x| !x.is_empty()).map(String::from).collect()))
+        })
+        .collect()
+}
+fn encoder_bandes(l: &[(String, Vec<String>)]) -> String {
+    l.iter().map(|(id, j)| format!("{id}\t{}", j.join(","))).collect::<Vec<_>>().join("\n")
+}
+/// Disposition affichée pour `id` : la sienne si elle existe, sinon celle de tous les fournisseurs.
+pub fn bande_pour(v: &Valeurs, id: &str) -> Vec<String> {
+    let lib = conditionnels(v);
+    let connu = |j: &str| JETONS.iter().any(|x| x.0 == j) || j.strip_prefix("cond:").is_some_and(|n| lib.iter().any(|c| c.nom == n));
+    match bandes_fournisseur(v).into_iter().find(|(i, _)| i == id) {
+        Some((_, b)) => b.into_iter().filter(|j| connu(j)).collect(),
+        None => bande(v),
+    }
+}
+/// Disposition éditée dans la portée `scope` (« » = tous les fournisseurs).
+pub fn bande_portee(v: &Valeurs, scope: &str) -> Vec<String> {
+    if scope.is_empty() { bande(v) } else { bande_pour(v, scope) }
+}
+/// Écriture d'une disposition dans sa portée : (clé, valeur). Un fournisseur sans disposition propre part de celle de tous.
+pub fn ecrire_bande(v: &Valeurs, scope: &str, b: &[String]) -> (&'static str, String) {
+    if scope.is_empty() {
+        return ("barre_bande", b.join(","));
+    }
+    let mut l = bandes_fournisseur(v);
+    match l.iter_mut().find(|(i, _)| i == scope) {
+        Some(e) => e.1 = b.to_vec(),
+        None => l.push((scope.to_string(), b.to_vec())),
+    }
+    ("bandes_fournisseur", encoder_bandes(&l))
+}
+/// « Use all-providers layout » : retire la disposition propre du fournisseur.
+pub fn utiliser_toutes(v: &Valeurs, scope: &str) -> String {
+    let mut l = bandes_fournisseur(v);
+    l.retain(|(i, _)| i != scope);
+    encoder_bandes(&l)
 }
 
 pub fn bande(v: &Valeurs) -> Vec<String> {
@@ -481,6 +527,7 @@ pub fn texte_jeton(jeton: &str, p: &Fournisseur, cx: &ContexteBande) -> Option<S
         "sep_tiret" => "-".into(),
         "sep_puce" => "•".into(),
         "espace" => " ".into(),
+        "saut" => "\n".into(),
         _ => return None,
     })
 }
@@ -496,12 +543,12 @@ pub fn bande_texte(jetons: &[String], p: &Fournisseur, cx: &ContexteBande) -> (b
     // Les séparateurs et espaces s'accolent ; deux valeurs voisines sont séparées par une espace.
     let mut out = String::new();
     for (i, m) in morceaux.iter().enumerate() {
-        let sep = matches!(m.as_str(), "·" | "|" | "/" | "-" | "•" | " ");
-        let prec_sep = i > 0 && matches!(morceaux[i - 1].as_str(), "·" | "|" | "/" | "-" | "•" | " ");
+        let sep = matches!(m.as_str(), "·" | "|" | "/" | "-" | "•" | " " | "\n");
+        let prec_sep = i > 0 && matches!(morceaux[i - 1].as_str(), "·" | "|" | "/" | "-" | "•" | " " | "\n");
         if i > 0 && !sep && !prec_sep {
             out.push(if cx.serre { '\u{2009}' } else { ' ' });
         }
-        if sep && m != " " {
+        if sep && m != " " && m != "\n" {
             out.push(' ');
             out.push_str(m);
             out.push(' ');
@@ -836,6 +883,42 @@ mod tests {
         let v = Valeurs::charge(&m);
         assert_eq!(conditionnels(&v), lib);
         assert_eq!(bande(&v), vec!["icone", "cond:Alerte"]);
+    }
+    #[test]
+    fn disposition_par_fournisseur_et_saut_de_ligne() {
+        let v0 = Valeurs::charge(&HashMap::<String, String>::new());
+        let (cle, val) = ecrire_bande(&v0, "", &["icone".to_string(), "nom".to_string()]);
+        assert_eq!(cle, "barre_bande");
+        let m: HashMap<String, String> = [(cle.to_string(), val)].into();
+        let v1 = Valeurs::charge(&m);
+        assert_eq!(bande_pour(&v1, "claude"), vec!["icone", "nom"], "sans disposition propre : celle de tous");
+        // Une disposition propre à claude ne touche ni les autres ni la globale.
+        let (cle, val) = ecrire_bande(&v1, "claude", &["session_pct".to_string(), "saut".to_string(), "hebdo_pct".to_string()]);
+        assert_eq!(cle, "bandes_fournisseur");
+        let mut m2 = m.clone();
+        m2.insert(cle.to_string(), val);
+        let v2 = Valeurs::charge(&m2);
+        assert_eq!(bande_pour(&v2, "claude"), vec!["session_pct", "saut", "hebdo_pct"]);
+        assert_eq!(bande_pour(&v2, "grok"), vec!["icone", "nom"]);
+        assert_eq!(bande_portee(&v2, ""), vec!["icone", "nom"]);
+        assert_eq!(bande_portee(&v2, "claude"), vec!["session_pct", "saut", "hebdo_pct"]);
+        // Deuxième fournisseur : les deux lignes coexistent.
+        let (_, val) = ecrire_bande(&v2, "grok", &["nom".to_string()]);
+        let mut m3 = m2.clone();
+        m3.insert("bandes_fournisseur".into(), val);
+        let v3 = Valeurs::charge(&m3);
+        assert_eq!((bande_pour(&v3, "grok"), bande_pour(&v3, "claude").len()), (vec!["nom".to_string()], 3));
+        // « Use all-providers layout » : retour à la disposition commune, l'autre fournisseur garde la sienne.
+        let mut m4 = m3.clone();
+        m4.insert("bandes_fournisseur".into(), utiliser_toutes(&v3, "claude"));
+        let v4 = Valeurs::charge(&m4);
+        assert_eq!((bande_pour(&v4, "claude"), bande_pour(&v4, "grok")), (vec!["icone".to_string(), "nom".to_string()], vec!["nom".to_string()]));
+        // Saut de ligne : le titre se coupe en deux lignes, sans espace autour.
+        let fen = |l: &str, u: f64| crate::carte::Fenetre { libelle: l.into(), utilise: u, remise: None, duree_s: None, attendu: None, ecart: None, tient: None, epuise_s: None };
+        let p = Fournisseur { id: "claude".into(), nom: "Claude".into(), fenetres: vec![fen("Session", 24.0), fen("Weekly", 40.0)], ..Default::default() };
+        let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None, libelles: false, serre: false, fr: false, conditionnels: vec![] };
+        assert_eq!(bande_texte(&bande_pour(&v2, "claude"), &p, &cx).1, "76%\n60%");
+        assert!(JETONS.iter().any(|j| j.0 == "saut"));
     }
     #[test]
     fn libelles_et_espacement_de_la_bande() {

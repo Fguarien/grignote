@@ -752,7 +752,7 @@ impl<'a> Colonne<'a> {
         ops.push(tx(x0 + 14.0, y, self.t("Menu bar strip"), 11.0, 0.3, ink(actif), Align::G));
         y += 10.0;
         // Bande : jetons posés, en puces.
-        let bande = bande(self.cx.v);
+        let bande = crate::reglages::bande_portee(self.cx.v, &fournisseur);
         let idx_fond = ops.len();
         ops.push(Op::Rect { r: r(0.0, 0.0, 0.0, 0.0), rayon: 0.0, coul: ca(Base::Label, 0.0) });
         let (mut px, mut py) = (x0 + 20.0, y + 8.0);
@@ -778,6 +778,16 @@ impl<'a> Colonne<'a> {
         let h_bande = 16.0 + rangees as f64 * 30.0;
         ops[idx_fond] = Op::Rect { r: r(x0 + 12.0, y, w - 24.0, h_bande), rayon: 8.0, coul: ca(Base::Accent, 0.07) };
         y += h_bande + 10.0;
+        // Disposition propre au fournisseur : retour à celle de tous les fournisseurs.
+        if actif && crate::reglages::bandes_fournisseur(self.cx.v).iter().any(|(i, _)| *i == fournisseur) {
+            let rl = self.t("menu_bar_layout_use_all");
+            let bw = 24.0 + rl.chars().count() as f64 * 6.6;
+            let b = r(x0 + 14.0, y, bw, 24.0);
+            ops.push(Op::Rect { r: b, rayon: 6.0, coul: ca(Base::Label, 0.1) });
+            ops.push(tx(b.x + bw / 2.0, b.y + 12.0, rl, 12.0, 0.0, c(Base::Label), Align::C));
+            zones.push((b, Zone::BandeToutes));
+            y += 34.0;
+        }
         // Palette.
         for (g, titre_g) in GROUPES_JETONS {
             ops.push(tx(x0 + 14.0, y + 6.0, self.t(titre_g), 11.0, 0.3, ink(actif), Align::G));
@@ -1724,6 +1734,33 @@ mod tests {
             let s = clic(*a, *i as usize, Some(ed.clone()), &lib, &["icone".to_string()], &jetons);
             assert!(s != Sortie::default(), "clic sans effet : {z:?}");
         }
+    }
+    #[test]
+    fn portee_fournisseur_de_la_bande() {
+        let ps = provs();
+        let id = ps[0].id.clone();
+        let voir = |reglages: &[(&str, String)]| {
+            let m: std::collections::HashMap<String, String> = reglages.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
+            let v = Valeurs::charge(&m);
+            let rendu = |defil: f64| rendre(&Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Reglage(V_BARRE), usage: None, recherche: "", defil, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true });
+            let max = rendu(0.0).defil_max;
+            let (mut tx, mut zs) = (vec![], vec![]);
+            for k in 0..=12 {
+                let r = rendu(max * k as f64 / 12.0);
+                tx.extend(textes(&r));
+                zs.extend(r.vue.zones.iter().map(|z| z.1));
+            }
+            (tx, zs)
+        };
+        let base = [("barre_style", "icone_pct".to_string()), ("barre_fournisseur", id.clone())];
+        let (tx, zs) = voir(&base);
+        assert!(!zs.contains(&Zone::BandeToutes) && !tx.iter().any(|t| t == "Use all-providers layout"), "pas de disposition propre : pas de bouton");
+        assert!(tx.iter().any(|t| t == "Line break"), "jeton Saut de ligne dans la palette");
+        let (tx, zs) = voir(&[base[0].clone(), base[1].clone(), ("bandes_fournisseur", format!("{id}\tnom,saut,session_pct"))]);
+        assert!(zs.contains(&Zone::BandeToutes) && tx.iter().any(|t| t == "Use all-providers layout"), "disposition propre : bouton de retour");
+        assert!(zs.contains(&Zone::Jeton(crate::reglages::J_POSE + 2)), "la bande affichée est celle du fournisseur (3 jetons)");
+        let (_, zs) = voir(&[base[0].clone(), ("bandes_fournisseur", format!("{id}\tnom,saut,session_pct"))]);
+        assert!(!zs.contains(&Zone::BandeToutes), "portée « tous » : pas de bouton");
     }
     #[test]
     fn tableau_de_bord_avec_l_objet_usage() {
