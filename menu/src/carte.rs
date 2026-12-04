@@ -841,9 +841,6 @@ fn texte_op(x: f64, y: f64, t: impl Into<String>, taille: f64, poids: f64, coul:
     Op::Texte { x, y, t: t.into(), taille, poids, coul, align }
 }
 
-/// Colonnes de la grille d'onglets (CodexBar : 4 colonnes, Aperçu en premier).
-const COLONNES: usize = 4;
-
 /// Libellé d'onglet (CodexBar : le nom du fournisseur, sur 58 pt à 10 pt).
 pub fn nom_onglet(p: &Fournisseur) -> String {
     match p.id.as_str() {
@@ -866,14 +863,59 @@ pub fn rect_plaque(cellule: R) -> R {
     R { x: cellule.x + (cellule.w - w) / 2.0, y: cellule.y, w, h: cellule.h }
 }
 
+/// Marge extérieure du sélecteur (CodexBar `switcherOuterPadding` : 16, puis 10, puis 6 si les
+/// boutons deviendraient trop étroits).
+pub fn marge_commutateur(largeur: f64, n: usize) -> f64 {
+    let confort = if n >= 5 { 50.0 } else { 54.0 };
+    let moyenne = |m: f64| (largeur - 2.0 * m - n.saturating_sub(1) as f64) / n.max(1) as f64;
+    [16.0, 10.0].into_iter().find(|m| moyenne(*m) >= confort).unwrap_or(6.0)
+}
+
+fn largeur_max_segment(largeur: f64, n: usize, marge: f64) -> f64 {
+    let dispo = largeur - 2.0 * marge - n.saturating_sub(1) as f64;
+    if n == 0 || dispo <= 0.0 { 0.0 } else { (dispo / n as f64).floor() }
+}
+
+/// Nombre de rangées (CodexBar `switcherRowCount`) : 1 si les segments tiennent à 54 pt (50 avec
+/// icônes empilées), sinon 2 à 4, et 4 d'office à partir de 15 segments.
+pub fn nb_rangees(largeur: f64, n: usize) -> usize {
+    if n <= 1 {
+        return 1;
+    }
+    let max = n.min(4);
+    let confort = if n > 3 { 50.0 } else { 54.0 };
+    if n >= 15 {
+        return max;
+    }
+    if largeur_max_segment(largeur, n, marge_commutateur(largeur, n)) >= confort {
+        return 1;
+    }
+    (2..=max)
+        .find(|r| {
+            let par = n.div_ceil(*r);
+            largeur_max_segment(largeur, par, marge_commutateur(largeur, par)) >= confort
+        })
+        .unwrap_or(max)
+}
+
+/// Répartition des segments par rangée (CodexBar `splitRows` : base + 1 pour les premières).
+pub fn repartition_rangees(n: usize, rangees: usize) -> Vec<usize> {
+    let r = rangees.max(1);
+    (0..r).map(|i| n / r + usize::from(i < n % r)).collect()
+}
+
 pub fn commutateur(v: &[&Fournisseur], sel: usize) -> Vue {
     let n = v.len() + 1;
-    let rangees = n.div_ceil(COLONNES);
+    let tailles = repartition_rangees(n, nb_rangees(LARGEUR, n));
+    let rangees = tailles.len();
+    let colonnes = tailles.iter().copied().max().unwrap_or(1).max(1);
     let mut out = Vue::default();
-    let marge = 8.0;
-    let pas = (LARGEUR - 2.0 * marge) / COLONNES as f64;
+    let marge = marge_commutateur(LARGEUR, colonnes).min(8.0);
+    let pas = (LARGEUR - 2.0 * marge) / colonnes as f64;
+    let positions: Vec<(usize, usize)> =
+        tailles.iter().enumerate().flat_map(|(rg, t)| (0..*t).map(move |c| (rg, c))).collect();
     for i in 0..n {
-        let (rg, col) = (i / COLONNES, i % COLONNES);
+        let (rg, col) = positions[i];
         let y = 5.0 + rg as f64 * 39.0;
         let cellule = r(marge + col as f64 * pas, y, pas, 35.0);
         let plaque = rect_plaque(cellule);
@@ -1717,6 +1759,44 @@ mod tests {
         // Un seul fond accent, sur l'onglet choisi (ici l'Aperçu : pas de jauge sous lui).
         assert_eq!(s.ops.iter().filter(|o| matches!(o, Op::Rect { .. })).count(), 1);
         assert!(matches!(&s.ops[0], Op::Rect { r, .. } if r.x < s.zones[1].0.x));
+    }
+
+    #[test]
+    fn commutateur_comme_codexbar_rangees_et_repartition() {
+        // 310 pt : Aperçu + 3 fournisseurs tiennent sur une rangée, 6 segments passent à 2 rangées.
+        assert_eq!(nb_rangees(LARGEUR, 1), 1);
+        assert_eq!(nb_rangees(LARGEUR, 4), 1);
+        assert_eq!(nb_rangees(LARGEUR, 5), 1);
+        assert_eq!(nb_rangees(LARGEUR, 6), 2);
+        assert!((2..=4).contains(&nb_rangees(LARGEUR, 14)));
+        assert_eq!(nb_rangees(LARGEUR, 15), 4);
+        assert_eq!(nb_rangees(LARGEUR, 30), 4);
+        // Marge extérieure : 16, puis 10, puis 6 quand les boutons deviennent trop étroits.
+        assert_eq!(marge_commutateur(LARGEUR, 4), 16.0);
+        assert_eq!(marge_commutateur(LARGEUR, 6), 6.0);
+        // splitRows : base + 1 sur les premières rangées.
+        assert_eq!(repartition_rangees(7, 3), vec![3, 2, 2]);
+        assert_eq!(repartition_rangees(16, 4), vec![4, 4, 4, 4]);
+        assert_eq!(repartition_rangees(5, 1), vec![5]);
+        // La vue suit : 7 onglets = 2 rangées 4 + 3, toutes les cellules dans la largeur.
+        let mut d = Donnees::default();
+        for i in 0..6 {
+            d.fournisseurs.push(Fournisseur { id: format!("f{i}"), nom: format!("F{i}"), ..Default::default() });
+        }
+        let v = visibles(&d);
+        let s = commutateur(&v, 2);
+        assert_eq!(s.zones.len(), 7);
+        let rangees: std::collections::BTreeSet<i64> = s.zones.iter().map(|(z, _)| z.y as i64).collect();
+        assert_eq!(rangees.len(), 2);
+        assert!(s.zones.iter().all(|(z, _)| z.x >= 0.0 && z.x + z.w <= LARGEUR));
+        // Une seule rangée pour 4 onglets : une seule ordonnée.
+        let mut p = Donnees::default();
+        for i in 0..3 {
+            p.fournisseurs.push(Fournisseur { id: format!("g{i}"), nom: format!("G{i}"), ..Default::default() });
+        }
+        let vp = visibles(&p);
+        let un = commutateur(&vp, 0);
+        assert_eq!(un.zones.iter().map(|(z, _)| z.y as i64).collect::<std::collections::BTreeSet<_>>().len(), 1);
     }
 
     #[test]
