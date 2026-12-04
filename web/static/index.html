@@ -239,6 +239,7 @@
     }
   };
 </script>
+<script src="/static/dict-codexbar.js"></script>
 <script src="/static/i18n.js" data-key="grignote"></script>
 <link rel="stylesheet" href="https://example.org/assets/cookieconsent.css">
 <link rel="stylesheet" href="https://example.org/assets/cmp.css">
@@ -247,22 +248,17 @@
 <script defer src="https://example.org/assets/cmp-config.js"></script>
 <script defer src="/static/session.js"></script>
 <script defer src="/static/app.js"></script>
-<script defer src="/static/fiche.js"></script>
 <script defer src="/static/parametres.js"></script>
 </head>
 <body>
-<header class="g-entete">
-  <div class="g-titre">
-    <img src="/favicon.ico" alt="" width="28" height="28">
-    <div><strong data-i18n="app.title">Grignote</strong><small data-i18n="app.sous">Dépenses du parc</small></div>
-  </div>
+<header class="cb-top">
+  <a class="cb-brand" href="#/"><img src="/favicon.ico" alt="" width="22" height="22"><strong data-i18n="app.title">Grignote</strong></a>
+  <span class="cb-top-sp"></span>
   <span data-session></span>
-  <button id="langbtn" onclick="cycleLang()">EN</button>
-  <button id="themebtn" onclick="cycleTheme()">Auto</button>
+  <button id="langbtn" class="cb-btn cb-btn-s" onclick="cycleLang()">EN</button>
+  <button id="themebtn" class="cb-btn cb-btn-s" onclick="cycleTheme()">Auto</button>
 </header>
-<nav class="g-vues" id="vues" aria-label="Navigation"></nav>
-<nav class="g-periodes" role="tablist" id="periodes"></nav>
-<main id="contenu"><p class="g-muet" data-i18n="chargement">Chargement…</p></main>
+<div id="app"><p class="cb-note cb-center" data-i18n="cb.loading">Chargement…</p></div>
 <!-- Le pied de page légal est ajouté ici par cmp-config.js (footer: true). -->
 </body>
 </html>

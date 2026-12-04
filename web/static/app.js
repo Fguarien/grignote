@@ -1,13 +1,26 @@
-/* Grignote — rendu de /api/vue (produit par the collector vue). Aucune donnée en dur. */
+/* Grignote — interface d'après CodexBar 0.85 (Peter Steinberger, MIT).
+ * La page est la fenêtre du menu CodexBar agrandie : rangée Aperçu + fournisseurs, cartes, pied de menu ;
+ * à droite, le tableau de bord « Usage & Spend » (Aperçu) ou le détail du fournisseur.
+ * Données : /api/vue (rythme, réserve, jetons, `depenses` calculés par le serveur — src/codexbar.rs).
+ * Aucun innerHTML : tout passe par textContent / createElementNS. */
 (function () {
   'use strict';
   var T = function (k, v) { return (window.staT || function (x) { return x; })(k, v); };
-  var PERIODES = ['recent', '7j', '30j', 'mois', 'aujourdhui'];
+  var NS = 'http://www.w3.org/2000/svg';
+  var PERIODES_DASH = ['7j', '30j'];
   var CLE = 'grignote:periode';
-  var periode = (function () { try { return localStorage.getItem(CLE) || '7j'; } catch (e) { return '7j'; } })();
-  if (PERIODES.indexOf(periode) < 0) periode = '7j';
+  var periode = (function () { try { return localStorage.getItem(CLE) || '30j'; } catch (e) { return '30j'; } })();
+  if (PERIODES_DASH.indexOf(periode) < 0) periode = '30j';
   var vue = null;
-  var onglet = 'tableau';   // 'tableau' | 'parametres', porté par le hash (#/parametres, #/f/<id>)
+  var rafraichit = false;
+  var route = { vue: 'app', sel: 'overview' };
+
+  // Logos colorés (cloud) : pas de gabarit monochrome ; les autres sont des gabarits CodexBar (masque + couleur du texte).
+  var COLORES = { hetzner: 1, ovh: 1, infomaniak: 1 };
+  var COULEURS = { hetzner: '#d50c2d', ovh: '#2b4fd8', infomaniak: '#0098ff', claude: '#cc7c5e', claudeplatform: '#cc7c5e', grok: '#10a37f',
+    gemini: '#ab87ea', openrouter: '#6467f2', moonshot: '#205deb', deepseek: '#4d6bfe', mistral: '#ff5229', xai: '#8e8e93',
+    elevenlabs: '#8e8e93', huggingface: '#ffd21e' };
+  var PALETTE = ['#cc7c5e', '#5ea0ad', '#6467f2', '#ff5229', '#10a37f', '#ab87ea', '#d2a431', '#4d6bfe', '#8e8e93', '#d50c2d', '#0098ff', '#7b9e45', '#c45a9a', '#2b4fd8'];
 
   function el(tag, cls, txt) {
     var e = document.createElement(tag);
@@ -15,242 +28,647 @@
     if (txt !== undefined && txt !== null) e.textContent = txt;
     return e;
   }
+  function sv(tag, attrs, txt) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (txt !== undefined) e.textContent = txt;
+    return e;
+  }
   function langue() { return (document.documentElement.lang || 'fr').slice(0, 2); }
-  function eur(v) {
+  function loc() { return langue() === 'fr' ? 'fr-BE' : 'en-IE'; }
+  function eur(v, approx) {
     if (v === null || v === undefined || isNaN(v)) return '—';
-    return new Intl.NumberFormat(langue() === 'fr' ? 'fr-BE' : 'en-GB',
-      { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+    return (approx ? '~' : '') + new Intl.NumberFormat(loc(), { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+  }
+  function eurCourt(v) {
+    return new Intl.NumberFormat(loc(), { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
   }
   function nombre(v) {
-    return new Intl.NumberFormat(langue() === 'fr' ? 'fr-BE' : 'en-GB',
-      { notation: v >= 100000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(v || 0);
+    v = v || 0;
+    return new Intl.NumberFormat(loc(), { notation: v >= 1000 ? 'compact' : 'standard', maximumFractionDigits: v >= 1000 ? 1 : 0 }).format(v);
   }
-  function quand(iso) {
-    if (!iso) return '';
-    var d = new Date(iso);
-    return d.toLocaleString(langue() === 'fr' ? 'fr-BE' : 'en-GB',
-      { timeZone: 'Europe/Brussels', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  function pct(v) { return Math.round(v); }
+  function dateLongue(iso) {
+    return new Date(iso).toLocaleDateString(loc(), { timeZone: 'Europe/Brussels', year: 'numeric', month: 'short', day: 'numeric' });
+  }
+  function duree(s) {
+    s = Math.max(0, Math.round(s));
+    var d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    var fr = langue() === 'fr';
+    var u = fr ? { d: ' j', h: ' h', m: ' min' } : { d: 'd', h: 'h', m: 'm' };
+    var sep = fr ? ' ' : ' ';
+    if (d > 0) return d + u.d + sep + h + u.h;
+    if (h > 0) return h + u.h + sep + m + u.m;
+    return m + u.m;
+  }
+  function ilYa(iso) {
+    if (!iso) return null;
+    var s = (Date.now() - new Date(iso).getTime()) / 1000;
+    if (s < 60) return T('cb.just_now');
+    return T('cb.updated_ago', { d: duree(s) });
+  }
+  function couleur(f) { return (f && (f.couleur || COULEURS[f.id])) || '#8e8e93'; }
+
+  // ── icônes ──
+  function icone(f, taille) {
+    var s = el('span', 'cb-ic' + (COLORES[f.id] ? ' cb-ic-col' : ''));
+    s.style.setProperty('--s', (taille || 20) + 'px');
+    var url = 'url(/' + (f.icone || 'icons/' + f.id + '.svg') + ')';
+    if (COLORES[f.id]) s.style.backgroundImage = url; else s.style.setProperty('--ic', url);
+    s.dataset.id = f.id;
+    s.setAttribute('aria-hidden', 'true');
+    return s;
+  }
+  function glyphe(nom, taille) {
+    var chemins = {
+      refresh: 'M3 8a5 5 0 0 1 8.7-3.3M13 8a5 5 0 0 1-8.7 3.3M11.7 1.5v3.2H8.5M4.3 11.3v3.2h3.2',
+      gear: 'M8 5.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2zM6.8 1.6h2.4l.4 1.7 1 .5 1.5-.9 1.7 1.7-.9 1.5.5 1 1.7.4v2.4l-1.7.4-.5 1 .9 1.5-1.7 1.7-1.5-.9-1 .5-.4 1.7H6.8l-.4-1.7-1-.5-1.5.9-1.7-1.7.9-1.5-.5-1-1.7-.4V6.8l1.7-.4.5-1-.9-1.5 1.7-1.7 1.5.9 1-.5z',
+      info: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 7v4.2M8 4.6v.1',
+      share: 'M8 10V2M5 4.5 8 1.5l3 3M3.5 7.5v6h9v-6',
+      chevron: 'M6 3l5 5-5 5', warn: 'M8 2 1.5 13.5h13zM8 6.5v3.5M8 11.8v.1',
+      back: 'M10 3 5 8l5 5'
+    };
+    var s = sv('svg', { viewBox: '0 0 16 16', width: taille || 14, height: taille || 14, fill: 'none', stroke: 'currentColor',
+      'stroke-width': '1.3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+    s.appendChild(sv('path', { d: chemins[nom] }));
+    s.setAttribute('class', 'cb-gl');
+    return s;
   }
 
-  function onglets() {
-    var nav = document.getElementById('periodes');
-    nav.textContent = '';
-    PERIODES.forEach(function (p) {
-      var b = el('button', 'g-onglet' + (p === periode ? ' actif' : ''), T('p.' + p));
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', p === periode ? 'true' : 'false');
-      if (vue && vue.periodes && vue.periodes[p]) {
-        var pr = vue.periodes[p];
-        b.title = pr.debut === pr.fin ? pr.debut : pr.debut + ' → ' + pr.fin;
-      }
-      b.onclick = function () {
-        periode = p;
-        try { localStorage.setItem(CLE, p); } catch (e) { /* stockage indisponible */ }
-        rendre();
-      };
-      nav.appendChild(b);
-    });
-  }
-
-  function barre(utilise, limite) {
-    var b = el('div', 'g-barre');
-    var pct = limite > 0 ? Math.max(0, Math.min(100, utilise / limite * 100)) : 0;
-    var r = el('span', pct >= 90 ? 'crit' : pct >= 75 ? 'alerte' : '');
-    r.style.width = pct.toFixed(1) + '%';
-    b.appendChild(r);
-    b.setAttribute('role', 'meter');
-    b.setAttribute('aria-valuenow', pct.toFixed(0));
-    b.setAttribute('aria-valuemin', '0');
-    b.setAttribute('aria-valuemax', '100');
+  // ── barre de progression (UsageProgressBar : 6 px, piste 22 %, pastille de rythme) ──
+  function barre(restantPct, tint, attenduRestant, deficit) {
+    var b = el('div', 'cb-bar');
+    b.setAttribute('role', 'progressbar');
+    b.setAttribute('aria-valuenow', String(pct(restantPct)));
+    b.setAttribute('aria-valuemin', '0'); b.setAttribute('aria-valuemax', '100');
+    var f = el('span', 'cb-fill');
+    f.style.width = Math.max(0, Math.min(100, restantPct)) + '%';
+    f.style.background = tint;
+    b.appendChild(f);
+    if (attenduRestant !== null && attenduRestant !== undefined) {
+      var p = el('span', 'cb-pace' + (deficit ? ' deficit' : ''));
+      p.style.left = Math.max(0, Math.min(100, attenduRestant)) + '%';
+      b.appendChild(p);
+    }
     return b;
   }
 
-  function courbe(serie) {
-    var ns = 'http://www.w3.org/2000/svg';
-    var svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 120 28');
-    svg.setAttribute('class', 'g-courbe');
-    svg.setAttribute('aria-label', T('c.30j'));
-    var max = Math.max.apply(null, serie.map(function (x) { return x.eur; }).concat([0.0001]));
-    var w = 120 / serie.length;
-    serie.forEach(function (x, i) {
-      var h = Math.max(x.eur > 0 ? 1.5 : 0, x.eur / max * 26);
-      var r = document.createElementNS(ns, 'rect');
-      r.setAttribute('x', (i * w + 0.4).toFixed(2));
-      r.setAttribute('y', (28 - h).toFixed(2));
-      r.setAttribute('width', Math.max(0.6, w - 0.8).toFixed(2));
-      r.setAttribute('height', h.toFixed(2));
-      var t = document.createElementNS(ns, 'title');
-      t.textContent = x.jour + ' · ' + eur(x.eur);
-      r.appendChild(t);
-      svg.appendChild(r);
-    });
-    return svg;
-  }
-
-  function carte(f) {
-    var c = el('article', 'g-carte g-cliquable' + (f.erreur ? ' en-erreur' : ''));
-    c.tabIndex = 0;
-    c.setAttribute('role', 'button');
-    c.setAttribute('aria-label', f.nom + ' — ' + T('fiche.ouvrir'));
-    c.onclick = function () { location.hash = '#/f/' + encodeURIComponent(f.id); };
-    c.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); c.onclick(); } };
-    var tete = el('header', 'g-carte-tete');
-    var img = el('img');
-    if (f.icone) { img.src = '/' + f.icone; img.alt = ''; img.width = 28; img.height = 28; img.loading = 'lazy'; tete.appendChild(img); }
-    else tete.appendChild(el('span', 'g-pastille', (f.nom || '?').slice(0, 1).toUpperCase()));
-    var nom = el('div', 'g-nom');
-    nom.appendChild(el('strong', null, f.nom));
-    if (f.plan) nom.appendChild(el('small', null, f.plan));
-    tete.appendChild(nom);
-    c.appendChild(tete);
-
-    var p = (f.conso || {})[periode] || {};
-    var bloc = el('div', 'g-montant');
-    bloc.appendChild(el('span', 'g-gros', eur(p.eur)));
-    var det = [];
-    if (p.requetes) det.push(nombre(p.requetes) + ' ' + T('c.req'));
-    if (p.jetons) det.push(nombre(p.jetons) + ' ' + T('c.jetons'));
-    bloc.appendChild(el('small', 'g-muet', det.length ? det.join(' · ') : (p.eur ? '' : T('c.vide'))));
-    c.appendChild(bloc);
-
-    if (f.facture && f.facture[periode] !== undefined) {
-      c.appendChild(el('p', 'g-facture', T('c.facture') + ' : ' + eur(f.facture[periode])));
-    }
-
-    // Utilisé / restant / limite sur la même ligne (demande de Fred, 2026-12-03).
-    var e = f.etat;
-    if (e && e.limite !== null && e.limite !== undefined) {
-      var u = el('div', 'g-etat');
-      u.appendChild(el('div', 'g-etat-lib', e.libelle || ''));
-      u.appendChild(barre(e.utilise, e.limite));
-      var l = el('div', 'g-triplet');
-      // Dépassement en rouge (Fred, 2026-12-03) : la limite reste affichée telle
-      // quelle, le restant devient « Dépassement » et passe en rouge.
-      var depasse = e.limite > 0 && e.utilise > e.limite;
-      if (depasse) u.classList.add('depasse');
-      [['c.utilise', e.utilise], depasse ? ['c.depasse', e.utilise - e.limite] : ['c.restant', e.restant],
-       ['c.limite', e.limite]].forEach(function (x) {
-        var s = el('span', x[0] === 'c.depasse' ? 'g-rouge' : null);
-        s.appendChild(el('small', null, T(x[0])));
-        s.appendChild(el('b', null, (x[0] === 'c.depasse' ? '+' : '') + eur(x[1])));
-        l.appendChild(s);
-      });
-      u.appendChild(l);
-      // Plafond mensuel : rythme projeté à la fin du mois, en rouge s'il dépasse la limite.
-      if (/mois|month/i.test(e.libelle || '') && e.limite > 0) {
-        var j = new Date(), jour = j.getDate();
-        var nb = new Date(j.getFullYear(), j.getMonth() + 1, 0).getDate();
-        var proj = e.utilise / jour * nb;
-        var p = el('p', 'g-projection' + (proj > e.limite ? ' g-rouge' : ''),
-          T('c.rythme') + ' : ' + eur(proj) + ' (' + Math.round(proj / e.limite * 100) + ' %)');
-        u.appendChild(p);
-      }
-      c.appendChild(u);
-    } else if (e && e.libelle) {
-      c.appendChild(el('p', 'g-muet g-etat-lib', e.libelle));
-    }
-
+  // ── métriques d'une carte : fenêtres de quota, puis état chiffré (€) quand la source le donne ──
+  function metriques(f) {
+    var m = [];
     (f.fenetres || []).forEach(function (w) {
       if (w.utilise_pct === null || w.utilise_pct === undefined) return;
-      var d = el('div', 'g-fenetre');
-      var lib = el('div', 'g-etat-lib');
-      lib.appendChild(el('span', null, w.libelle || ''));
-      var droite = Math.round(w.utilise_pct) + ' % ' + T('c.utilise').toLowerCase() + ' · ' +
-        Math.round(w.restant_pct) + ' % ' + T('c.restant').toLowerCase();
-      lib.appendChild(el('span', 'g-muet', droite));
-      d.appendChild(lib);
-      d.appendChild(barre(w.utilise_pct, 100));
-      if (w.remise) d.appendChild(el('small', 'g-muet', T('c.reset') + ' ' + quand(w.remise)));
-      c.appendChild(d);
+      var restant = w.restant_pct !== null && w.restant_pct !== undefined ? w.restant_pct : 100 - w.utilise_pct;
+      m.push({ titre: w.libelle || T('cb.quota'), restant: restant, w: w });
     });
+    var e = f.etat;
+    if (e && e.limite > 0 && e.utilise !== null && e.utilise !== undefined) {
+      m.push({ titre: e.libelle || T('cb.budget'), restant: Math.max(0, (e.limite - e.utilise) / e.limite * 100), etat: e });
+    }
+    return m;
+  }
 
-    if (f.serie && f.serie.some(function (x) { return x.eur > 0; })) c.appendChild(courbe(f.serie));
-    if (f.erreur) c.appendChild(el('p', 'g-erreur', f.erreur));
-    if (f.en_attente) c.appendChild(el('p', 'g-muet', T('c.attente')));
+  function ligneMetrique(mt, tint) {
+    var c = el('div', 'cb-metric');
+    var tete = el('div', 'cb-mhead');
+    var g = el('div', 'cb-mtitle');
+    g.appendChild(el('span', 'cb-mname', mt.titre));
+    g.appendChild(el('span', 'cb-mpct', T('cb.pct_left', { p: pct(mt.restant) })));
+    tete.appendChild(g);
+    var w = mt.w;
+    if (w && w.remise) {
+      var reste = (new Date(w.remise).getTime() - Date.now()) / 1000;
+      if (reste > 0) tete.appendChild(el('span', 'cb-note cb-reset', T('cb.resets_in', { d: duree(reste) })));
+    }
+    c.appendChild(tete);
+    var attendu = null, deficit = false;
+    if (w && typeof w.attendu_pct === 'number') { attendu = 100 - w.attendu_pct; deficit = w.ecart_pct > 0; }
+    c.appendChild(barre(mt.restant, tint, attendu, deficit));
+    if (w && typeof w.ecart_pct === 'number') {
+      var ec = Math.round(Math.abs(w.ecart_pct));
+      var gauche = ec === 0 ? T('cb.on_pace') : (w.ecart_pct > 0 ? T('cb.deficit', { p: ec }) : T('cb.reserve', { p: ec }));
+      var droite = null;
+      if (w.tient_jusqu_a_remise) droite = T('cb.lasts');
+      else if (typeof w.epuise_dans_s === 'number') droite = w.epuise_dans_s <= 0 ? T('cb.runs_out_now') : T('cb.runs_out', { d: duree(w.epuise_dans_s) });
+      c.appendChild(el('p', 'cb-note cb-meta', droite ? gauche + ' · ' + droite : gauche));
+    }
+    if (mt.etat) {
+      var u = mt.etat;
+      c.appendChild(el('p', 'cb-note cb-meta', T('cb.used_of', { u: eur(u.utilise), l: eur(u.limite) })));
+    }
     return c;
   }
 
-  function nomCat(cat) {
-    var n = langue() === 'fr' ? cat.nom_fr : cat.nom_en;
-    return n || cat.nom_fr || cat.nom_en || cat.id;
-  }
-  function descCat(cat) { return (langue() === 'fr' ? cat.desc_fr : cat.desc_en) || ''; }
+  // ── carte fournisseur (en-tête, métriques, renouvellement, crédits de remise, coût) ──
+  function carte(f, opts) {
+    opts = opts || {};
+    var tint = couleur(f);
+    var c = el('div', 'cb-card' + (opts.ligne ? ' cb-row' : ''));
+    var h = el('div', 'cb-head');
+    var l1 = el('div', 'cb-line1');
+    l1.appendChild(el('span', 'cb-name', f.nom));
+    if (f.compte) l1.appendChild(el('span', 'cb-email', f.compte));
+    if (opts.ligne) l1.appendChild(glyphe('chevron', 12));
+    h.appendChild(l1);
+    var l2 = el('div', 'cb-line2');
+    var sous;
+    if (rafraichit) sous = el('span', 'cb-note', T('cb.refreshing'));
+    else if (f.erreur && !(f.fenetres || []).length) sous = el('span', 'cb-note cb-err', f.erreur);
+    else {
+      var maj = f.maj || (vue && vue.maj);
+      sous = el('span', 'cb-note', maj ? T('cb.updated', { t: ilYa(maj) }) : T('cb.updated_never'));
+    }
+    l2.appendChild(sous);
+    if (f.plan) l2.appendChild(el('span', 'cb-note cb-plan', f.plan));
+    h.appendChild(l2);
+    c.appendChild(h);
 
-  function vues() {
-    var nav = document.getElementById('vues');
-    nav.textContent = '';
-    [['tableau', '#/'], ['parametres', '#/parametres']].forEach(function (v) {
-      var a = el('a', 'g-vue' + (v[0] === onglet ? ' actif' : ''), T('vue.' + v[0]));
-      a.href = v[1];
-      if (v[0] === onglet) a.setAttribute('aria-current', 'page');
-      nav.appendChild(a);
+    var ms = metriques(f);
+    if (ms.length) {
+      var zone = el('div', 'cb-metrics');
+      ms.forEach(function (mt) { zone.appendChild(ligneMetrique(mt, tint)); });
+      c.appendChild(zone);
+    }
+    if (f.renouvellement) c.appendChild(el('p', 'cb-note cb-renew', T('cb.renews', { d: dateLongue(f.renouvellement) })));
+    if (f.credits_remise && f.credits_remise.disponibles) {
+      var cr = el('div', 'cb-credits');
+      cr.appendChild(el('div', 'cb-mname', T('cb.reset_credits')));
+      var r = el('div', 'cb-credits-line');
+      r.appendChild(el('span', 'cb-strong', T('cb.available', { n: f.credits_remise.disponibles })));
+      var delais = (f.credits_remise.delais || []).map(function (iso) {
+        return duree((new Date(iso).getTime() - Date.now()) / 1000);
+      }).filter(function (x) { return x; });
+      if (delais.length) r.appendChild(el('span', 'cb-note', '◷ ' + delais.join(' · ')));
+      cr.appendChild(r);
+      c.appendChild(cr);
+    }
+    if (opts.cout) c.appendChild(sectionCout(f));
+    return c;
+  }
+
+  function sectionCout(f) {
+    var s = el('div', 'cb-cost');
+    s.appendChild(el('div', 'cb-mname', T('cb.cost')));
+    var j = f.jetons || {};
+    var auj = ((f.conso || {}).aujourdhui || {}).eur;
+    var m30 = ((f.conso || {})['30j'] || {}).eur;
+    s.appendChild(el('p', 'cb-note cb-meta cb-mono', T('cb.today_line', { c: eur(auj), t: nombre(j.aujourdhui) })));
+    s.appendChild(el('p', 'cb-note cb-meta cb-mono', T('cb.30d_line', { c: eur(m30), t: nombre(j['30j']) })));
+    return s;
+  }
+
+  // ── rangée Aperçu + fournisseurs ──
+  function tous() {
+    var r = [];
+    ((vue && vue.categories) || []).forEach(function (cat) { (cat.fournisseurs || []).forEach(function (f) { r.push(f); }); });
+    return r;
+  }
+  function restantMini(f) {
+    var ms = metriques(f);
+    return ms.length ? ms[0].restant : null;
+  }
+  function commutateur(fs) {
+    var g = el('div', 'cb-switch');
+    g.setAttribute('role', 'tablist');
+    var b = el('button', 'cb-sw' + (route.sel === 'overview' ? ' sel' : ''));
+    b.setAttribute('role', 'tab');
+    var ic = el('span', 'cb-ic cb-sw-ov'); ic.style.setProperty('--s', '18px');
+    ic.style.setProperty('--ic', 'url(/icons/overview.svg)');
+    b.appendChild(ic); b.appendChild(el('span', 'cb-sw-l', T('cb.overview')));
+    b.onclick = function () { location.hash = '#/'; };
+    g.appendChild(b);
+    fs.forEach(function (f) {
+      var p = el('button', 'cb-sw' + (route.sel === f.id ? ' sel' : ''));
+      p.setAttribute('role', 'tab');
+      p.title = f.nom + (restantMini(f) !== null ? ' : ' + T('cb.pct_left', { p: pct(restantMini(f)) }) : '');
+      p.appendChild(icone(f, 18));
+      p.appendChild(el('span', 'cb-sw-l', f.nom));
+      var r = restantMini(f);
+      if (r !== null) {
+        var u = el('span', 'cb-sw-bar'); var i = el('span');
+        i.style.width = Math.max(0, Math.min(100, r)) + '%'; i.style.background = couleur(f);
+        u.appendChild(i); p.appendChild(u);
+      }
+      p.onclick = function () { location.hash = '#/f/' + encodeURIComponent(f.id); };
+      g.appendChild(p);
     });
-    document.getElementById('periodes').hidden = onglet !== 'tableau';
+    return g;
   }
 
+  // ── sections de l'Aperçu (menu) ──
+  function resumeDepenses() {
+    var d = vue && vue.depenses && vue.depenses[periode];
+    return d;
+  }
+  function sectionDepenses() {
+    var d = vue.depenses && vue.depenses['30j'];
+    var s = el('div', 'cb-spend');
+    if (!d) return s;
+    var t = el('div', 'cb-spend-title');
+    t.appendChild(el('span', 'cb-strong', T('cb.usage_spend')));
+    t.appendChild(el('span', 'cb-note', ' · ' + T('cb.30d')));
+    s.appendChild(t);
+    s.appendChild(el('div', 'cb-total', eur(d.total_eur, true)));
+    var a = d.abonnements;
+    s.appendChild(el('p', 'cb-note cb-meta', T(a.avec_depense === 1 ? 'cb.subs_have_spend_1' : 'cb.subs_have_spend', { a: a.avec_depense, b: a.total })
+      + ' · ' + T('cb.tokens_approx', { t: nombre(d.jetons) })));
+    s.appendChild(el('p', 'cb-note cb-meta', T('cb.coverage') + ': ' + d.couverture.jours + ' / ' + d.couverture.sur + ' · ' + T('cb.metered')));
+    s.appendChild(el('p', 'cb-note cb-meta', T('cb.priced') + ' ' + d.tarifes + ' · ' + T('cb.unpriced') + ' ' + d.non_tarifes + ' · ' +
+      T('cb.unmetered') + ' ' + d.non_mesures + ' · ' + T('cb.estimated') + ' ' + d.estimes));
+    return s;
+  }
+
+  function ligneMenu(glyphName, texte, raccourci, action, grise) {
+    var b = el('button', 'cb-item' + (grise ? ' dim' : ''));
+    b.type = 'button';
+    var g = el('span', 'cb-item-ic'); if (glyphName) g.appendChild(glyphe(glyphName, 14));
+    b.appendChild(g);
+    b.appendChild(el('span', 'cb-item-t', texte));
+    if (raccourci) b.appendChild(el('span', 'cb-item-k', raccourci));
+    b.onclick = action;
+    return b;
+  }
+
+  function snapshotTexte() {
+    var d = vue.depenses['30j'];
+    var l = ['Grignote — ' + T('cb.usage_spend') + ' · ' + T('cb.30d'), eur(d.total_eur, true),
+      T('cb.subs_have_spend', { a: d.abonnements.avec_depense, b: d.abonnements.total }) + ' · ' + T('cb.tokens_approx', { t: nombre(d.jetons) })];
+    d.par_fournisseur.forEach(function (p, i) { if (p.eur > 0) l.push('#' + (i + 1) + ' ' + p.nom + ' ' + eur(p.eur)); });
+    return l.join('\n');
+  }
+  function partager(btn) {
+    var txt = snapshotTexte();
+    var ok = function () { toast(T('cb.share.ok')); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, function () { window.prompt('', txt); });
+    else window.prompt('', txt);
+  }
+  function toast(t) {
+    var e = el('div', 'cb-toast', t);
+    document.body.appendChild(e);
+    setTimeout(function () { e.remove(); }, 2200);
+  }
+
+  function pied() {
+    var p = el('div', 'cb-foot');
+    p.appendChild(ligneMenu('refresh', T('cb.refresh'), '⌘R', function () { charger(true); }, rafraichit));
+    p.appendChild(ligneMenu('gear', T('cb.settings'), '⌘,', function () { location.hash = '#/parametres'; }));
+    p.appendChild(ligneMenu('info', T('cb.about') + ' (v' + ((vue && vue.version_app) || '') + ')', null, apropos));
+    return p;
+  }
+  function apropos() {
+    var d = document.getElementById('cb-apropos');
+    if (!d) {
+      d = el('dialog', 'cb-dialog'); d.id = 'cb-apropos';
+      document.body.appendChild(d);
+    }
+    d.textContent = '';
+    var im = el('img', 'cb-dialog-logo'); im.src = '/icon-512.png'; im.alt = ''; im.width = 64; im.height = 64;
+    d.appendChild(im);
+    d.appendChild(el('h2', null, 'Grignote'));
+    d.appendChild(el('p', 'cb-note', T('cb.version', { v: (vue && vue.version_app) || '' })));
+    d.appendChild(el('p', null, T('cb.about.text')));
+    d.appendChild(el('p', 'cb-note', T('cb.mit')));
+    var a = el('a', 'cb-link', 'github.com/steipete/CodexBar'); a.href = 'https://github.com/steipete/CodexBar'; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    d.appendChild(a);
+    var f = el('button', 'cb-btn', T('cb.close')); f.onclick = function () { d.close(); };
+    d.appendChild(f);
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+
+  function menu(fs) {
+    var m = el('div', 'cb-menu');
+    m.appendChild(commutateur(fs));
+    m.appendChild(el('hr', 'cb-sep'));
+    if (route.sel === 'overview') {
+      m.appendChild(sectionDepenses());
+      m.appendChild(el('hr', 'cb-sep'));
+      m.appendChild(ligneMenu('share', T('cb.share'), null, partager));
+      m.appendChild(el('hr', 'cb-sep'));
+      // Lignes d'aperçu : trois fournisseurs, ceux qui ont des quotas d'abord, puis les plus dépensiers.
+      var avecQuota = fs.filter(function (f) { return metriques(f).length; });
+      var reste = fs.filter(function (f) { return avecQuota.indexOf(f) < 0; })
+        .sort(function (a, b) { return (((b.conso || {})['30j'] || {}).eur || 0) - (((a.conso || {})['30j'] || {}).eur || 0); });
+      avecQuota.concat(reste).slice(0, 3).forEach(function (f, i) {
+        var c = carte(f, { ligne: true });
+        c.tabIndex = 0;
+        c.onclick = function () { location.hash = '#/f/' + encodeURIComponent(f.id); };
+        c.onkeydown = function (e) { if (e.key === 'Enter') c.onclick(); };
+        if (i) m.appendChild(el('hr', 'cb-sep'));
+        m.appendChild(c);
+      });
+    } else {
+      var f = fs.filter(function (x) { return x.id === route.sel; })[0];
+      if (f) m.appendChild(carte(f, { cout: true }));
+    }
+    m.appendChild(el('hr', 'cb-sep'));
+    m.appendChild(pied());
+    return m;
+  }
+
+  // ── graphique d'histogrammes empilés (Daily estimated spend) ──
+  function echelle(max) {
+    if (max <= 0) return { top: 1, pas: 0.25 };
+    var exp = Math.pow(10, Math.floor(Math.log10(max)));
+    var f = max / exp;
+    var pas = (f <= 1 ? 0.2 : f <= 2 ? 0.5 : f <= 5 ? 1 : 2) * exp;
+    return { top: Math.ceil(max / pas) * pas, pas: pas };
+  }
+  function histogramme(jours, series, legende) {
+    var W = 640, H = 230, ml = 52, mr = 8, mt = 8, mb = 28;
+    var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'cb-chart', role: 'img', preserveAspectRatio: 'xMidYMid meet' });
+    var max = 0;
+    jours.forEach(function (j) { max = Math.max(max, j.total_eur); });
+    var ec = echelle(max);
+    var n = jours.length, pw = (W - ml - mr), bw = Math.max(3, pw / Math.max(n, 1) * 0.72);
+    for (var y = 0; y <= ec.top + 1e-9; y += ec.pas) {
+      var py = mt + (H - mt - mb) * (1 - y / ec.top);
+      svg.appendChild(sv('line', { x1: ml, x2: W - mr, y1: py, y2: py, class: 'cb-grid' }));
+      svg.appendChild(sv('text', { x: ml - 6, y: py + 4, 'text-anchor': 'end', class: 'cb-axis' }, eurCourt(y)));
+    }
+    var pasX = n > 14 ? 7 : (n > 7 ? 2 : 1);
+    jours.forEach(function (j, i) {
+      var cx = ml + pw * (i + 0.5) / n;
+      if (i % pasX === (n - 1) % pasX) {
+        svg.appendChild(sv('line', { x1: cx, x2: cx, y1: mt, y2: H - mb, class: 'cb-vgrid' }));
+        svg.appendChild(sv('text', { x: cx, y: H - mb + 16, 'text-anchor': 'middle', class: 'cb-axis' },
+          new Date(j.jour + 'T12:00:00Z').toLocaleDateString(loc(), { day: 'numeric', month: 'short', timeZone: 'UTC' })));
+      }
+      var cumul = 0;
+      series.forEach(function (s) {
+        var v = (j.par_fournisseur || {})[s.id] || 0;
+        if (v <= 0) return;
+        var h = (H - mt - mb) * v / ec.top, yy = mt + (H - mt - mb) * (1 - (cumul + v) / ec.top);
+        var r = sv('rect', { x: cx - bw / 2, y: yy, width: bw, height: Math.max(h, 0.5), rx: 2, fill: s.couleur });
+        r.appendChild(sv('title', {}, j.jour + ' · ' + s.nom + ' · ' + eur(v)));
+        svg.appendChild(r);
+        cumul += v;
+      });
+    });
+    var c = el('div', 'cb-chartbox');
+    c.appendChild(svg);
+    if (legende) {
+      var lg = el('div', 'cb-legend');
+      series.forEach(function (s) {
+        var i = el('span', 'cb-lg'); var d = el('span', 'cb-dot'); d.style.background = s.couleur;
+        i.appendChild(d); i.appendChild(document.createTextNode(s.nom)); lg.appendChild(i);
+      });
+      c.appendChild(lg);
+    }
+    return c;
+  }
+  function seriesCouleurs(liste) {
+    var vus = {}, k = 0;
+    return liste.map(function (p) {
+      var c = p.couleur || COULEURS[p.id] || '#8e8e93';
+      if (vus[c.toLowerCase()]) { do { c = PALETTE[k++ % PALETTE.length]; } while (vus[c.toLowerCase()] && k < 40); }
+      vus[c.toLowerCase()] = 1;
+      return { id: p.id, nom: p.nom, couleur: c };
+    });
+  }
+
+  // ── tableau de bord (cartes arrondies à fond translucide) ──
+  function carteDash(titre) {
+    var c = el('section', 'cb-dcard');
+    if (titre) c.appendChild(el('h3', null, titre));
+    return c;
+  }
+  function stat(l, v) {
+    var s = el('div', 'cb-stat');
+    s.appendChild(el('span', 'cb-note', l));
+    s.appendChild(el('b', null, v));
+    return s;
+  }
+  function rang(i, ic, nom, sous, valeur, muet) {
+    var r = el('div', 'cb-rank');
+    r.appendChild(el('span', 'cb-rk', i === null ? '' : '#' + (i + 1)));
+    if (ic) r.appendChild(ic);
+    var t = el('div', 'cb-rn');
+    t.appendChild(el('span', null, nom));
+    if (sous) t.appendChild(el('small', 'cb-note', sous));
+    r.appendChild(t);
+    r.appendChild(el('span', 'cb-rv' + (muet ? ' cb-note' : ''), valeur));
+    return r;
+  }
+  function entete(titre, sous, avecPeriode) {
+    var h = el('header', 'cb-dhead');
+    var g = el('div');
+    g.appendChild(el('h2', null, titre));
+    if (sous) g.appendChild(el('p', 'cb-note', sous));
+    h.appendChild(g);
+    var ctl = el('div', 'cb-dctl');
+    if (avecPeriode) {
+      var seg = el('div', 'cb-seg'); seg.setAttribute('role', 'tablist');
+      PERIODES_DASH.forEach(function (p) {
+        var b = el('button', p === periode ? 'sel' : '', T('cb.' + (p === '7j' ? '7d' : '30d')));
+        b.setAttribute('role', 'tab'); b.type = 'button';
+        b.onclick = function () { periode = p; try { localStorage.setItem(CLE, p); } catch (e) {} rendre(); };
+        seg.appendChild(b);
+      });
+      ctl.appendChild(seg);
+    }
+    var rf = el('button', 'cb-btn'); rf.type = 'button';
+    rf.appendChild(glyphe('refresh', 14)); rf.appendChild(document.createTextNode(' ' + T('cb.refresh')));
+    rf.onclick = function () { charger(true); };
+    ctl.appendChild(rf);
+    h.appendChild(ctl);
+    return h;
+  }
+  function tuilesJetons(det) {
+    var g = el('div', 'cb-stats cb-stats2');
+    [['cb.input', det && det.entree], ['cb.output', det && det.sortie], ['cb.cache_read', det && det.cache_lu],
+      ['cb.cache_write', det && det.cache_ecrit], ['cb.reasoning', det && det.raisonnement]].forEach(function (x) {
+      g.appendChild(stat(T(x[0]), x[1] ? nombre(x[1]) : '—'));
+    });
+    return g;
+  }
+
+  function dashboardOverview() {
+    var d = resumeDepenses();
+    var box = el('div', 'cb-dash');
+    box.appendChild(entete(T('cb.usage_spend'), T('cb.dash.sub'), true));
+    if (!d) return box;
+    var ligne = el('div', 'cb-dtotal');
+    ligne.appendChild(el('b', null, T('cb.cur')));
+    ligne.appendChild(el('b', 'cb-big', eur(d.total_eur, true)));
+    box.appendChild(ligne);
+    var a = d.abonnements;
+    box.appendChild(el('p', 'cb-note cb-dsub', T('cb.partial') + ' · ' + T(a.avec_depense === 1 ? 'cb.subs_have_spend_1' : 'cb.subs_have_spend', { a: a.avec_depense, b: a.total })
+      + ' · ' + T('cb.coverage') + ': ' + d.couverture.jours + ' / ' + d.couverture.sur));
+
+    var c1 = carteDash();
+    var g = el('div', 'cb-stats');
+    g.appendChild(stat(T('cb.est_spend'), eur(d.total_eur, true)));
+    g.appendChild(stat(T('cb.tracked_tokens'), nombre(d.jetons)));
+    g.appendChild(stat(T('cb.subscriptions'), String(a.total)));
+    c1.appendChild(g);
+    c1.appendChild(tuilesJetons(vue.depenses['30j'].jetons_detail));
+    c1.appendChild(el('p', 'cb-note', T('cb.priced') + ' ' + d.tarifes + ' · ' + T('cb.unpriced') + ' ' + d.non_tarifes + ' · ' +
+      T('cb.unmetered') + ' ' + d.non_mesures + ' · ' + T('cb.estimated') + ' ' + d.estimes));
+    c1.appendChild(el('p', 'cb-note', T('cb.list_price')));
+    box.appendChild(c1);
+
+    var fs = {}; tous().forEach(function (f) { fs[f.id] = f; });
+    var c2 = carteDash(T('cb.by_sub'));
+    d.par_fournisseur.forEach(function (p, i) {
+      var f = fs[p.id] || p;
+      var r = rang(i, icone(f, 20), p.nom, null, p.tarification === 'non_mesure' && !(p.eur > 0) ? T('cb.spend_unavailable') : eur(p.eur), p.tarification === 'non_mesure' && !(p.eur > 0));
+      r.classList.add('clic'); r.onclick = function () { location.hash = '#/f/' + encodeURIComponent(p.id); };
+      c2.appendChild(r);
+    });
+    box.appendChild(c2);
+
+    var d30 = vue.depenses['30j'];
+    if (d30.par_modele && d30.par_modele.length) {
+      var c3 = carteDash(T('cb.models'));
+      c3.appendChild(el('p', 'cb-note cb-warnline', T('cb.models_30d')));
+      d30.par_modele.slice(0, 12).forEach(function (m, i) {
+        var f = fs[m.fournisseur_id] || { id: m.fournisseur_id };
+        c3.appendChild(rang(i, icone(f, 20), m.modele, m.fournisseur, eur(m.eur)));
+      });
+      box.appendChild(c3);
+    }
+    var c4 = carteDash(T('cb.daily'));
+    var actifs = d.par_fournisseur.filter(function (p) { return p.eur > 0; });
+    var series = seriesCouleurs(actifs);
+    c4.appendChild(histogramme(d.par_jour, series, true));
+    box.appendChild(c4);
+    var c5 = carteDash(T('cb.hourly'));
+    c5.appendChild(el('p', 'cb-note', T('cb.hourly.absent')));
+    box.appendChild(c5);
+    return box;
+  }
+
+  function dashboardFournisseur(f) {
+    var box = el('div', 'cb-dash');
+    var h = entete(f.nom, [f.compte, f.plan].filter(Boolean).join(' · '), false);
+    box.appendChild(h);
+    var c = f.conso || {};
+    var c1 = carteDash();
+    var g = el('div', 'cb-stats');
+    g.appendChild(stat(T('cb.today'), eur((c.aujourdhui || {}).eur)));
+    g.appendChild(stat(T('cb.last30'), eur((c['30j'] || {}).eur)));
+    g.appendChild(stat(T('cb.tracked_tokens'), nombre((f.jetons || {})['30j'])));
+    c1.appendChild(g);
+    c1.appendChild(tuilesJetons(f.jetons));
+    box.appendChild(c1);
+
+    var c2 = carteDash(T('cb.per_period'));
+    var tab = el('table', 'cb-table');
+    var tr = el('tr'); ['', T('cb.consumption')].concat(f.facture ? [T('cb.invoiced')] : []).concat([T('cb.tracked_tokens'), T('cb.requests')]).forEach(function (x) { tr.appendChild(el('th', null, x)); });
+    tab.appendChild(tr);
+    [['aujourdhui', 'cb.today'], ['recent', 'cb.yesterday'], ['7j', 'cb.last7'], ['30j', 'cb.last30'], ['mois', 'cb.month']].forEach(function (p) {
+      var x = c[p[0]]; if (!x) return;
+      var r = el('tr'); r.appendChild(el('td', null, T(p[1])));
+      r.appendChild(el('td', 'n', eur(x.eur)));
+      if (f.facture) r.appendChild(el('td', 'n', f.facture[p[0]] !== undefined ? eur(f.facture[p[0]]) : '—'));
+      r.appendChild(el('td', 'n', nombre(x.jetons))); r.appendChild(el('td', 'n', nombre(x.requetes)));
+      tab.appendChild(r);
+    });
+    c2.appendChild(tab);
+    box.appendChild(c2);
+
+    if (f.serie && f.serie.some(function (x) { return x.eur > 0; })) {
+      var c3 = carteDash(T('cb.daily'));
+      var s = [{ id: f.id, nom: f.nom, couleur: couleur(f) }];
+      var jours = f.serie.map(function (x) { var o = {}; o[f.id] = x.eur; return { jour: x.jour, total_eur: x.eur, par_fournisseur: o }; });
+      c3.appendChild(histogramme(jours, s, false));
+      box.appendChild(c3);
+    }
+    if (f.modeles && f.modeles.length) {
+      var c4 = carteDash(T('cb.models'));
+      c4.appendChild(el('p', 'cb-note cb-warnline', T('cb.models_30d')));
+      f.modeles.slice(0, 15).forEach(function (m, i) {
+        var sous = nombre((m.jetons_entree || 0) + (m.jetons_sortie || 0)) + ' ' + T('cb.tracked_tokens').toLowerCase() + ' · ' + nombre(m.requetes) + ' ' + T('cb.requests') +
+          (m.echecs ? ' · ' + m.echecs + ' ' + T('cb.failures') : '');
+        c4.appendChild(rang(i, icone(f, 20), m.modele, sous, eur(m.eur)));
+      });
+      box.appendChild(c4);
+    }
+    if (f.cles && f.cles.length) {
+      var c5 = carteDash(T('cb.keys'));
+      f.cles.forEach(function (k, i) {
+        c5.appendChild(rang(i, null, k.nom || k.etiquette, k.etiquette + (k.desactivee ? ' · off' : '') + (k.limite ? ' · ' + T('cb.remaining_of', { r: '$' + (k.restant === null || k.restant === undefined ? '—' : k.restant) }) : ''),
+          '$' + (k.usd_mois || 0).toFixed(2)));
+      });
+      box.appendChild(c5);
+    }
+    var c6 = carteDash(T('cb.status'));
+    var rows = [[T('cb.account'), f.compte], [T('cb.plan'), f.plan], [T('cb.source'), (f.codexbar || {}).source || (f.etat || {}).source],
+      [T('cb.error'), f.erreur], [T('cb.status'), (f.codexbar || {}).statut ? JSON.stringify(f.codexbar.statut) : null]].filter(function (r) { return r[1]; });
+    if (!rows.length) c6.appendChild(el('p', 'cb-note', T('cb.no_data')));
+    rows.forEach(function (r) { c6.appendChild(rang(null, null, r[0], null, String(r[1]), true)); });
+    box.appendChild(c6);
+    return box;
+  }
+
+  // ── rendu ──
   function rendre() {
-    vues();
-    onglets();
-    var m = document.getElementById('contenu');
-    m.textContent = '';
-    if (onglet === 'parametres') {
-      if (window.GrignoteParametres) window.GrignoteParametres.rendre(m, vue);
+    var racine = document.getElementById('app');
+    racine.textContent = '';
+    if (route.vue === 'parametres') {
+      var m = el('main', 'cb-settings-wrap'); racine.appendChild(m);
+      if (window.GrignoteParametres) window.GrignoteParametres.rendre(m, vue, route.pane);
       return;
     }
-    if (!vue) return;
+    if (!vue) { racine.appendChild(el('p', 'cb-note cb-center', T('cb.loading'))); return; }
+    var fs = tous();
     var age = (Date.now() - new Date(vue.maj).getTime()) / 3600000;
-    if (age > 2) m.appendChild(el('p', 'g-bandeau', T('perime', { h: age.toFixed(1) })));
-    var vides = vue.categories.every(function (c) { return !c.fournisseurs.length; });
-    if (vides) m.appendChild(el('p', 'g-muet', T('c.aucun')));
-    vue.categories.forEach(function (cat) {
-      if (!cat.fournisseurs.length) return;
-      var sec = el('section', 'g-cat');
-      var h = el('header', 'g-cat-tete');
-      var t = el('div');
-      t.appendChild(el('h2', null, nomCat(cat)));
-      t.appendChild(el('small', 'g-muet', descCat(cat)));
-      h.appendChild(t);
-      var total = cat.fournisseurs.reduce(function (a, f) { return a + (((f.conso || {})[periode] || {}).eur || 0); }, 0);
-      h.appendChild(el('span', 'g-total', eur(total)));
-      sec.appendChild(h);
-      var grille = el('div', 'g-grille');
-      cat.fournisseurs.forEach(function (f) { grille.appendChild(carte(f)); });
-      sec.appendChild(grille);
-      m.appendChild(sec);
-    });
-    var pied = el('footer', 'g-note');
-    pied.appendChild(el('p', null, T('maj', { t: quand(vue.maj) })));
-    if (vue.taux) pied.appendChild(el('p', null, T('taux', { d: vue.taux.date, t: vue.taux.usd_par_eur })));
-    pied.appendChild(el('p', null, T('note.vues')));
-    m.appendChild(pied);
+    if (age > 2) racine.appendChild(el('p', 'cb-stale', T('cb.stale', { h: age.toFixed(1) })));
+    if (!fs.length) { racine.appendChild(el('p', 'cb-note cb-center', T('cb.none'))); return; }
+    var grille = el('main', 'cb-window');
+    grille.appendChild(menu(fs));
+    var f = route.sel === 'overview' ? null : fs.filter(function (x) { return x.id === route.sel; })[0];
+    if (route.sel !== 'overview' && !f) { location.hash = '#/'; return; }
+    var det = el('div', 'cb-detail');
+    det.appendChild(f ? dashboardFournisseur(f) : dashboardOverview());
+    var note = el('footer', 'cb-footnote');
+    note.appendChild(el('p', null, T('cb.updated', { t: new Date(vue.maj).toLocaleString(loc(), { timeZone: 'Europe/Brussels', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) })));
+    if (vue.taux) note.appendChild(el('p', null, T('cb.rate', { d: vue.taux.date, t: vue.taux.usd_par_eur })));
+    note.appendChild(el('p', null, T('cb.note')));
+    note.appendChild(el('p', null, T('cb.mit')));
+    det.appendChild(note);
+    grille.appendChild(det);
+    racine.appendChild(grille);
   }
 
-  // Routage par le hash : #/ tableau · #/parametres · #/f/<id> fiche d'un compte (sur le tableau).
-  function route() {
+  function lireRoute() {
     var h = location.hash || '#/';
-    onglet = h.indexOf('#/parametres') === 0 ? 'parametres' : 'tableau';
-    rendre();
-    var m = h.match(/^#\/f\/(.+)$/);
-    if (m && window.GrignoteFiche && vue) window.GrignoteFiche.ouvrir(decodeURIComponent(m[1]), vue);
-    else if (window.GrignoteFiche) window.GrignoteFiche.fermer(true);
+    var m;
+    if (h.indexOf('#/parametres') === 0) { route = { vue: 'app', sel: 'overview' }; route.vue = 'parametres'; route.pane = (h.split('/')[2] || '') || null; }
+    else if ((m = h.match(/^#\/f\/(.+)$/))) route = { vue: 'app', sel: decodeURIComponent(m[1]) };
+    else route = { vue: 'app', sel: 'overview' };
   }
+  function surRoute() { lireRoute(); rendre(); window.scrollTo(0, 0); }
 
-  function charger() {
-    fetch('/api/vue', { credentials: 'same-origin', cache: 'no-store' })
+  function charger(manuel) {
+    if (manuel) { rafraichit = true; rendre(); }
+    return fetch('/api/vue', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (v) { vue = v; if (onglet === 'parametres' && window.GrignoteParametres && window.GrignoteParametres.enEdition()) return; route(); })
+      .then(function (v) {
+        vue = v; rafraichit = false;
+        if (route.vue === 'parametres' && window.GrignoteParametres && window.GrignoteParametres.enEdition()) return;
+        rendre();
+      })
       .catch(function (e) {
-        var m = document.getElementById('contenu');
-        m.textContent = '';
-        m.appendChild(el('p', 'g-erreur', T('erreur', { e: e.message })));
+        rafraichit = false;
+        var r = document.getElementById('app'); r.textContent = '';
+        r.appendChild(el('p', 'cb-err cb-center', T('cb.err', { e: e.message })));
       });
   }
 
-  window.Grignote = { el: el, eur: eur, nombre: nombre, quand: quand, langue: langue, barre: barre, T: T, nomCat: nomCat,
-    recharger: charger, periodes: function () { return PERIODES; }, periode: function () { return periode; } };
-  window.addEventListener('hashchange', route);
-  if (window.onLang) window.onLang(function () { route(); });
+  document.addEventListener('keydown', function (e) {
+    var t = e.target && e.target.tagName;
+    if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA' || e.altKey) return;
+    if (e.key === ',' && (e.metaKey || e.ctrlKey || !e.shiftKey)) { e.preventDefault(); location.hash = '#/parametres'; }
+    else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); charger(true); }
+  });
+
+  window.Grignote = { el: el, eur: eur, nombre: nombre, langue: langue, T: T, icone: icone, glyphe: glyphe, couleur: couleur,
+    recharger: charger, tous: tous };
+  window.addEventListener('hashchange', surRoute);
+  if (window.onLang) window.onLang(function () { rendre(); });
+  lireRoute();
+  rendre();
   charger();
-  setInterval(charger, 5 * 60 * 1000);
+  setInterval(function () { charger(); }, 5 * 60 * 1000);
 })();

@@ -19,9 +19,58 @@ les API au jeton et les API métier, au jour, à la semaine et au mois.
 - **Paramètres** (onglet Paramètres, `/params/parametres.json`, écriture atomique + `.prev`) : comptes (ajouter, masquer,
   supprimer, renommer, ranger), séparations nommées FR/EN et ordonnées, durée de conservation (appliquée par
   `the collector`), règles d'alerte (quota %, dépense €). Aucune clé d'API saisie : la page affiche la commande `set-secret`.
-- **Fiche** : clic sur une carte (`#/f/<id>`) — plan, compte, fenêtres et remises à zéro, crédits, coût par période,
-  historique 30 j, modèles, clés, état du relevé.
+- **Interface** : copie de CodexBar 0.85 (voir § Design). La page est la fenêtre du menu agrandie : rangée Aperçu +
+  fournisseurs (`#/`, `#/f/<id>`), cartes à fenêtres de quota en % restant avec marqueur de rythme, réserve et remise à
+  zéro ; à droite le tableau de bord Usage & Spend (7 j / 30 j, par abonnement, par modèle, histogramme quotidien) ou le
+  détail du fournisseur (coût par période, modèles, clés, statut). `#/parametres[/<volet>]` = fenêtre de Réglages à
+  barre latérale (Général, Fournisseurs, Utilisation et dépenses = conservation, Notifications = alertes, Menu =
+  séparations, À propos). Raccourcis : `R` actualiser, `,` réglages.
 - **Serveur** : HTTP/1.1 écrit à la main, crates serde_json, rustls, webpki-roots, ring.
+
+## Design
+
+Interface d'après **CodexBar** (Peter Steinberger, licence MIT, github.com/steipete/CodexBar) : structure, cotes
+(marges 20/6/10, barre de 6 px, piste à 22 %), libellés EN exacts et FR de `fr.lproj`, icônes des fournisseurs
+(`static/icons`, ressources MIT). Polices système (`-apple-system`). Le thème suit Auto / Clair / Sombre.
+
+## Schéma ajouté à `/api/barre` (et `/api/vue`) — pour l'app Mac `grignote-menu` et le widget linux-laptop
+
+Tous les champs sont **ajoutés** : aucun champ existant n'est retiré ni renommé. Un champ absent ou `null` = la source
+ne le donne pas (rien n'est inventé). Par entrée de `fournisseurs[]` :
+
+| Champ | Sens |
+|---|---|
+| `compte` | e-mail / identifiant du compte (CodexBar `identity.accountEmail`) ; absent si la source n'en donne pas |
+| `plan` | libellé du forfait (CodexBar `identity.plan`, ex. « Max 20x » quand le compte est en OAuth) |
+| `maj` | ISO du relevé de ce fournisseur (CodexBar `updatedAt`) |
+| `couleur` | couleur d'accent CodexBar (`#RRGGBB`) quand fournie |
+| `icone` | chemin de l'icône (`icons/<id>.svg`) |
+| `fenetres[].libelle`, `utilise_pct` | inchangés |
+| `fenetres[].restant_pct` | % restant |
+| `fenetres[].remise` | ISO de la remise à zéro ; `remise_dans_s` : secondes restantes à la requête |
+| `fenetres[].duree_min` | durée de la fenêtre en minutes, **seulement si connue** : libellé « Weekly »/« week » = 10080, « Session » = 300, mensuel (libellé « monthly » ou remise le 1er du mois à 00:00 UTC) = jours du mois précédent × 1440 |
+| `fenetres[].attendu_pct`, `ecart_pct` | rythme CodexBar (`UsagePace.weekly`) : % attendu à cet instant et écart ; **`ecart_pct` < 0 = réserve, > 0 = déficit** ; présents seulement avec `remise` + `duree_min` |
+| `fenetres[].tient_jusqu_a_remise` | `true` = « Lasts until reset » ; sinon `epuise_dans_s` = « Runs out in … » |
+| `jetons.aujourdhui`, `jetons["30j"]` | jetons (entrée + sortie) du jour et des 30 derniers jours |
+| `jetons.entree`, `sortie`, `cache_lu`, `cache_ecrit`, `raisonnement` | ventilation 30 j (LiteLLM/OpenRouter/Infomaniak ; 0 si la source ne distingue pas) |
+| `renouvellement` | ISO du renouvellement du forfait (fenêtre « plan » : ex. Mistral « Monthly Plan ») |
+| `credits_remise` | `{disponibles: n, delais: [ISO…]}` — « Limit Reset Credits », **seulement si CodexBar serve publie `credits`** (jamais le cas aujourd'hui : serve 0.84 ne les expose pas) |
+| `jours_couverts` | jours (sur 30) où ce fournisseur a une consommation relevée |
+| `tarification` | `"tarife"` (montant en €), `"non_tarife"` (jetons sans montant), `"non_mesure"` (rien), `"estime"` (montant calculé, ex. Hetzner au tarif courant) |
+
+`/api/vue` ajoute en plus `depenses` : `{"7j": …, "30j": …}`, chacun `{periode, total_eur, jetons, abonnements{total,
+avec_depense}, couverture{jours, sur}, tarifes, non_tarifes, non_mesures, estimes, par_fournisseur[], par_jour[]}` et,
+pour `30j` seulement, `par_modele[]` et `jetons_detail{}` ; `version_app`. `/api/barre` reprend `depenses` et `taux`.
+
+`categories` (ordre) : séparations **effectives** (paramètres appliqués) dans l'ordre choisi, avec `nom_fr`/`nom_en` et
+la liste d'ids de leurs comptes ; `fournisseurs[].categorie` en porte l'id. `masques` : ids des comptes masqués dans les
+Réglages (ils sont **absents** de `fournisseurs`) ; l'agent Mac peut les ignorer ou les afficher à part.
+
+**Données que les sources ne donnent pas** : détail horaire (tout est agrégé par jour : section « Hourly » absente) ;
+`credits_remise` (non publié par serve 0.84) ; `compte`/`plan` « Max 20x » et fenêtres Session/Weekly de Claude (le serve
+de collector-host lit l'Admin API, pas l'OAuth du compte : seul le CodexBar du Mac les voit) ; OpenCode, z.ai/GLM,
+Perplexity, LiteLLM, TypeSafe, Kimi Code ne sont pas dans le snapshot serve (non activés côté collector-host) ; période « All »
+(la série de 30 jours borne le graphique).
 
 ## Routes
 
@@ -29,7 +78,7 @@ les API au jeton et les API métier, au jour, à la semaine et au mois.
 |---|---|
 | `/healthz` | public : âge de `vue.json`, jamais son contenu |
 | `/`, `/static/*`, `/icons/*` | session OIDC (groupe `authentik Admins`) |
-| `/api/vue` | session OIDC ; vue effective (paramètres appliqués), `?brut=1` = `vue.json` du relevé |
+| `/api/vue` | session OIDC ; vue effective (paramètres appliqués, rythme et `depenses` calculés), `?brut=1` = `vue.json` du relevé |
 | `GET/PUT /api/parametres` | session OIDC ; PUT : session humaine (jamais un appel de service), `Content-Type: application/json`, `revision` de la lecture (409 sinon) |
 | `/api/barre`, `/api/alertes` | publics dans l'appli, filtrés par Caddy ; séparations, noms, masques et suppressions appliqués |
 

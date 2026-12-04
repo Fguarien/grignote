@@ -10,6 +10,7 @@
 //! Serveur HTTP/1.1 écrit à la main (src/http.rs), un fil par connexion.
 
 mod b64;
+mod codexbar;
 mod http;
 mod oidc_gate;
 mod parametres;
@@ -37,14 +38,42 @@ const PUBLICS: [&str; 8] = ["/healthz", "/api/alertes", "/api/barre", "/apple-to
 
 const PERIME_S: u64 = 2 * 3600; // relevé toutes les 30 min : au-delà de 2 h, bandeau « données périmées »
 
+const ICONES: &[(&str, &[u8])] = &[
+    ("hetzner", include_bytes!("../static/icons/hetzner.svg")),
+    ("ovh", include_bytes!("../static/icons/ovh.svg")),
+    ("infomaniak", include_bytes!("../static/icons/infomaniak.svg")),
+    ("claude", include_bytes!("../static/icons/claude.svg")),
+    ("grok", include_bytes!("../static/icons/grok.svg")),
+    ("gemini", include_bytes!("../static/icons/gemini.svg")),
+    ("openrouter", include_bytes!("../static/icons/openrouter.svg")),
+    ("moonshot", include_bytes!("../static/icons/moonshot.svg")),
+    ("deepseek", include_bytes!("../static/icons/deepseek.svg")),
+    ("mistral", include_bytes!("../static/icons/mistral.svg")),
+    ("xai", include_bytes!("../static/icons/xai.svg")),
+    ("claudeplatform", include_bytes!("../static/icons/claudeplatform.svg")),
+    ("elevenlabs", include_bytes!("../static/icons/elevenlabs.svg")),
+    ("huggingface", include_bytes!("../static/icons/huggingface.svg")),
+    ("overview", include_bytes!("../static/icons/overview.svg")),
+    ("zai", include_bytes!("../static/icons/zai.svg")),
+    ("kimi", include_bytes!("../static/icons/kimi.svg")),
+    ("perplexity", include_bytes!("../static/icons/perplexity.svg")),
+    ("opencode", include_bytes!("../static/icons/opencode.svg")),
+    ("opencodego", include_bytes!("../static/icons/opencodego.svg")),
+    ("litellm", include_bytes!("../static/icons/litellm.svg")),
+    ("typesafe", include_bytes!("../static/icons/typesafe.svg")),
+];
+
 fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
     let svg = "image/svg+xml";
+    if let Some(id) = chemin.strip_prefix("/icons/").and_then(|c| c.strip_suffix(".svg")) {
+        return ICONES.iter().find(|(n, _)| *n == id).map(|(_, b)| (svg, *b));
+    }
     Some(match chemin {
         "/" | "/index.html" => ("text/html; charset=utf-8", include_bytes!("../static/index.html")),
         "/static/app.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/app.js")),
         "/static/grignote.css" => ("text/css; charset=utf-8", include_bytes!("../static/grignote.css")),
         "/static/theme.css" => ("text/css; charset=utf-8", include_bytes!("../static/theme.css")),
-        "/static/fiche.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/fiche.js")),
+        "/static/dict-codexbar.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/dict-codexbar.js")),
         "/static/parametres.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/parametres.js")),
         "/static/theme.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/theme.js")),
         "/static/i18n.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/i18n.js")),
@@ -54,22 +83,12 @@ fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
         "/apple-touch-icon.png" | "/apple-touch-icon-precomposed.png" => ("image/png", include_bytes!("../static/apple-touch-icon.png")),
         "/icon-512.png" => ("image/png", include_bytes!("../static/icon-512.png")),
         "/manifest.webmanifest" => ("application/manifest+json", include_bytes!("../static/manifest.webmanifest")),
-        "/icons/hetzner.svg" => (svg, include_bytes!("../static/icons/hetzner.svg")),
-        "/icons/ovh.svg" => (svg, include_bytes!("../static/icons/ovh.svg")),
-        "/icons/infomaniak.svg" => (svg, include_bytes!("../static/icons/infomaniak.svg")),
-        "/icons/claude.svg" => (svg, include_bytes!("../static/icons/claude.svg")),
-        "/icons/grok.svg" => (svg, include_bytes!("../static/icons/grok.svg")),
-        "/icons/gemini.svg" => (svg, include_bytes!("../static/icons/gemini.svg")),
-        "/icons/openrouter.svg" => (svg, include_bytes!("../static/icons/openrouter.svg")),
-        "/icons/moonshot.svg" => (svg, include_bytes!("../static/icons/moonshot.svg")),
-        "/icons/deepseek.svg" => (svg, include_bytes!("../static/icons/deepseek.svg")),
-        "/icons/mistral.svg" => (svg, include_bytes!("../static/icons/mistral.svg")),
-        "/icons/xai.svg" => (svg, include_bytes!("../static/icons/xai.svg")),
-        "/icons/claudeplatform.svg" => (svg, include_bytes!("../static/icons/claudeplatform.svg")),
-        "/icons/elevenlabs.svg" => (svg, include_bytes!("../static/icons/elevenlabs.svg")),
-        "/icons/huggingface.svg" => (svg, include_bytes!("../static/icons/huggingface.svg")),
         _ => return None,
     })
+}
+
+fn maintenant() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 fn age_vue(etat: &Etat) -> Option<u64> {
@@ -85,7 +104,16 @@ fn resume_barre(v: &serde_json::Value) -> Vec<serde_json::Value> {
         for f in cat.get("fournisseurs").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[]) {
             let fenetres: Vec<serde_json::Value> = f.get("fenetres").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[])
                 .iter().filter(|w| w.get("utilise_pct").and_then(|x| x.as_f64()).is_some())
-                .map(|w| json!({"libelle": w.get("libelle"), "utilise_pct": w.get("utilise_pct")})).collect();
+                .map(|w| {
+                    let mut o = json!({"libelle": w.get("libelle"), "utilise_pct": w.get("utilise_pct")});
+                    // Ajouts CodexBar (README § /api/barre) : tous optionnels, aucun champ retiré.
+                    for k in ["restant_pct", "remise", "duree_min", "genre", "attendu_pct", "ecart_pct", "tient_jusqu_a_remise", "epuise_dans_s", "remise_dans_s"] {
+                        if let Some(x) = w.get(k).filter(|x| !x.is_null()) {
+                            o[k] = x.clone();
+                        }
+                    }
+                    o
+                }).collect();
             let e = &f["etat"];
             let etat = if e.get("limite").and_then(|x| x.as_f64()).is_some() {
                 json!({"utilise": e.get("utilise"), "limite": e.get("limite"), "libelle": e.get("libelle")})
@@ -101,10 +129,16 @@ fn resume_barre(v: &serde_json::Value) -> Vec<serde_json::Value> {
             }
             // Tous les fournisseurs de la vue, même muets : un abonnement non relevé (Gemini, Grok) doit
             // rester visible avec son erreur, pas disparaître du panneau.
-            r.push(json!({"id": f.get("id"), "nom": f.get("nom"), "categorie": cat.get("id"), "fenetres": fenetres, "etat": etat,
+            let mut o = json!({"id": f.get("id"), "nom": f.get("nom"), "categorie": cat.get("id"), "fenetres": fenetres, "etat": etat,
                 "conso": conso, "facture": f.get("facture").cloned().unwrap_or(serde_json::Value::Null),
                 "facture_services": f.get("facture_services").cloned().unwrap_or(serde_json::Value::Null),
-                "erreur": f.get("erreur").cloned().unwrap_or(serde_json::Value::Null)}));
+                "erreur": f.get("erreur").cloned().unwrap_or(serde_json::Value::Null)});
+            for k in ["compte", "plan", "maj", "couleur", "jetons", "renouvellement", "credits_remise", "jours_couverts", "tarification", "icone"] {
+                if let Some(x) = f.get(k).filter(|x| !x.is_null()) {
+                    o[k] = x.clone();
+                }
+            }
+            r.push(o);
         }
     }
     r
@@ -235,9 +269,11 @@ fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) ->
             Ok(v) => v,
             Err(r) => return r,
         };
-        let eff = parametres::appliquer(&v, &lire_params(etat).0);
+        let mut eff = parametres::appliquer(&v, &lire_params(etat).0);
+        codexbar::enrichir(&mut eff, maintenant());
         let age = age_vue(etat);
         return http::Sortie::json(200, &json!({"maj": eff.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
+            "depenses": eff.get("depenses"), "taux": eff.get("taux"),
             "alertes": eff.get("alertes").cloned().unwrap_or_else(|| json!([])), "periodes": eff.get("periodes"),
             "fournisseurs": resume_barre(&eff), "categories": resume_categories(&eff), "masques": eff.get("masques"),
             "parametres_revision": eff.get("parametres_revision")}))
@@ -256,8 +292,10 @@ fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) ->
             Ok(v) => v,
             Err(r) => return r,
         };
-        return http::Sortie::json(200, &parametres::appliquer(&v, &lire_params(etat).0))
-            .avec("Cache-Control", "private, no-store".into());
+        let mut eff = parametres::appliquer(&v, &lire_params(etat).0);
+        codexbar::enrichir(&mut eff, maintenant());
+        eff["version_app"] = json!(env!("CARGO_PKG_VERSION"));
+        return http::Sortie::json(200, &eff).avec("Cache-Control", "private, no-store".into());
     }
     match statique(&req.chemin) {
         Some((t, corps)) => {
@@ -349,6 +387,24 @@ mod tests_app {
     fn requete(entetes: &[(&str, &str)]) -> http::Requete {
         http::Requete { methode: "PUT".into(), chemin: "/api/parametres".into(), requete: String::new(),
             entetes: entetes.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), corps: Vec::new(), pair: "127.0.0.1".into() }
+    }
+
+    #[test]
+    fn resume_barre_ajoute_les_champs_codexbar_sans_rien_retirer() {
+        let v = json!({"categories": [{"id": "frontier", "fournisseurs": [
+            {"id": "claude", "nom": "Claude", "compte": "a@b.c", "plan": "Max 20x", "maj": "2026-12-04T10:00:00Z",
+             "jetons": {"aujourdhui": 5, "30j": 9}, "tarification": "tarife", "jours_couverts": 3,
+             "fenetres": [{"libelle": "Weekly", "utilise_pct": 68.0, "restant_pct": 32.0, "remise": "2026-12-06T08:12:57Z",
+                           "duree_min": 10080, "ecart_pct": -4.0, "tient_jusqu_a_remise": true, "interne": "x"}]}]}]});
+        let r = resume_barre(&v);
+        assert_eq!(r[0]["compte"], "a@b.c");
+        assert_eq!(r[0]["plan"], "Max 20x");
+        assert_eq!(r[0]["jetons"]["30j"], 9);
+        assert_eq!(r[0]["fenetres"][0]["duree_min"], 10080);
+        assert_eq!(r[0]["fenetres"][0]["ecart_pct"], -4.0);
+        assert_eq!(r[0]["fenetres"][0]["utilise_pct"], 68.0);
+        assert!(r[0]["fenetres"][0].get("interne").is_none());
+        assert!(r[0].get("credits_remise").is_none());
     }
 
     #[test]
