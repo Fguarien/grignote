@@ -72,6 +72,33 @@ de collector-host lit l'Admin API, pas l'OAuth du compte : seul le CodexBar du M
 Perplexity, LiteLLM, TypeSafe, Kimi Code ne sont pas dans le snapshot serve (non activés côté collector-host) ; période « All »
 (la série de 30 jours borne le graphique).
 
+## Usage & Spend (`usage`) — pour l'app Mac et le web
+
+Objet racine `usage` de `/api/vue` et `/api/barre`, calculé par `src/usage.rs` APRÈS masques et réglages (carte masquée = absente ;
+la passerelle LiteLLM est exclue, son trafic est déjà dans les cartes des fournisseurs). Source : `historique[]` de chaque carte
+(the collector, un fichier par jour, 365 j), retiré de la sortie publique. Jours = jours du relevé, **Europe/Brussels** (`fuseau`).
+Absent tant que le relevé n'a pas écrit d'historique.
+
+```
+usage{ fuseau, conservation_jours:365, aujourdhui:"YYYY-MM-DD",
+  periodes{ "7j"|"30j"|"90j"|"mois"|"tout": {          # 7j/30j/90j = jours COMPLETS précédant aujourd'hui ; mois = 1er..aujourd'hui ; tout = 1er jour relevé..aujourd'hui
+      debut, fin, eur, total_eur (=eur), jetons, requetes,
+      jetons_detail{entree,sortie,cache_lu,cache_ecrit,raisonnement},
+      abonnements{total,avec_depense}, couverture{jours,sur},   # jours relevés / jours de la période
+      tarification{tarifes,non_tarifes,non_mesures,estimes},
+      par_fournisseur[{id,nom,couleur,icone,eur,jetons,requetes,tarification,modeles[{modele,eur,jetons,requetes}]}],   # trié par eur
+      par_modele[{modele,fournisseur_id,fournisseur,eur,jetons,requetes}] } },
+  jours[{ jour, total_eur, jetons, requetes, jetons_detail{..},                # 365 j, jours RELEVÉS seulement
+          par_fournisseur{<id>:{eur,jetons,requetes}}, par_modele[{fournisseur_id,modele,eur,jetons,requetes}] }],
+  heatmap{ sur:365, jours_releves, total_jetons, jours[{jour,jetons}] },       # jour absent de la liste = non relevé (hachuré)
+  echecs_releve{ nombre, liste[{id,nom,erreur}] } }                            # « Refresh failures: N » : carte en erreur sans aucune donnée
+```
+
+Données qui n'existent dans **aucune source** (donc 0 ou absentes, jamais inventées) : jetons des forfaits à prix fixe (Claude, Codex,
+Gemini, Grok, z.ai… : seuls des % de fenêtre) ; ventilation par modèle hors familles LiteLLM et Infomaniak AI ; requêtes hors LiteLLM ;
+avant le déploiement du relevé 365 j, l'historique ne remonte qu'aux fichiers déjà écrits (la `couverture` le dit). Pas de ventilation
+horaire (déjà dit : `cb.hourly.absent`).
+
 ## Routes
 
 | Route | Accès |

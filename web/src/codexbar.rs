@@ -186,6 +186,21 @@ pub fn enrichir(vue: &mut Value, maintenant: i64) {
     // Une passerelle (LiteLLM) rejoue le trafic déjà compté dans les cartes des fournisseurs : hors totaux.
     let cartes: Vec<Value> = cartes.into_iter().filter(|f| f.get("passerelle").is_none_or(|p| p.is_null())).collect();
     vue["depenses"] = json!({ "7j": depenses(&cartes, "7j", couv.as_ref()), "30j": depenses(&cartes, "30j", couv.as_ref()) });
+    // Usage & Spend : calculé sur l'historique 365 j de chaque carte (masques déjà appliqués, passerelle exclue).
+    let auj = vue.pointer("/periodes/aujourdhui/debut").and_then(|x| x.as_str()).map(str::to_string);
+    if let Some(auj) = auj {
+        vue["usage"] = crate::usage::construire(&cartes, &auj);
+    }
+    // L'historique brut ne sort jamais tel quel : `usage` en est la forme publiée.
+    if let Some(cats) = vue.get_mut("categories").and_then(|x| x.as_array_mut()) {
+        for c in cats {
+            for f in c.get_mut("fournisseurs").and_then(|x| x.as_array_mut()).into_iter().flatten() {
+                if let Some(o) = f.as_object_mut() {
+                    o.remove("historique");
+                }
+            }
+        }
+    }
 }
 
 fn enrichir_fournisseur(f: &mut Value, maintenant: i64) {

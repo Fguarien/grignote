@@ -613,6 +613,9 @@
   }
 
   function dashboardOverview() {
+    if (window.GrignoteUsage && vue && vue.usage && vue.usage.periodes) {
+      return window.GrignoteUsage.rendre(vue, { rendre: rendre, refresh: function () { charger(true); }, rafraichit: function () { return rafraichit; } });
+    }
     var d = resumeDepenses();
     var box = el('div', 'cb-dash');
     box.appendChild(entete(T('cb.usage_spend'), T('cb.dash.sub'), true));
@@ -834,7 +837,7 @@
     else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); charger(true); }
   });
 
-  window.Grignote = { lienRemerciements: lienRemerciements, erreurLisible: erreurLisible, sansCB: sansCB, mobile: mobile, el: el, eur: eur, nombre: nombre, langue: langue, T: T, icone: icone, glyphe: glyphe, couleur: couleur,
+  window.Grignote = { stat: stat, rang: rang, tuilesJetons: tuilesJetons, lienRemerciements: lienRemerciements, erreurLisible: erreurLisible, sansCB: sansCB, mobile: mobile, el: el, eur: eur, nombre: nombre, langue: langue, T: T, icone: icone, glyphe: glyphe, couleur: couleur,
     recharger: charger, tous: tous };
   window.addEventListener('hashchange', surRoute);
   if (window.onLang) window.onLang(function () { rendre(); });
