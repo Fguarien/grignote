@@ -318,7 +318,7 @@ pub fn analyser(v: &Value) -> Donnees {
             facture_30j: f(&p["facture"]["30j"]).map(positif).filter(|x| *x > 0.0),
             jetons_jour: f(&p["jetons"]["aujourdhui"]),
             jetons_30j: f(&p["jetons"]["30j"]),
-            erreur: texte(&p["erreur"]),
+            erreur: texte(&p["erreur"]).map(|e| crate::erreurs::nettoyer(&e, true)),
             solde: texte(&p["solde"]["texte"]),
             passerelle: passerelle(&p["passerelle"]),
             lignes: p["lignes"].as_array().into_iter().flatten().filter_map(|l| Some((texte(&l["libelle"])?, texte(&l["valeur"])?))).collect(),

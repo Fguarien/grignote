@@ -457,7 +457,6 @@ impl<'a> Colonne<'a> {
             Rang::Bouton { id: L_ETAT, titre: self.t("link_status"), sous: None, bouton: self.t("relay_open") },
             Rang::Bouton { id: L_CODEXBAR, titre: self.t("link_acknowledgements"), sous: Some(self.t("acknowledgements_codexbar")), bouton: self.t("relay_open") },
         ]);
-        self.note(&self.t("copyright_grignote"));
     }
 
     fn fournisseur(&mut self, i: usize) {

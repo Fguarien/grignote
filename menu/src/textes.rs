@@ -62,7 +62,6 @@ pub static TEXTES: &[(&str, &str, &str)] = &[
     ("codex_reset_credit_expiry_notifications_title", "Codex reset credit expiry", "Expiration des crédits de réinitialisation Codex"),
     ("combined_icon_source_subtitle", "Highest usage compares quotas only. For providers without quotas, use Current selection.", "L'utilisation la plus forte ne compare que les quotas. Pour les fournisseurs sans quota, utilisez la sélection courante."),
     ("combined_icon_source_title", "Combined icon source", "Source de l'icône combinée"),
-    ("copyright_grignote", "Design after CodexBar by Peter Steinberger, MIT License.", "Design d'après CodexBar de Peter Steinberger, licence MIT."),
     ("cost_summary_style_both", "Inline + submenu", "Les deux"),
     ("cost_summary_style_inline", "Inline only", "Intégré seulement"),
     ("cost_summary_style_submenu", "Submenu only", "Sous-menu seulement"),

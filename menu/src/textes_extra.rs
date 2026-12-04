@@ -31,7 +31,6 @@ pub static EXTRA: &[(&str, &str, &str)] = &[
     ("link_grignote", "Grignote dashboard", "Tableau de bord Grignote"),
     ("link_status", "Status page", "Page d'état"),
     ("acknowledgements_codexbar", "Design after CodexBar (Peter Steinberger, MIT)", "Design d'après CodexBar (Peter Steinberger, MIT)"),
-    ("copyright_grignote", "Design after CodexBar by Peter Steinberger, MIT License.", "Design d'après CodexBar de Peter Steinberger, licence MIT."),
     ("section_options", "Options", "Options"),
     ("provider_show_in_menu", "Show in menu", "Afficher dans le menu"),
     ("provider_move_up", "Move up", "Monter"),

@@ -150,7 +150,7 @@ pub fn analyser_cli(brut: &str, maintenant_s: i64) -> Result<Vec<Releve>, String
         }
         if let Some(m) = e["error"]["message"].as_str() {
             let m: String = m.chars().take(160).collect();
-            sortie.push(Releve { id: id.to_string(), nom: nom_connu(id), erreur: Some(m), ..Default::default() });
+            sortie.push(Releve { id: id.to_string(), nom: nom_connu(id), erreur: Some(crate::erreurs::nettoyer(&m, true)), ..Default::default() });
             continue;
         }
         let u = &e["usage"];
@@ -493,9 +493,9 @@ mod tests {
         let r = analyser_cli(CLI_ERREURS, 0).unwrap();
         assert_eq!(r.len(), 1, "l'erreur d'arguments n'est pas un fournisseur");
         assert_eq!(r[0].nom.as_deref(), Some("TypeSafe"));
-        assert_eq!(r[0].erreur.as_deref(), Some("TypeSafe session expired."));
+        assert_eq!(r[0].erreur.as_deref(), Some("Session expirée."));
         let b = corps(0, &r);
-        assert_eq!(b["fournisseurs"][0]["erreur"], "TypeSafe session expired.");
+        assert_eq!(b["fournisseurs"][0]["erreur"], "Session expirée.");
         assert_eq!(b["fournisseurs"][0]["fenetres"].as_array().unwrap().len(), 0);
     }
 
