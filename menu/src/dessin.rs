@@ -16,7 +16,7 @@ static VUES: Mutex<Option<HashMap<usize, Contenu>>> = Mutex::new(None);
 /// Rappel de clic sur une zone (posé par mac.rs).
 pub static CLIC: Mutex<Option<fn(Zone)>> = Mutex::new(None);
 
-static ICONES: [(&str, &[u8]); 11] = [
+static ICONES: [(&str, &[u8]); 14] = [
     ("claude", include_bytes!("../assets/ProviderIcon-claude.svg")),
     ("claudeplatform", include_bytes!("../assets/ProviderIcon-claudeplatform.svg")),
     ("grok", include_bytes!("../assets/ProviderIcon-grok.svg")),
@@ -28,6 +28,9 @@ static ICONES: [(&str, &[u8]); 11] = [
     ("xai", include_bytes!("../assets/ProviderIcon-xai.svg")),
     ("elevenlabs", include_bytes!("../assets/ProviderIcon-elevenlabs.svg")),
     ("huggingface", include_bytes!("../assets/ProviderIcon-huggingface.svg")),
+    ("hetzner", include_bytes!("../assets/ProviderIcon-hetzner.svg")),
+    ("ovh", include_bytes!("../assets/ProviderIcon-ovh.svg")),
+    ("infomaniak", include_bytes!("../assets/ProviderIcon-infomaniak.svg")),
 ];
 
 fn nsrect(x: R) -> NSRect {
@@ -135,7 +138,7 @@ pub fn dessiner_ops(ops: &[Op], retourne: bool, h: f64) {
                 m0(couleur(*coul), "setFill");
                 m0(p, "fill");
             }
-            Op::Jauge { r, piste, plein, frac, contour } => {
+            Op::Jauge { r, piste, plein, frac, contour, marques } => {
                 let r = y_de(*r);
                 let p = capsule(r);
                 m0(couleur(*piste), "setFill");
@@ -148,12 +151,17 @@ pub fn dessiner_ops(ops: &[Op], retourne: bool, h: f64) {
                     m0(couleur(*cc), "setStroke");
                     m0(pc, "stroke");
                 }
-                if *frac > 0.0 {
+                if *frac > 0.0 || !marques.is_empty() {
                     let g = m0(cls("NSGraphicsContext"), "currentContext");
                     m0(g, "saveGraphicsState");
                     m0(p, "addClip");
                     m0(couleur(*plein), "setFill");
                     remplir(rect(r.x, r.y, r.w * frac.clamp(0.0, 1.0), r.h), 2);
+                    // Marqueurs de rythme : traits de 2 pt qui percent la barre (DestinationOut), comme CodexBar.
+                    for m in marques {
+                        m0(couleur(carte::ca(Base::Blanc, 0.9)), "setFill");
+                        remplir(rect(r.x + r.w * m.clamp(0.0, 1.0) - 1.0, r.y, 2.0, r.h), 8);
+                    }
                     m0(g, "restoreGraphicsState");
                 }
             }

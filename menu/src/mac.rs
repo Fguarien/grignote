@@ -57,6 +57,10 @@ fn fournisseur_choisi() -> String {
     to_string(m1(defaults(), "stringForKey:", nss("fournisseur")))
 }
 
+fn actualisation() -> bool {
+    ETAT.lock().unwrap().en_cours
+}
+
 fn rafraichir() {
     {
         let mut s = ETAT.lock().unwrap();
@@ -65,6 +69,7 @@ fn rafraichir() {
         }
         s.en_cours = true;
     }
+    reconstruire();
     std::thread::spawn(|| {
         let r = telecharger();
         on_main(Box::new(move || {
@@ -84,11 +89,12 @@ fn rafraichir() {
     });
 }
 
-/// Ligne native du menu : titre, symbole SF, action, raccourci.
-fn ligne(menu: Id, titre: &str, symbole: Option<&str>, action: &str, touche: &str) {
+/// Ligne native du menu : titre, symbole SF, action, raccourci, grisée ou non.
+fn ligne(menu: Id, titre: &str, symbole: Option<&str>, action: &str, touche: &str, active: bool) {
     let ctl = ETAT.lock().unwrap().ctl as Id;
     let it = send!(Id, m0(cls("NSMenuItem"), "alloc"), "initWithTitle:action:keyEquivalent:", Id: nss(titre), Sel: sel(action), Id: nss(touche));
     m1(it, "setTarget:", ctl);
+    send!((), it, "setEnabled:", bool: active);
     if let Some(s) = symbole {
         let img = send!(Id, cls("NSImage"), "imageWithSystemSymbolName:accessibilityDescription:", Id: nss(s), Id: NIL);
         if !img.is_null() {
@@ -118,34 +124,44 @@ fn reconstruire() {
     let now = maintenant();
     let mut icone = carte::icone_barre(None, None, true);
     let mut bulle = "Grignote".to_string();
+    let en_cours = actualisation();
     match &donnees {
         Some(d) => {
             let vis = carte::visibles(d);
             let choisi = fournisseur_choisi();
-            let sel = vis.iter().position(|p| p.id == choisi).or_else(|| vis.iter().position(|p| p.id == "claude")).unwrap_or(0);
+            // 0 = Aperçu (par défaut, comme CodexBar), i + 1 = fournisseur i.
+            let sel = vis.iter().position(|p| p.id == choisi).map(|i| i + 1).unwrap_or(0);
             if let Some(p) = carte::pour_icone(&vis) {
                 let (h, b) = carte::voies(p);
                 icone = carte::icone_barre(h, b, d.fraiche);
                 bulle = format!("Grignote — {} : {} restant", p.nom, h.map(carte::pct).unwrap_or_default());
             }
-            if vis.is_empty() {
-                ligne_vue(menu, carte::carte_vide("Aucun fournisseur actif"));
-            } else {
-                if vis.len() > 1 {
-                    ligne_vue(menu, carte::commutateur(&vis, sel));
+            ligne_vue(menu, carte::commutateur(&vis, sel));
+            if sel == 0 {
+                ligne_vue(menu, carte::apercu(d));
+                ligne(menu, "Partager l'instantané d'usage…", Some("square.and.arrow.up"), "partager:", "", true);
+                separateur(menu);
+                if let Some(p) = carte::plus_depensier(&vis) {
+                    ligne_vue(menu, carte::carte(p, d, now, en_cours));
                 }
-                ligne_vue(menu, carte::carte(vis[sel], d, now));
+            } else {
+                ligne_vue(menu, carte::carte(vis[sel - 1], d, now, en_cours));
             }
         }
         None => ligne_vue(menu, carte::carte_vide(erreur.as_deref().unwrap_or("Relevé en cours…"))),
     }
-    ligne(menu, "Tableau de bord", Some("chart.bar"), "ouvrir:", "");
-    ligne(menu, "Page d'état", Some("waveform.path.ecg"), "etat:", "");
-    ligne(menu, "Actualiser", Some("arrow.clockwise"), "actualiser:", "r");
-    separateur(menu);
-    ligne(menu, "Réglages…", None, "ouvrir:", ",");
-    ligne(menu, "À propos de Grignote Menu", None, "apropos:", "");
-    ligne(menu, "Quitter", None, "quitter:", "q");
+    let actions = ["ouvrir:", "etat:", "actualiser:", "ouvrir:", "apropos:", "quitter:"];
+    let mut k = 0;
+    for (g, groupe) in carte::lignes_pied(env!("CARGO_PKG_VERSION"), en_cours).iter().enumerate() {
+        if g > 0 {
+            separateur(menu);
+        }
+        for (ic, titre, raccourci, grise) in groupe {
+            let touche = raccourci.trim_start_matches('⌘').to_lowercase();
+            ligne(menu, titre, *ic, actions[k], &touche, !grise);
+            k += 1;
+        }
+    }
 
     let bouton = m0(item, "button");
     m1(bouton, "setImage:", dessin::icone_barre(&icone));
@@ -166,6 +182,10 @@ fn clic_zone(z: Zone) {
                 // Reconstruction différée : la vue qui reçoit le clic ne doit pas disparaître pendant son mouseDown.
                 on_main(Box::new(reconstruire));
             }
+        }
+        Zone::Apercu => {
+            send!((), defaults(), "setObject:forKey:", Id: nss("apercu"), Id: nss("fournisseur"));
+            on_main(Box::new(reconstruire));
         }
         Zone::Tableau => {
             ouvrir_url(URL_GRIGNOTE);
@@ -191,6 +211,15 @@ extern "C" fn actualiser(_: Id, _: Sel, _: Id) {
 }
 extern "C" fn ouvrir(_: Id, _: Sel, _: Id) {
     ouvrir_url(URL_GRIGNOTE);
+}
+extern "C" fn partager(_: Id, _: Sel, _: Id) {
+    let texte = {
+        let s = ETAT.lock().unwrap();
+        s.donnees.as_ref().map(|d| carte::texte_synthese(&carte::synthese(d)).join("\n")).unwrap_or_default()
+    };
+    let pb = m0(cls("NSPasteboard"), "generalPasteboard");
+    m0(pb, "clearContents");
+    let _: bool = send!(bool, pb, "setString:forType:", Id: nss(&texte), Id: nss("public.utf8-plain-text"));
 }
 extern "C" fn etat(_: Id, _: Sel, _: Id) {
     ouvrir_url(URL_ETAT);
@@ -221,6 +250,7 @@ pub fn run() {
             ("actualiser:", t(actualiser as *const c_void), "v@:@"),
             ("ouvrir:", t(ouvrir as *const c_void), "v@:@"),
             ("etat:", t(etat as *const c_void), "v@:@"),
+            ("partager:", t(partager as *const c_void), "v@:@"),
             ("apropos:", t(apropos as *const c_void), "v@:@"),
             ("quitter:", t(quitter as *const c_void), "v@:@"),
         ]);
@@ -258,17 +288,23 @@ pub fn capture(args: &[String]) -> Result<(), String> {
         send!(bool, app, "setActivationPolicy:", isize: 1);
         let now = d.maj.unwrap_or_else(maintenant) + 5;
         let vis = carte::visibles(&d);
-        for (i, p) in vis.iter().enumerate() {
+        for i in 0..=vis.len() {
+            let id = if i == 0 { "apercu" } else { vis[i - 1].id.as_str() };
             for sombre in [false, true] {
                 let fond = if sombre { carte::c(carte::Base::Rgb(0.17, 0.17, 0.20)) } else { carte::c(carte::Base::Rgb(0.86, 0.87, 0.97)) };
-                let mut v = vec![];
-                if vis.len() > 1 {
-                    v.push(carte::commutateur(&vis, i));
+                let mut v = vec![carte::commutateur(&vis, i)];
+                if i == 0 {
+                    v.push(carte::apercu(&d));
+                    v.push(carte::partage_apercu());
+                    if let Some(p) = carte::plus_depensier(&vis) {
+                        v.push(carte::carte(p, &d, now, false));
+                    }
+                } else {
+                    v.push(carte::carte(vis[i - 1], &d, now, false));
                 }
-                v.push(carte::carte(p, &d, now));
-                v.push(carte::actions_apercu());
+                v.push(carte::actions_apercu(env!("CARGO_PKG_VERSION"), false));
                 let vue = dessin::empiler(v, carte::LARGEUR, fond);
-                let f = format!("{dossier}/menu-{}-{}.png", p.id, if sombre { "sombre" } else { "clair" });
+                let f = format!("{dossier}/menu-{id}-{}.png", if sombre { "sombre" } else { "clair" });
                 dessin::png(vue, sombre, &f)?;
                 println!("{f}");
             }
