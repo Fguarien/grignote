@@ -39,6 +39,10 @@ pub struct Tableau {
     /// Fuseau des statistiques, fixé par l'API.
     pub fuseau: Option<String>,
     pub partiel: bool,
+    /// Données du poste périmées (relevé trop ancien) : badge « stale data ».
+    pub perime: bool,
+    /// Part de la dépense couverte par le détail par modèle (0..=1) ; < 1 = « Partial model breakdown ».
+    pub part_modeles: f64,
     /// Fournisseurs en erreur au dernier relevé.
     pub echecs: usize,
 }
@@ -105,6 +109,7 @@ pub fn tableau(d: &Donnees, periode: &str, exclus: &[String]) -> Option<Tableau>
     let (c_jours, c_sur) = if mois { (jours.len().min(couvre.max(jours.len())), jours.len()) } else { (src.jours, src.sur) };
     let partiel = src.non_tarifes + src.non_mesures > 0 || c_jours < c_sur || src.estimes > 0;
     let echecs = d.usage.as_ref().map(|u| u.echecs.len()).unwrap_or_else(|| d.fournisseurs.iter().filter(|p| p.erreur.is_some()).count());
+    let part_modeles = if total > 0.0 && !modeles.is_empty() { (modeles.iter().map(|m| m.eur).sum::<f64>() / total).min(1.0) } else { 1.0 };
     Some(Tableau {
         periode: periode.to_string(),
         debut,
@@ -125,6 +130,8 @@ pub fn tableau(d: &Donnees, periode: &str, exclus: &[String]) -> Option<Tableau>
         requetes: usage.map(|u| u.requetes),
         fuseau: d.usage.as_ref().map(|u| u.fuseau.clone()).filter(|f| !f.is_empty()),
         partiel,
+        perime: !d.fraiche,
+        part_modeles,
         echecs,
     })
 }

@@ -284,6 +284,14 @@ impl<'a> Colonne<'a> {
             self.y += 46.0;
         }
         let exclus = self.cx.v.liste("cout_exclus");
+        if !self.cx.v.bool("cout_suivi") {
+            self.ops.push(Op::Icone { r: r(x0 + 2.0, self.y + 4.0, 16.0, 16.0), nom: "sf:chart.bar.xaxis".into(), coul: c(Base::Secondaire) });
+            self.ops.push(tx(x0 + 26.0, self.y + 12.0, self.t("Cost tracking is off"), 14.0, 0.5, c(Base::Label), Align::G));
+            self.ops.push(tx(x0 + 2.0, self.y + 36.0, self.t("Turn on Track costs to build local estimates."), 12.0, 0.0, c(Base::Secondaire), Align::G));
+            self.y += 60.0;
+            self.options_depenses(&exclus);
+            return;
+        }
         let Some(t) = self.cx.tableau.filter(|t| !t.jours.is_empty() || t.total > 0.0 || !t.fournisseurs.is_empty()) else {
             self.ops.push(tx(x0 + 2.0, self.y + 6.0, self.t("No usage yet"), 13.0, 0.0, c(Base::Secondaire), Align::G));
             self.y += 36.0;
@@ -303,6 +311,13 @@ impl<'a> Colonne<'a> {
         let couv = format!("{}: {} / {}", self.t("Coverage"), t.couverture.0, t.couverture.1);
         let ligne = if t.partiel { format!("{} · {couv}", self.t("Partial estimate")) } else { couv };
         self.ops.push(tx(x0 + 2.0, self.y + 24.0, ligne, 11.0, 0.0, c(Base::Secondaire), Align::G));
+        let orange = c(Base::Rgb(1.0, 0.62, 0.04));
+        if t.perime {
+            self.ops.push(tx(x0 + w - 2.0, self.y + 6.0, self.t("stale data"), 11.0, 0.4, orange, Align::D));
+        }
+        if t.partiel {
+            self.ops.push(tx(x0 + w - 2.0, self.y + 24.0, self.t("Incomplete"), 11.0, 0.4, orange, Align::D));
+        }
         self.y += 50.0;
         // Chiffres clés.
         let col = w / 3.0;
@@ -315,6 +330,10 @@ impl<'a> Colonne<'a> {
         self.y += 16.0;
         // Jetons par nature.
         let d = t.detail.unwrap_or([0.0; 5]);
+        if t.detail.is_none() {
+            self.ops.push(tx(x0 + 2.0, self.y + 4.0, self.t("No usage breakdown data available."), 11.0, 0.0, c(Base::Secondaire), Align::G));
+            self.y += 22.0;
+        }
         let noms = ["Input", "Output", "Cache read", "Cache write", "Reasoning"];
         for (n, nom) in noms.iter().enumerate() {
             let (cx_, cy_) = (x0 + 2.0 + (n % 4) as f64 * (w / 4.0), self.y + (n / 4) as f64 * 46.0);
@@ -345,6 +364,15 @@ impl<'a> Colonne<'a> {
         let vue = self.cx.v.texte("depenses_ventilation");
         let mut n = 0;
         let max = 14;
+        if t.part_modeles < 0.99 {
+            self.ops.push(Op::Icone { r: r(x0 + 14.0, self.y - 2.0, 12.0, 12.0), nom: "sf:exclamationmark.triangle".into(), coul: c(Base::Rgb(1.0, 0.62, 0.04)) });
+            self.ops.push(tx(x0 + 32.0, self.y + 4.0, self.t("Partial model breakdown"), 11.0, 0.3, c(Base::Rgb(1.0, 0.62, 0.04)), Align::G));
+            self.y += 22.0;
+        }
+        if t.fournisseurs.is_empty() && vue != "modeles" {
+            self.ops.push(tx(x0 + 14.0, self.y + 6.0, self.t("No data available"), 12.0, 0.0, c(Base::Secondaire), Align::G));
+            self.y += 28.0;
+        }
         if vue == "modeles" {
             if t.modeles.is_empty() {
                 self.ops.push(tx(x0 + 14.0, self.y + 6.0, self.t("No model-level history"), 12.0, 0.0, c(Base::Secondaire), Align::G));
@@ -1451,6 +1479,37 @@ mod tests {
         assert!(!zones.contains(&Zone::AccentRaz(0)), "pas de retour au défaut sans surcharge");
     }
 
+    #[test]
+    fn etats_vides_et_badges_du_tableau_de_bord() {
+        let d = crate::carte::analyser(&serde_json::json!({"depenses": {"30j": {"total_eur": 10.0, "jetons": 5, "abonnements": {"total": 1, "avec_depense": 1}, "couverture": {"jours": 1, "sur": 1},
+            "par_fournisseur": [{"id": "mistral", "nom": "Mistral", "eur": 10.0, "jetons": 5, "tarification": "tarife"}],
+            "par_modele": [{"modele": "m", "fournisseur_id": "mistral", "fournisseur": "Mistral", "eur": 4.0, "jetons": 5, "requetes": 1}],
+            "par_jour": [{"jour": "2026-12-01", "total_eur": 10.0, "par_fournisseur": {"mistral": 10.0}}]}}, "fournisseurs": []}));
+        let base = crate::tableau::tableau(&d, "30j", &[]).unwrap();
+        let ps = provs();
+        let tous = |t: &crate::tableau::Tableau, reglages: &[(&str, &str)]| {
+            let m: std::collections::HashMap<String, String> = reglages.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            let v = Valeurs::charge(&m);
+            let rendu = |defil: f64| rendre(&Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Reglage(V_USAGE), usage: None, recherche: "", defil, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: Some(t), jour: None, jours: &[3.0, 4.0], jeton_apercu: "", sources: &[], dessiner_recherche: true });
+            let max = rendu(0.0).defil_max;
+            (0..=4).flat_map(|k| textes(&rendu(max * k as f64 / 4.0))).collect::<Vec<String>>()
+        };
+        let a = |t: &[String], x: &str| t.iter().any(|s| s.contains(x));
+        let sain = crate::tableau::Tableau { partiel: false, perime: false, part_modeles: 1.0, detail: Some([1.0; 5]), ..base.clone() };
+        let t0 = tous(&sain, &[]);
+        for absent in ["stale data", "Incomplete", "Partial model breakdown", "No usage breakdown data available.", "Cost tracking is off"] {
+            assert!(!a(&t0, absent), "{absent} ne doit pas apparaître sur des données saines");
+        }
+        assert!(a(&tous(&crate::tableau::Tableau { perime: true, ..sain.clone() }, &[]), "stale data"));
+        assert!(a(&tous(&crate::tableau::Tableau { partiel: true, ..sain.clone() }, &[]), "Incomplete"));
+        assert!(a(&tous(&crate::tableau::Tableau { detail: None, ..sain.clone() }, &[]), "No usage breakdown data available."));
+        assert!(a(&tous(&crate::tableau::Tableau { part_modeles: 0.4, ..sain.clone() }, &[]), "Partial model breakdown"));
+        assert!(base.part_modeles < 0.5, "4 € de modèles sur 10 € : {}", base.part_modeles);
+        assert!(a(&tous(&crate::tableau::Tableau { fournisseurs: vec![], ..sain.clone() }, &[]), "No data available"));
+        let off = tous(&sain, &[("cout_suivi", "0")]);
+        assert!(a(&off, "Cost tracking is off") && a(&off, "Turn on Track costs to build local estimates."));
+        assert!(!a(&off, "Tracked tokens"), "plus de chiffres quand le suivi est coupé");
+    }
     #[test]
     fn tableau_de_bord_avec_l_objet_usage() {
         use serde_json::json;
