@@ -389,6 +389,7 @@ fn rendre_reglages(dessiner_recherche: bool) -> fenetre::Rendu {
         (s.volet, s.recherche.clone(), s.defil, s.defil_barre, s.hist_i > 0, s.hist_i + 1 < s.hist.len(), !s.barre_cachee, s.jour)
     };
     let tableau = ETAT.lock().unwrap().donnees.as_ref().and_then(|d| crate::tableau::tableau(d, &v.texte("depenses_periode"), &v.liste("cout_exclus")));
+    let donnees_usage = ETAT.lock().unwrap().donnees.as_ref().and_then(|d| d.usage.clone());
     let brut = crate::relais::DERNIER.lock().unwrap().clone();
     let relais = if brut.is_empty() { brut } else { crate::erreurs::nettoyer(&brut, v.langue(systeme_fr()) == reglages::Lang::Fr) };
     let (jours, sources, jeton) = {
@@ -418,6 +419,7 @@ fn rendre_reglages(dessiner_recherche: bool) -> fenetre::Rendu {
         peut_avancer: avancer,
         barre_visible: bvis,
         tableau: tableau.as_ref(),
+        usage: donnees_usage.as_ref(),
         jour,
         jours: &jours,
         jeton_apercu: &jeton,
@@ -1368,7 +1370,7 @@ fn autotest_reglages() {
     let d1 = ETAT.lock().unwrap().defil;
     j("navigation arrière + défilement", v_retour == Volet::Reglage(3) && d1 > 0.0 && d1 <= max, format!("{v_retour:?} défil {d1:.0}/{max:.0}"));
     ETAT.lock().unwrap().recherche = "notif".into();
-    let (volets, _) = fenetre::filtrer(&reglages::Ctx { lang: lang(), v: &vals(), provs: &provs(), volet: Volet::Reglage(0), recherche: "notif", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "", build: "", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: false });
+    let (volets, _) = fenetre::filtrer(&reglages::Ctx { lang: lang(), v: &vals(), provs: &provs(), volet: Volet::Reglage(0), recherche: "notif", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "", build: "", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, usage: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: false });
     ETAT.lock().unwrap().recherche.clear();
     j("recherche filtre les volets", volets == vec![2], format!("{volets:?}"));
     // Remplissage utilisé, survol, masquage des infos : effet sur le contenu du menu.
@@ -1465,7 +1467,7 @@ pub fn capture(args: &[String]) -> Result<(), String> {
             let sources: Vec<(String, String)> = carte::tous(&d).iter().filter(|p| p.aujourdhui + p.j30 > 0.0).map(|p| (p.id.clone(), p.nom.clone())).collect();
             let jours = carte::jours_depenses(&d, &[]);
             let tab = crate::tableau::tableau(&d, "30j", &[]);
-            let cx = reglages::Ctx { lang: reglages::Lang::Fr, v: &v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "claude, grok : relevé il y a 2 min", version: env!("CARGO_PKG_VERSION"), build: env!("CARGO_PKG_VERSION"), peut_reculer: true, peut_avancer: false, barre_visible: true, tableau: tab.as_ref(), jour: None, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
+            let cx = reglages::Ctx { lang: reglages::Lang::Fr, v: &v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "claude, grok : relevé il y a 2 min", version: env!("CARGO_PKG_VERSION"), build: env!("CARGO_PKG_VERSION"), peut_reculer: true, peut_avancer: false, barre_visible: true, tableau: tab.as_ref(), usage: None, jour: None, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
             fenetre::rendre(&cx).vue
         };
         let mut cas: Vec<(String, Volet, &str, f64)> = (0..reglages::VOLETS.len()).map(|i| (format!("reglages-{i}"), Volet::Reglage(i as u8), "", 0.0)).collect();

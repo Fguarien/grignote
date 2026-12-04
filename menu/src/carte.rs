@@ -193,6 +193,8 @@ pub struct Donnees {
     pub depenses: Option<Depenses>,
     /// Même vue sur 7 jours (`depenses.7j`) et début du mois en cours (`periodes.mois.debut`).
     pub depenses_7j: Option<Depenses>,
+    /// Objet `usage` de /api/barre (périodes 7j/30j/90j/mois/tout, série quotidienne, carte d'activité…).
+    pub usage: Option<Usage>,
     pub debut_mois: Option<String>,
     /// Dollars pour 1 € (`taux.usd_par_eur`), 0 si l'API n'en donne pas.
     pub usd_par_eur: f64,
@@ -255,6 +257,25 @@ pub struct Depenses {
     pub detail: Option<[f64; 5]>,
     pub par_fournisseur: Vec<DepFourn>,
     pub modeles: Vec<DepModele>,
+    /// Requêtes de la période et, par jour, (jour, jetons, requêtes) : renseignés par l'objet `usage`.
+    pub requetes: f64,
+    pub jours_detail: Vec<(String, f64, f64)>,
+}
+
+/// Objet `usage` de /api/barre.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Usage {
+    /// « 7j », « 30j », « 90j », « mois », « tout » → chiffres de la période.
+    pub periodes: Vec<(String, Depenses)>,
+    /// Jetons par jour sur 365 jours (carte d'activité) : (jour, jetons).
+    pub heatmap: Vec<(String, f64)>,
+    pub heat_total: f64,
+    pub heat_releves: usize,
+    pub heat_sur: usize,
+    /// Fournisseurs en échec de relevé : (id, nom, message).
+    pub echecs: Vec<(String, String, String)>,
+    pub fuseau: String,
+    pub aujourdhui: String,
 }
 /// Un fournisseur dans la ventilation des dépenses.
 #[derive(Clone, Debug, PartialEq)]
@@ -374,8 +395,49 @@ pub fn analyser(v: &Value) -> Donnees {
     }
     d.depenses = depenses(&v["depenses"]["30j"]);
     d.depenses_7j = depenses(&v["depenses"]["7j"]);
+    d.usage = usage(&v["usage"]);
     d.debut_mois = texte(&v["periodes"]["mois"]["debut"]);
     d
+}
+
+/// Objet `usage` : chaque période est lue comme une `Depenses` (série quotidienne tirée de `usage.jours`).
+fn usage(u: &Value) -> Option<Usage> {
+    let jours = u["jours"].as_array().cloned().unwrap_or_default();
+    let mut periodes = vec![];
+    for (nom, p) in u["periodes"].as_object()? {
+        let mut j = p.clone();
+        if j["total_eur"].is_null() {
+            j["total_eur"] = p["eur"].clone();
+        }
+        for k in ["tarifes", "non_tarifes", "non_mesures", "estimes"] {
+            j[k] = p["tarification"][k].clone();
+        }
+        let Some(mut d) = depenses(&j) else { continue };
+        let (debut, fin) = (texte(&p["debut"]).unwrap_or_default(), texte(&p["fin"]).unwrap_or_default());
+        for x in &jours {
+            let Some(jour) = texte(&x["jour"]) else { continue };
+            if (!debut.is_empty() && jour < debut) || (!fin.is_empty() && jour > fin) {
+                continue;
+            }
+            let par: Vec<(String, f64)> = x["par_fournisseur"].as_object().map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), f(&v["eur"])?))).collect()).unwrap_or_default();
+            let requetes: f64 = x["par_fournisseur"].as_object().map(|m| m.values().filter_map(|v| f(&v["requetes"])).sum()).unwrap_or(0.0);
+            let total: f64 = par.iter().map(|a| a.1).sum();
+            d.par_jour.push((jour.clone(), total, par));
+            d.jours_detail.push((jour, f(&x["jetons"]).unwrap_or(0.0), requetes));
+        }
+        periodes.push((nom.clone(), d));
+    }
+    let heat = &u["heatmap"];
+    Some(Usage {
+        periodes,
+        heatmap: heat["jours"].as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["jour"])?, f(&x["jetons"]).unwrap_or(0.0)))).collect(),
+        heat_total: f(&heat["total_jetons"]).unwrap_or(0.0),
+        heat_releves: heat["jours_releves"].as_u64().unwrap_or(0) as usize,
+        heat_sur: heat["sur"].as_u64().unwrap_or(0) as usize,
+        echecs: u["echecs_releve"]["liste"].as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["id"])?, texte(&x["nom"]).unwrap_or_default(), texte(&x["erreur"]).unwrap_or_default()))).collect(),
+        fuseau: texte(&u["fuseau"]).unwrap_or_default(),
+        aujourdhui: texte(&u["aujourdhui"]).unwrap_or_default(),
+    })
 }
 
 fn depenses(j: &Value) -> Option<Depenses> {
@@ -412,6 +474,8 @@ fn depenses(j: &Value) -> Option<Depenses> {
             .flatten()
             .filter_map(|x| Some(DepFourn { id: texte(&x["id"])?, nom: texte(&x["nom"]).unwrap_or_default(), eur: f(&x["eur"])?, jetons: f(&x["jetons"]).unwrap_or(0.0), tarification: texte(&x["tarification"]).unwrap_or_default(), couleur: texte(&x["couleur"]).and_then(|h| hex_coul(&h)) }))
             .collect(),
+        requetes: f(&j["requetes"]).unwrap_or(0.0),
+        jours_detail: vec![],
         modeles: j["par_modele"]
             .as_array()
             .into_iter()

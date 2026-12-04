@@ -82,7 +82,7 @@ const O_VUE: &[(&str, &str)] = &[("detaillee", k("overview_layout_detailed")), (
 const O_SOURCE: &[(&str, &str)] = &[("selection", k("Current selection")), ("max", k("Highest usage"))];
 const O_PCT: &[(&str, &str)] = &[("5", k("5 %")), ("10", k("10 %")), ("15", k("15 %")), ("20", k("20 %")), ("25", k("25 %")), ("30", k("30 %")), ("40", k("40 %")), ("50", k("50 %")), ("60", k("60 %")), ("70", k("70 %")), ("80", k("80 %")), ("90", k("90 %"))];
 const O_JOURS: &[(&str, &str)] = &[("7", k("7 days")), ("14", k("14 days")), ("30", k("30 days"))];
-const O_PERIODE: &[(&str, &str)] = &[("7j", k("7d")), ("30j", k("30d")), ("mois", k("Month to date"))];
+const O_PERIODE: &[(&str, &str)] = &[("7j", k("7d")), ("30j", k("30d")), ("90j", k("90d")), ("mois", k("Month to date")), ("tout", k("All"))];
 const O_VENTIL: &[(&str, &str)] = &[("fournisseurs", k("Providers")), ("modeles", k("Models"))];
 const O_TAILLE: &[(&str, &str)] = &[("petite", k("menu_bar_layout_size_small")), ("normale", k("menu_bar_layout_size_regular")), ("grande", k("menu_bar_layout_size_large"))];
 const O_ESPACE: &[(&str, &str)] = &[("serre", k("menu_bar_layout_gap_tight")), ("normal", k("menu_bar_layout_gap_regular"))];
@@ -647,6 +647,8 @@ pub struct Ctx<'a> {
     pub jeton_apercu: &'a str,
     /// Tableau de bord des dépenses (période choisie) et jour sélectionné dans le graphique (indice).
     pub tableau: Option<&'a crate::tableau::Tableau>,
+    /// Objet `usage` (carte d'activité 365 jours, fuseau) ; `None` si l'API ne le sert pas encore.
+    pub usage: Option<&'a crate::carte::Usage>,
     pub jour: Option<usize>,
     /// Fournisseurs à coût : (id, nom).
     pub sources: &'a [(String, String)],

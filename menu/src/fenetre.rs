@@ -272,8 +272,17 @@ impl<'a> Colonne<'a> {
         self.y += 36.0;
         self.ops.push(tx(x0 + 2.0, self.y + 4.0, self.t("Local estimated cost history across supported providers."), 11.0, 0.0, c(Base::Secondaire), Align::G));
         self.y += 20.0;
-        self.segments("depenses_periode", x0, self.y, w / 3.0, 13.0);
+        self.segments("depenses_periode", x0, self.y, w / 5.0, 13.0);
         self.y += 40.0;
+        if let Some(fz) = self.cx.usage.map(|u| u.fuseau.clone()).filter(|f| !f.is_empty()) {
+            self.ops.push(tx(x0 + 2.0, self.y + 4.0, self.t("Statistics time zone"), 11.0, 0.0, c(Base::Secondaire), Align::G));
+            self.ops.push(tx(x0 + 2.0, self.y + 22.0, fz, 13.0, 0.3, c(Base::Label), Align::G));
+            for l in couper(&self.t("Daily usage uses a fixed time zone. Changing it may move usage to a different day."), w - 4.0, 11.0) {
+                self.y += 15.0;
+                self.ops.push(tx(x0 + 2.0, self.y + 24.0, l, 11.0, 0.0, c(Base::Secondaire), Align::G));
+            }
+            self.y += 46.0;
+        }
         let exclus = self.cx.v.liste("cout_exclus");
         let Some(t) = self.cx.tableau.filter(|t| !t.jours.is_empty() || t.total > 0.0 || !t.fournisseurs.is_empty()) else {
             self.ops.push(tx(x0 + 2.0, self.y + 6.0, self.t("No usage yet"), 13.0, 0.0, c(Base::Secondaire), Align::G));
@@ -538,7 +547,7 @@ impl<'a> Colonne<'a> {
         self.y += 16.0;
         self.ops.push(tx(x0 + 14.0, self.y + 4.0, self.t("Daily estimated spend"), 14.0, 0.5, c(Base::Label), Align::G));
         self.y += 28.0;
-        for (txt, x, al) in [(self.t("Day"), x0 + 14.0, Align::G), (self.t("Providers"), x0 + 130.0, Align::G), (self.t("Tracked tokens"), x0 + w - 150.0, Align::D), (self.t("Estimated spend"), x0 + w - 14.0, Align::D)] {
+        for (txt, x, al) in [(self.t("Day"), x0 + 14.0, Align::G), (self.t("Providers"), x0 + 130.0, Align::G), (self.t("Tracked tokens"), x0 + w - 150.0, Align::D), (self.t("Requests"), x0 + w - 84.0, Align::D), (self.t("Estimated spend"), x0 + w - 14.0, Align::D)] {
             self.ops.push(tx(x, self.y + 4.0, txt, 11.0, 0.0, c(Base::Secondaire), al));
         }
         self.y += 20.0;
@@ -548,7 +557,10 @@ impl<'a> Colonne<'a> {
             for (k, (id, _)) in j.par.iter().take(6).enumerate() {
                 self.ops.push(Op::Icone { r: r(x0 + 130.0 + k as f64 * 24.0, self.y + 11.0, 18.0, 18.0), nom: crate::carte::nom_icone(id), coul: crate::carte::couleur_marque(id) });
             }
-            self.ops.push(tx(x0 + w - 150.0, self.y + 20.0, "—", 13.0, 0.0, c(Base::Secondaire), Align::D)); // jetons par jour : pas dans l'API
+            let jt = if j.jetons > 0.0 { compact(j.jetons) } else { "—".to_string() };
+            let rq = if j.requetes > 0.0 { compact(j.requetes) } else { "—".to_string() };
+            self.ops.push(tx(x0 + w - 150.0, self.y + 20.0, jt, 13.0, 0.0, c(Base::Label), Align::D));
+            self.ops.push(tx(x0 + w - 84.0, self.y + 20.0, rq, 13.0, 0.0, c(Base::Label), Align::D));
             let montant = if j.total > 0.0 { crate::carte::eur(j.total) } else { "—".to_string() };
             self.ops.push(tx(x0 + w - 14.0, self.y + 20.0, montant, 13.0, 0.0, c(Base::Label), Align::D));
             self.y += 40.0;
@@ -574,8 +586,30 @@ impl<'a> Colonne<'a> {
         self.ops.push(tx(x0 + 14.0, self.y + 18.0, resume, 13.0, 0.3, c(Base::Label), Align::G));
         let y_seg = self.y + 34.0;
         self.segments("activite_vue", x0 + 12.0, y_seg, 90.0, 13.0);
-        let graphe = graphique(self.cx.jours, &self.cx.v.texte("activite_vue"), x0 + 14.0, y_seg + 38.0, w - 28.0, 7.0 * 16.0);
-        self.ops.extend(graphe);
+        if let Some(u) = self.cx.usage.filter(|u| !u.heatmap.is_empty() && !u.aujourdhui.is_empty()) {
+            // Carte d'activité 365 jours (objet `usage`) : 53 semaines, lundi en haut.
+            let cols = 53usize;
+            let cases = crate::tableau::cellules_activite(&u.heatmap, &u.aujourdhui, cols);
+            let pas = (w - 28.0) / cols as f64;
+            let (gx, gy) = (x0 + 14.0, y_seg + 52.0);
+            let fr = self.cx.lang == Lang::Fr;
+            for (col, nom) in crate::tableau::mois_de_la_carte(&cases, fr) {
+                self.ops.push(tx(gx + col as f64 * pas, y_seg + 44.0, nom, 9.0, 0.0, c(Base::Secondaire), Align::G));
+            }
+            for cell in &cases {
+                let coul = match cell.niveau {
+                    0 => ca(Base::Label, 0.07),
+                    1 => c(Base::Rgb(0.62, 0.89, 0.61)),
+                    2 => c(Base::Rgb(0.25, 0.77, 0.39)),
+                    3 => c(Base::Rgb(0.15, 0.6, 0.27)),
+                    _ => c(Base::Rgb(0.08, 0.43, 0.2)),
+                };
+                self.ops.push(Op::Rect { r: r(gx + cell.col as f64 * pas, gy + cell.ligne as f64 * 14.0, (pas - 2.0).max(3.0), 12.0), rayon: 2.0, coul });
+            }
+        } else {
+            let graphe = graphique(self.cx.jours, &self.cx.v.texte("activite_vue"), x0 + 14.0, y_seg + 38.0, w - 28.0, 7.0 * 16.0);
+            self.ops.extend(graphe);
+        }
         self.y += hauteur + 18.0;
         self.titre(&self.t("section_cost_summary"));
         let mut rangs = vec![Rang::Info(self.t("List-price equivalent — not a billing receipt."), String::new()), Rang::Reglage(id_de("cout_suivi") as usize)];
@@ -1239,7 +1273,7 @@ mod tests {
         let ps = provs();
         let jours = vec![1.0, 0.0, 3.0, 2.0, 5.0, 0.5, 1.0, 2.0];
         let sources = vec![("claude".to_string(), "Claude".to_string())];
-        let cx = Ctx { lang: Lang::Fr, v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "ok", version: "0.3.0", build: "0.3.0", peut_reculer: true, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
+        let cx = Ctx { lang: Lang::Fr, v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "ok", version: "0.3.0", build: "0.3.0", peut_reculer: true, peut_avancer: false, barre_visible: true, tableau: None, usage: None, jour: None, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
         rendre(&cx)
     }
     fn textes(r: &Rendu) -> Vec<String> {
@@ -1340,7 +1374,7 @@ mod tests {
     fn la_recherche_filtre_vraiment() {
         let v = Valeurs::default();
         let ps = provs();
-        let cx = |q: &'static str| Ctx { lang: Lang::Fr, v: &v, provs: &ps, volet: Volet::Reglage(0), recherche: q, defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
+        let cx = |q: &'static str| Ctx { lang: Lang::Fr, v: &v, provs: &ps, volet: Volet::Reglage(0), recherche: q, defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, usage: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
         let (vo, pr) = filtrer(&cx(""));
         assert_eq!(vo.len(), VOLETS.len());
         assert_eq!(pr.len(), 3);
@@ -1393,7 +1427,7 @@ mod tests {
         let mut ps = provs();
         ps[0].accent = "#AB87EA".into();
         ps[0].fenetres = vec![("Session".into(), crate::reglages::Alerte::Global), ("Weekly".into(), crate::reglages::Alerte::Perso(60.0, 25.0))];
-        let cx = Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Fournisseur(0), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
+        let cx = Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Fournisseur(0), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, usage: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
         let mut zones = vec![];
         let mut textes_vus = vec![];
         let max = rendre(&cx).defil_max;
@@ -1431,7 +1465,7 @@ mod tests {
         let v = Valeurs::default();
         let ps = provs();
         fn base<'a>(v: &'a Valeurs, ps: &'a [Prov], jour: Option<usize>, tab: Option<&'a crate::tableau::Tableau>, defil: f64) -> Ctx<'a> {
-            Ctx { lang: Lang::En, v, provs: ps, volet: Volet::Reglage(V_USAGE), recherche: "", defil, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: tab, jour, jours: &[3.0, 4.0], jeton_apercu: "", sources: &[], dessiner_recherche: true }
+            Ctx { lang: Lang::En, v, provs: ps, volet: Volet::Reglage(V_USAGE), usage: None, recherche: "", defil, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: tab, jour, jours: &[3.0, 4.0], jeton_apercu: "", sources: &[], dessiner_recherche: true }
         }
         let max = rendre(&base(&v, &ps, None, Some(&t), 0.0)).defil_max;
         let mut textes_vus = vec![];
@@ -1473,7 +1507,7 @@ mod tests {
     fn bouton_de_barre_masque_et_affiche() {
         let v = Valeurs::default();
         let ps = provs();
-        let cx = |vis: bool| Ctx { lang: Lang::Fr, v: &v, provs: &ps, volet: Volet::Reglage(0), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: vis, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
+        let cx = |vis: bool| Ctx { lang: Lang::Fr, v: &v, provs: &ps, volet: Volet::Reglage(0), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: vis, tableau: None, usage: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
         let ouverte = rendre(&cx(true));
         let fermee = rendre(&cx(false));
         for r in [&ouverte, &fermee] {
