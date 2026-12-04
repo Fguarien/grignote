@@ -81,7 +81,8 @@ const O_REMISE: &[(&str, &str)] = &[("duree", k("reset_times_countdown")), ("heu
 const O_VUE: &[(&str, &str)] = &[("detaillee", k("overview_layout_detailed")), ("compacte", k("overview_layout_compact"))];
 const O_SOURCE: &[(&str, &str)] = &[("selection", k("Current selection")), ("max", k("Highest usage"))];
 const O_PCT: &[(&str, &str)] = &[("5", k("5 %")), ("10", k("10 %")), ("15", k("15 %")), ("20", k("20 %")), ("25", k("25 %")), ("30", k("30 %")), ("40", k("40 %")), ("50", k("50 %")), ("60", k("60 %")), ("70", k("70 %")), ("80", k("80 %")), ("90", k("90 %"))];
-const O_JOURS: &[(&str, &str)] = &[("7", k("7 days")), ("14", k("14 days")), ("30", k("30 days"))];
+const O_JOURS: &[(&str, &str)] = &[("mois", k("Month to date")), ("tout", k("All")), ("1", k("history_window_1d")), ("7", k("7 days")), ("30", k("30 days")), ("90", k("90 days")), ("365", k("365 days"))];
+const O_MODE_GRAPHE: &[(&str, &str)] = &[("cost", k("Cost")), ("tokens", k("Token"))];
 const O_PERIODE: &[(&str, &str)] = &[("7j", k("7d")), ("30j", k("30d")), ("90j", k("90d")), ("mois", k("Month to date")), ("tout", k("All"))];
 const O_VENTIL: &[(&str, &str)] = &[("fournisseurs", k("Providers")), ("modeles", k("Models"))];
 const O_TAILLE: &[(&str, &str)] = &[("petite", k("menu_bar_layout_size_small")), ("normale", k("menu_bar_layout_size_regular")), ("grande", k("menu_bar_layout_size_large"))];
@@ -120,7 +121,8 @@ pub const DEFS: &[Def] = &[
     b("rouvrir_apercu", k("Reopen on Overview"), Some(k("reopen_overview_subtitle")), false),
     b("cout_suivi", k("cost_summary_title"), Some(k("show_cost_summary_subtitle_grignote")), true),
     ch("cout_style", k("cost_summary_style_title"), None, O_COUT, "les_deux"),
-    ch("cout_jours", k("Time range"), None, O_JOURS, "30"),
+    ch("cout_jours", k("cost_history_window_title"), Some(k("cost_history_window_help")), O_JOURS, "30"),
+    ch("cout_graphe_mode", k("Display mode"), None, O_MODE_GRAPHE, "cost"),
     // 25 Notifications
     b("notif_identifiants", k("credential_expiry_notifications_title"), Some(k("credential_expiry_notifications_subtitle")), false),
     b("notif_epuise", k("quota_depleted_title"), Some(k("session_quota_notifications_subtitle")), false),

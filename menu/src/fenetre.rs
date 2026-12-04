@@ -969,7 +969,7 @@ impl<'a> Colonne<'a> {
         self.groupe(rangs);
         let t = self.t("section_cost_summary");
         self.titre(&t);
-        let rangs = ["cout_suivi", "cout_style", "cout_jours"].iter().map(|c| Rang::Reglage(id_de(c) as usize)).collect();
+        let rangs = ["cout_suivi", "cout_style", "cout_jours", "cout_graphe_mode"].iter().map(|c| Rang::Reglage(id_de(c) as usize)).collect();
         self.groupe(rangs);
     }
 
