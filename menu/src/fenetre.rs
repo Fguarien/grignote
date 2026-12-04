@@ -1452,6 +1452,47 @@ mod tests {
     }
 
     #[test]
+    fn tableau_de_bord_avec_l_objet_usage() {
+        use serde_json::json;
+        let p = |debut: &str| json!({"debut": debut, "fin": "2026-12-04", "eur": 5.0, "total_eur": 5.0, "jetons": 300, "requetes": 12, "couverture": {"jours": 2, "sur": 2},
+            "abonnements": {"avec_depense": 1, "total": 2}, "tarification": {"tarifes": 1, "estimes": 0, "non_tarifes": 0, "non_mesures": 0},
+            "jetons_detail": {"entree": 200, "sortie": 100, "cache_lu": 0, "cache_ecrit": 0, "raisonnement": 0}, "par_fournisseur": [], "par_modele": []});
+        let d = crate::carte::analyser(&json!({"usage": {"aujourdhui": "2026-12-04", "fuseau": "Europe/Brussels",
+            "periodes": {"7j": p("2026-11-28"), "30j": p("2026-11-04"), "90j": p("2026-09-06"), "mois": p("2026-12-01"), "tout": p("2026-01-01")},
+            "jours": [{"jour": "2026-12-03", "jetons": 100, "par_fournisseur": {"claude": {"eur": 2.0, "jetons": 100, "requetes": 7}}},
+                      {"jour": "2026-12-04", "jetons": 200, "par_fournisseur": {"claude": {"eur": 3.0, "jetons": 200, "requetes": 5}}}],
+            "heatmap": {"jours": [{"jour": "2026-12-04", "jetons": 200}, {"jour": "2026-12-03", "jetons": 100}], "jours_releves": 2, "sur": 365, "total_jetons": 300},
+            "echecs_releve": {"liste": [], "nombre": 0, "par_fournisseur": []}}}));
+        let t = crate::tableau::tableau(&d, "90j", &[]).unwrap();
+        let v = Valeurs::default();
+        let ps = provs();
+        let rendu = |u: Option<&crate::carte::Usage>, defil: f64| {
+            rendre(&Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Reglage(V_USAGE), usage: u, recherche: "", defil, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: Some(&t), jour: None, jours: &[3.0, 4.0], jeton_apercu: "", sources: &[], dessiner_recherche: true })
+        };
+        let max = rendu(d.usage.as_ref(), 0.0).defil_max;
+        let (mut avec, mut sans) = (vec![], vec![]);
+        let (mut rects_avec, mut rects_sans) = (0, 0);
+        let mut zones = vec![];
+        for k in 0..=4 {
+            let defil = max * k as f64 / 4.0;
+            let r = rendu(d.usage.as_ref(), defil);
+            avec.extend(textes(&r));
+            zones.extend(r.vue.zones.iter().map(|z| z.1));
+            rects_avec += r.vue.ops.iter().filter(|o| matches!(o, Op::Rect { rayon, .. } if *rayon == 2.0)).count();
+            let r = rendu(None, defil.min(rendu(None, 0.0).defil_max));
+            sans.extend(textes(&r));
+            rects_sans += r.vue.ops.iter().filter(|o| matches!(o, Op::Rect { rayon, .. } if *rayon == 2.0)).count();
+        }
+        assert!(avec.iter().any(|x| x == "Europe/Brussels") && !sans.iter().any(|x| x == "Europe/Brussels"), "fuseau seulement avec usage");
+        assert!(avec.iter().any(|x| x.contains("Statistics time zone")));
+        assert!(avec.iter().any(|x| x == "Requests"), "colonne Requêtes");
+        assert!(avec.iter().any(|x| x == "200" || x.contains("200")), "jetons du jour");
+        assert!(rects_avec > rects_sans + 300, "carte 53 semaines dessinée : {rects_avec} vs {rects_sans}");
+        for k in 0..5 {
+            assert!(zones.contains(&Zone::Option(id_de("depenses_periode"), k)), "période {k}");
+        }
+    }
+    #[test]
     fn tableau_de_bord_des_depenses() {
         use crate::carte::analyser;
         use serde_json::json;
