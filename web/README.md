@@ -80,7 +80,21 @@ Perplexity, LiteLLM, TypeSafe, Kimi Code ne sont pas dans le snapshot serve (non
 | `/`, `/static/*`, `/icons/*` | session OIDC (groupe `authentik Admins`) |
 | `/api/vue` | session OIDC ; vue effective (paramètres appliqués, rythme et `depenses` calculés), `?brut=1` = `vue.json` du relevé |
 | `GET/PUT /api/parametres` | session OIDC ; PUT : session humaine (jamais un appel de service), `Content-Type: application/json`, `revision` de la lecture (409 sinon) |
+| `POST /api/poste/releve` | jeton porteur `GRIGNOTE_POSTE_TOKEN`, filtré par Caddy (Mac seul) ; voir « Relais du poste » |
 | `/api/barre`, `/api/alertes` | publics dans l'appli, filtrés par Caddy ; séparations, noms, masques et suppressions appliqués |
+
+## Relais du poste (`POST /api/poste/releve`)
+
+Le poste (Mac) dépose ce que son CodexBar voit et que le serve de collector-host ne voit pas. En-tête `Authorization: Bearer <GRIGNOTE_POSTE_TOKEN>` (comparaison en temps constant ; 401 sinon, 503 si le jeton serveur est absent), `Content-Type: application/json`, corps :
+
+```json
+{"source":"mac-pro","maj":"2026-12-04T12:00:00Z","fournisseurs":[{"id":"claude","compte":"a@b.c","plan":"Max 20x",
+  "fenetres":[{"libelle":"Session","utilise_pct":2.0,"remise":"2026-12-04T15:00:00Z","duree_min":300},
+              {"libelle":"Weekly","utilise_pct":32.0,"remise":"2026-12-06T08:00:00Z","duree_min":10080}],
+  "credits_remise":{"disponibles":3,"delais":["2026-12-10T00:00:00Z"]},"renouvellement":"2027-01-01T00:00:00Z"}]}
+```
+
+Obligatoires : `source`, `maj` (ISO 8601 UTC), `fournisseurs[].id` (`[a-z0-9._-]`) et `fenetres[]` (`libelle`, `utilise_pct` 0-100). Le reste est facultatif ; 422 si le corps est invalide. Le dépôt est écrit atomiquement dans `/params/poste.json` (`GRIGNOTE_POSTE`). Il est fusionné dans `/api/vue` et `/api/barre` pour le fournisseur `id` (compte, plan, fenêtres, crédits, renouvellement remplacés), puis `restant_pct`, `attendu_pct`, `ecart_pct`, `tient_jusqu_a_remise`, `epuise_dans_s`, `remise_dans_s` sont recalculés. Un dépôt dont `maj` a plus de 30 min (ou plus de 5 min dans le futur) est ignoré : la donnée du serve reprend la main. Caddy ferme `/api/poste/*` (403) hors 192.0.2.10 et 198.51.100.10.
 
 ## Construction et déploiement
 

@@ -480,6 +480,7 @@
     }
     var rf = el('button', 'cb-btn'); rf.type = 'button';
     rf.appendChild(glyphe('refresh', 14)); rf.appendChild(document.createTextNode(' ' + T('cb.refresh')));
+    rf.disabled = rafraichit;
     rf.onclick = function () { charger(true); };
     ctl.appendChild(rf);
     h.appendChild(ctl);
@@ -653,9 +654,16 @@
   function surRoute() { lireRoute(); rendre(); window.scrollTo(0, 0); }
 
   function charger(manuel) {
+    if (manuel && rafraichit) return Promise.resolve();
+    var debut = Date.now();
     if (manuel) { rafraichit = true; rendre(); }
     return fetch('/api/vue', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (v) {
+        // Le grisé reste visible au moins 600 ms : une actualisation locale est instantanée.
+        var reste = manuel ? Math.max(0, 600 - (Date.now() - debut)) : 0;
+        return new Promise(function (ok) { setTimeout(ok, reste); }).then(function () { return v; });
+      })
       .then(function (v) {
         vue = v; rafraichit = false;
         if (route.vue === 'parametres' && window.GrignoteParametres && window.GrignoteParametres.enEdition()) return;
