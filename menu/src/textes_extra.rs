@@ -33,6 +33,8 @@ pub static EXTRA: &[(&str, &str, &str)] = &[
     ("notif_test_subtitle", "Sends a notification now, with the sound and alert options below.", "Envoie une notification maintenant, avec les options de son et d'alerte ci-dessous."),
     ("notif_test_button", "Send", "Envoyer"),
     ("notif_test_body", "Notifications are working.", "Les notifications fonctionnent."),
+    ("cost_comparison_periods_title", "Show shorter comparison periods", "Afficher des périodes de comparaison plus courtes"),
+    ("cost_comparison_periods_subtitle", "Add 7, 30, and 90-day totals when they fit inside the selected history window. These totals reuse the same local scan.", "Ajoute les totaux sur 7, 30 et 90 jours quand ils tiennent dans la fenêtre d'historique choisie. Ils réutilisent le même relevé."),
     ("merge_icons_subtitle", "Uses a single menu bar icon with a provider switcher.", "Une seule icône dans la barre des menus, avec un sélecteur de fournisseurs."),
     ("about_tagline_grignote", "Spend and quotas of the whole fleet, in your menu bar.", "Dépenses et quotas de tout le parc, dans la barre des menus."),
     ("updates_by_fleet", "Updates are handled by the fleet", "Mises à jour par le parc"),

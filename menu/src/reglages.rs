@@ -124,6 +124,7 @@ pub const DEFS: &[Def] = &[
     ch("cout_style", k("cost_summary_style_title"), None, O_COUT, "les_deux"),
     ch("cout_jours", k("cost_history_window_title"), Some(k("cost_history_window_help")), O_JOURS, "30"),
     ch("cout_graphe_mode", k("Display mode"), None, O_MODE_GRAPHE, "cost"),
+    b("cout_comparaison", k("cost_comparison_periods_title"), Some(k("cost_comparison_periods_subtitle")), false),
     // 25 Notifications
     b("notif_identifiants", k("credential_expiry_notifications_title"), Some(k("credential_expiry_notifications_subtitle")), false),
     b("notif_epuise", k("quota_depleted_title"), Some(k("session_quota_notifications_subtitle")), false),

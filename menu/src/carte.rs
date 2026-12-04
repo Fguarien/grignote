@@ -623,6 +623,7 @@ pub struct Config {
     pub cout_periode: String,
     /// Graphe du sous-menu : jetons plutôt que coût.
     pub cout_jetons: bool,
+    pub cout_comparaison: bool,
     pub masques: Vec<String>,
     pub ordre: Vec<String>,
     pub cout_exclus: Vec<String>,
@@ -631,7 +632,7 @@ pub struct Config {
 }
 impl Default for Config {
     fn default() -> Self {
-        Config { usd: false, taux: 1.0, rempl_utilise: false, marqueurs: false, glob: (None, None), surcharges: vec![], accents: vec![], fenetres_masquees: vec![], metriques: vec![], jours_ouvres: None, ticks: 1, changelog: false, rythme: true, horloge: false, masquer_infos: false, credits: true, survol: true, compacte: false, cout: true, cout_sous_menu: true, cout_jours: 30, cout_periode: "30".into(), cout_jetons: false, masques: vec![], ordre: vec![], cout_exclus: vec![], decalage: 0 }
+        Config { usd: false, taux: 1.0, rempl_utilise: false, marqueurs: false, glob: (None, None), surcharges: vec![], accents: vec![], fenetres_masquees: vec![], metriques: vec![], jours_ouvres: None, ticks: 1, changelog: false, rythme: true, horloge: false, masquer_infos: false, credits: true, survol: true, compacte: false, cout: true, cout_sous_menu: true, cout_jours: 30, cout_periode: "30".into(), cout_jetons: false, cout_comparaison: false, masques: vec![], ordre: vec![], cout_exclus: vec![], decalage: 0 }
     }
 }
 /// Réglages (`Valeurs`) → instantané lu par les cartes : pur, donc testable ; `mac.rs` ne fait que l'appeler.
@@ -660,21 +661,39 @@ pub fn config_depuis(v: &crate::reglages::Valeurs, taux: f64, decalage: i64) -> 
         cout_jours: v.texte("cout_jours").parse().unwrap_or(30),
         cout_periode: v.texte("cout_jours"),
         cout_jetons: v.texte("cout_graphe_mode") == "tokens",
+        cout_comparaison: v.bool("cout_comparaison"),
         masques: v.liste("masques_locaux"),
         ordre: v.liste("ordre_local"),
         cout_exclus: v.liste("cout_exclus"),
         decalage,
     }
 }
+#[cfg(not(test))]
 static CONFIG: std::sync::RwLock<Option<Config>> = std::sync::RwLock::new(None);
+// En test, chaque test tourne dans son fil : la configuration y est locale au fil (sinon deux tests
+// qui la posent se marchent dessus).
+#[cfg(test)]
+thread_local! {
+    static CONFIG_FIL: std::cell::RefCell<Option<Config>> = const { std::cell::RefCell::new(None) };
+}
+#[cfg(not(test))]
 pub fn config() -> Config {
     CONFIG.read().unwrap().clone().unwrap_or_default()
+}
+#[cfg(test)]
+pub fn config() -> Config {
+    CONFIG_FIL.with(|c| c.borrow().clone().unwrap_or_default())
 }
 /// Survol des cartes actif (réglage « Mettre les cartes en surbrillance au survol »).
 pub static SURVOL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 pub fn poser_config(c: Config) {
     SURVOL.store(c.survol, std::sync::atomic::Ordering::Relaxed);
-    *CONFIG.write().unwrap() = Some(c);
+    #[cfg(not(test))]
+    {
+        *CONFIG.write().unwrap() = Some(c);
+    }
+    #[cfg(test)]
+    CONFIG_FIL.with(|x| *x.borrow_mut() = Some(c));
 }
 /// « 14:30 » à l'heure locale (décalage de la configuration).
 pub fn heure_locale(t: i64) -> String {
@@ -1401,7 +1420,34 @@ pub fn est_hebdo(libelle: &str) -> bool {
 }
 
 /// Section « Coût » (élément de menu à part, avec chevron et sous-menu d'historique).
+#[cfg(test)]
 pub fn cout(p: &Fournisseur) -> Vue {
+    cout_avec(p, None)
+}
+
+/// Totaux courts « 7 / 30 / 90 jours » de CodexBar (`comparisonSummaries`) : seulement ceux qui tiennent
+/// strictement dans la fenêtre d'historique choisie, calculés sur la même série quotidienne.
+pub fn lignes_comparaison(p: &Fournisseur, d: &Donnees, cfg: &Config) -> Vec<String> {
+    let longueur = |c: &Config| serie_historique(Some(p), d, &Config { cout_periode: c.cout_periode.clone(), ..c.clone() }).len();
+    let fenetre = longueur(cfg);
+    let tout = Config { cout_periode: "tout".into(), cout_jetons: false, ..cfg.clone() };
+    let couts = serie_historique(Some(p), d, &tout);
+    let jet = d.usage.as_ref().map(|_| serie_historique(Some(p), d, &Config { cout_jetons: true, ..tout.clone() }));
+    [7usize, 30, 90]
+        .into_iter()
+        .filter(|n| *n < fenetre)
+        .map(|n| {
+            let somme = |s: &[(String, f64)]| s[s.len().saturating_sub(n)..].iter().map(|x| x.1).sum::<f64>();
+            let cout = eur(somme(&couts));
+            match jet.as_deref().map(somme).filter(|j| *j > 0.0) {
+                Some(j) => format!("{n} derniers jours : {cout} · {} jetons", jetons(j)),
+                None => format!("{n} derniers jours : {cout}"),
+            }
+        })
+        .collect()
+}
+
+pub fn cout_avec(p: &Fournisseur, d: Option<&Donnees>) -> Vue {
     let mut ops = vec![];
     let yt = 25.0;
     ops.push(texte_op(PAD, yt, "Coût", 13.0, 0.3, c(Base::Label), Align::G));
@@ -1416,6 +1462,13 @@ pub fn cout(p: &Fournisseur) -> Vue {
     ops.push(texte_op(PAD, yt + 20.0, aj, 11.0, 0.0, c(Base::Label), Align::G));
     ops.push(texte_op(PAD, yt + 39.5, t30, 11.0, 0.0, c(Base::Label), Align::G));
     let mut y = yt + 39.5;
+    let cfg = config();
+    if let Some(d) = d.filter(|_| cfg.cout_comparaison) {
+        for l in lignes_comparaison(p, d, &cfg) {
+            y += 19.5;
+            ops.push(texte_op(PAD, y, l, 11.0, 0.0, c(Base::Label), Align::G));
+        }
+    }
     if let Some(fa) = p.facture_30j {
         y += 19.5;
         ops.push(texte_op(PAD, y, format!("Facturé sur 30 jours : {}", eur(fa)), 11.0, 0.0, c(Base::Label), Align::G));
@@ -1842,6 +1895,31 @@ mod tests {
         assert!(t(&historique(Some(claude), &d)).iter().any(|x| x.starts_with("Historique des jetons")));
         poser_config(cfg("1", false));
         assert!(t(&historique(Some(claude), &d)).iter().any(|x| x.starts_with("Historique des coûts")));
+        poser_config(Config::default());
+    }
+    #[test]
+    fn periodes_de_comparaison_selon_le_reglage_et_la_fenetre() {
+        let jours: Vec<serde_json::Value> = (1..=10).map(|j| serde_json::json!({"jour": format!("2026-12-{j:02}"), "jetons": 100 * j, "par_fournisseur": {"claude": {"eur": j as f64, "jetons": 10 * j, "requetes": 1}}})).collect();
+        let per = serde_json::json!({"debut": "2026-12-01", "fin": "2026-12-10", "eur": 1.0, "total_eur": 1.0, "jetons": 1, "couverture": {"jours": 10, "sur": 10}, "abonnements": {"avec_depense": 1, "total": 1}, "tarification": {"tarifes": 1, "estimes": 0, "non_tarifes": 0, "non_mesures": 0}, "par_fournisseur": [], "par_modele": []});
+        let d = analyser(&serde_json::json!({"fournisseurs": [{"id": "claude", "nom": "Claude", "categorie": "tokens", "conso": {}, "fenetres": []}],
+            "usage": {"periodes": {"tout": per}, "jours": jours}}));
+        let p = &d.fournisseurs[0];
+        let cfg = |periode: &str, on: bool| Config { cout_periode: periode.into(), cout_comparaison: on, ..Config::default() };
+        let t = |v: &Vue| v.ops.iter().filter_map(|o| if let Op::Texte { t, .. } = o { Some(t.clone()) } else { None }).collect::<Vec<_>>();
+        // Fenêtre de 10 jours : seul « 7 jours » tient strictement dedans (4 + … + 10 = 49).
+        let l = lignes_comparaison(p, &d, &cfg("tout", true));
+        assert_eq!(l.len(), 1);
+        assert!(l[0].starts_with("7 derniers jours : 49,00") && l[0].contains("490 jetons"), "{l:?}");
+        // Fenêtre de 7 jours : rien ne tient strictement dedans.
+        assert!(lignes_comparaison(p, &d, &cfg("7", true)).is_empty());
+        // Le réglage commande l'affichage dans la carte Coût.
+        poser_config(cfg("tout", false));
+        assert!(!t(&cout_avec(p, Some(&d))).iter().any(|x| x.starts_with("7 derniers jours")));
+        let h_sans = cout_avec(p, Some(&d)).h;
+        poser_config(cfg("tout", true));
+        let avec = cout_avec(p, Some(&d));
+        assert!(t(&avec).iter().any(|x| x.starts_with("7 derniers jours")));
+        assert!((avec.h - h_sans - 19.5).abs() < 1e-9, "une ligne de plus");
         poser_config(Config::default());
     }
     #[test]

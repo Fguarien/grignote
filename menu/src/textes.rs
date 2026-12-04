@@ -127,6 +127,8 @@ pub static TEXTES: &[(&str, &str, &str)] = &[
     ("confetti_option_off", "Off", "Désactivé"),
     ("confetti_option_session", "Session resets", "Réinitialisations de session"),
     ("confetti_option_weekly", "Weekly resets", "Réinitialisations hebdomadaires"),
+    ("cost_comparison_periods_subtitle", "Add 7, 30, and 90-day totals when they fit inside the selected history window. These totals reuse the same local scan.", "Ajoute les totaux sur 7, 30 et 90 jours quand ils tiennent dans la fenêtre d'historique choisie. Ils réutilisent le même relevé."),
+    ("cost_comparison_periods_title", "Show shorter comparison periods", "Afficher des périodes de comparaison plus courtes"),
     ("cost_history_window_help", "Sets how many days of local usage logs appear in the menu.", "Définit le nombre de jours de journaux d'utilisation locaux affichés dans le menu."),
     ("cost_history_window_title", "History window", "Fenêtre d'historique"),
     ("cost_summary_style_both", "Inline + submenu", "Les deux"),

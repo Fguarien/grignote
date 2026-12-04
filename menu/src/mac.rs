@@ -273,7 +273,7 @@ fn maj_vues() {
             let _ = &cfg;
             let (vue, fiche) = carte::contenu(&vis, d, sel, now, en_cours);
             let h = vue.h;
-            let cout = fiche.map(|p| (carte::cout(p), carte::historique(Some(p), d)));
+            let cout = fiche.map(|p| (carte::cout_avec(p, Some(d)), carte::historique(Some(p), d)));
             (vue, cout, h)
         }
         None => {
@@ -373,7 +373,7 @@ fn synchroniser_items(d: Option<&carte::Donnees>, v: &Valeurs, now: i64, en_cour
         m1(e.it_corps as Id, "setView:", e.v_corps as Id);
         let (visible, sous_menu) = crate::effets::plan_cout(cfg.cout, cfg.cout_sous_menu, true);
         if visible {
-            dessin::remplacer(e.v_cout as Id, carte::cout(p));
+            dessin::remplacer(e.v_cout as Id, carte::cout_avec(p, Some(d)));
             send!((), e.it_cout as Id, "setHidden:", bool: false);
             if sous_menu {
                 let sous = alloc_init("NSMenu");
@@ -1594,7 +1594,7 @@ pub fn capture(args: &[String]) -> Result<(), String> {
                 };
                 if let Some(p) = fiche {
                     v.push(carte::carte(p, &d, now, false));
-                    v.push(carte::cout(p));
+                    v.push(carte::cout_avec(p, Some(&d)));
                 }
                 v.push(carte::actions_apercu(env!("CARGO_PKG_VERSION"), false));
                 let vue = dessin::empiler(v, carte::LARGEUR, fond(sombre));
