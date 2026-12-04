@@ -39,6 +39,7 @@ struct Etat {
     recherche: String,
     barre_cachee: bool,
     champ_hex: usize,
+    jour: Option<usize>,
     accent_id: String,
     defil: f64,
     defil_barre: f64,
@@ -53,7 +54,7 @@ struct Etat {
     en_cours: bool,
 }
 static ETAT: Mutex<Etat> =
-    Mutex::new(Etat { donnees: None, erreur: None, item: 0, menu: 0, ctl: 0, fenetre: 0, fenetre_vue: 0, it_corps: 0, v_corps: 0, it_cout: 0, v_cout: 0, it_refresh: 0, h_corps: 0.0, sonde: 0, volet: Volet::Reglage(0), hist: Vec::new(), hist_i: 0, recherche: String::new(), barre_cachee: false, champ_hex: 0, accent_id: String::new(), defil: 0.0, defil_barre: 0.0, defil_max: 0.0, barre_max: 0.0, champ: 0, dernier_menu: 0, statuts: Vec::new(), it_statut: 0, dernier_statut: 0, dernier_releve: 0, en_cours: false });
+    Mutex::new(Etat { donnees: None, erreur: None, item: 0, menu: 0, ctl: 0, fenetre: 0, fenetre_vue: 0, it_corps: 0, v_corps: 0, it_cout: 0, v_cout: 0, it_refresh: 0, h_corps: 0.0, sonde: 0, volet: Volet::Reglage(0), hist: Vec::new(), hist_i: 0, recherche: String::new(), barre_cachee: false, champ_hex: 0, jour: None, accent_id: String::new(), defil: 0.0, defil_barre: 0.0, defil_max: 0.0, barre_max: 0.0, champ: 0, dernier_menu: 0, statuts: Vec::new(), it_statut: 0, dernier_statut: 0, dernier_releve: 0, en_cours: false });
 
 pub fn maintenant() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
@@ -239,7 +240,8 @@ fn maj_vues() {
             let sel = vis.iter().position(|p| p.id == choisi).map(|i| i + 1).unwrap_or(0);
             let source = if v.texte("source_icone") == "selection" { vis.iter().find(|p| p.id == choisi).copied().or_else(|| carte::pour_icone(&vis)) } else { carte::pour_icone(&vis) };
             if let Some(p) = source {
-                let (h, b) = carte::voies(p);
+                let fens: Vec<String> = p.fenetres.iter().map(|w| w.libelle.clone()).collect();
+                let (h, b) = carte::voies_avec(p, reglages::metrique_index(&v.liste("metrique_fenetre"), &p.id, &fens));
                 let utilise = v.bool("icone_utilise");
                 let inv = |x: Option<f64>| if utilise { x.map(|v| 100.0 - v) } else { x };
                 icone = carte::icone_barre(inv(h), inv(b), d.fraiche);
@@ -374,28 +376,7 @@ fn systeme_faible_conso() -> bool {
 fn appliquer_config() {
     let v = vals();
     let taux = ETAT.lock().unwrap().donnees.as_ref().map(|d| d.usd_par_eur).filter(|t| *t > 0.0).unwrap_or(1.0);
-    carte::poser_config(carte::Config {
-        usd: v.texte("devise") == "usd",
-        taux,
-        rempl_utilise: v.texte("remplissage") == "utilise",
-        marqueurs: v.bool("marqueurs_alerte"),
-        glob: reglages::seuils(&v),
-        surcharges: reglages::lire_surcharges(&v.liste("alertes_fenetres")),
-        accents: reglages::lire_accents(&v.liste("accents_locaux")),
-        rythme: v.bool("afficher_rythme"),
-        horloge: v.texte("heures_remise") == "heure",
-        masquer_infos: v.bool("masquer_infos"),
-        credits: v.bool("afficher_credits"),
-        survol: v.bool("survol_cartes"),
-        compacte: v.texte("vue_apercu") == "compacte",
-        cout: v.bool("cout_suivi"),
-        cout_sous_menu: v.texte("cout_style") == "les_deux",
-        cout_jours: v.texte("cout_jours").parse().unwrap_or(30),
-        masques: v.liste("masques_locaux"),
-        ordre: v.liste("ordre_local"),
-        cout_exclus: v.liste("cout_exclus"),
-        decalage: send!(isize, m0(cls("NSTimeZone"), "localTimeZone"), "secondsFromGMT") as i64,
-    });
+    carte::poser_config(carte::config_depuis(&v, taux, send!(isize, m0(cls("NSTimeZone"), "localTimeZone"), "secondsFromGMT") as i64));
 }
 
 // ───────────────────────────── fenêtre Réglages ─────────────────────────────
@@ -409,10 +390,11 @@ fn provs() -> Vec<reglages::Prov> {
 fn rendre_reglages(dessiner_recherche: bool) -> fenetre::Rendu {
     let v = vals();
     let ps = provs();
-    let (volet, rech, defil, defil_barre, reculer, avancer, bvis) = {
+    let (volet, rech, defil, defil_barre, reculer, avancer, bvis, jour) = {
         let s = ETAT.lock().unwrap();
-        (s.volet, s.recherche.clone(), s.defil, s.defil_barre, s.hist_i > 0, s.hist_i + 1 < s.hist.len(), !s.barre_cachee)
+        (s.volet, s.recherche.clone(), s.defil, s.defil_barre, s.hist_i > 0, s.hist_i + 1 < s.hist.len(), !s.barre_cachee, s.jour)
     };
+    let tableau = ETAT.lock().unwrap().donnees.as_ref().and_then(|d| crate::tableau::tableau(d, &v.texte("depenses_periode"), &v.liste("cout_exclus")));
     let brut = crate::relais::DERNIER.lock().unwrap().clone();
     let relais = if brut.is_empty() { brut } else { crate::erreurs::nettoyer(&brut, v.langue(systeme_fr()) == reglages::Lang::Fr) };
     let (jours, sources, jeton) = {
@@ -441,6 +423,8 @@ fn rendre_reglages(dessiner_recherche: bool) -> fenetre::Rendu {
         peut_reculer: reculer,
         peut_avancer: avancer,
         barre_visible: bvis,
+        tableau: tableau.as_ref(),
+        jour,
         jours: &jours,
         jeton_apercu: &jeton,
         sources: &sources,
@@ -460,7 +444,7 @@ fn bande_pour(d: &carte::Donnees, v: &Valeurs) -> Option<(bool, String, Option<b
     let source = if v.texte("source_icone") == "selection" { vis.iter().find(|p| p.id == choisi).copied().or_else(|| carte::pour_icone(&vis)) } else { carte::pour_icone(&vis) };
     let voulu = v.texte("barre_fournisseur");
     let p = vis.iter().find(|p| p.id == voulu).copied().or(source)?;
-    let cx = reglages::ContexteBande { utilise: v.bool("icone_utilise"), rythme_signe_deficit: v.texte("signe_rythme") == "deficit", now: maintenant(), cout_fenetre: p.j30 };
+    let cx = reglages::ContexteBande { utilise: v.bool("icone_utilise"), rythme_signe_deficit: v.texte("signe_rythme") == "deficit", now: maintenant(), cout_fenetre: p.j30, metrique: reglages::metrique_index(&v.liste("metrique_fenetre"), &p.id, &p.fenetres.iter().map(|w| w.libelle.clone()).collect::<Vec<_>>()) };
     let (icone, texte) = reglages::bande_texte(&reglages::bande(v), p, &cx);
     let deficit = p.fenetres.first().and_then(|w| w.ecart).map(|e| e > 0.0);
     Some((icone, texte, deficit))
@@ -517,6 +501,11 @@ fn ouvrir_reglages() {
     s.fenetre_vue = vue as usize;
     s.champ = champ as usize;
     send!((), champ, "setHidden:", bool: s.barre_cachee);
+}
+
+fn tableau_courant() -> Option<crate::tableau::Tableau> {
+    let v = vals();
+    ETAT.lock().unwrap().donnees.as_ref().and_then(|d| crate::tableau::tableau(d, &v.texte("depenses_periode"), &v.liste("cout_exclus")))
 }
 
 fn redessiner_reglages() {
@@ -675,11 +664,16 @@ extern "C" fn recherche_changee(_: Id, _: Sel, notif: Id) {
 
 /// Écrit une valeur d'état hors catalogue (liste, tri…) ou du catalogue ; effets compris.
 fn poser(cle: &str, valeur: &str) {
+    if cle == "jour_choisi" {
+        ETAT.lock().unwrap().jour = valeur.parse().ok();
+        redessiner_reglages();
+        return;
+    }
     if cle == "alerte_val" {
         poser_alerte_val(valeur);
         return;
     }
-    const LIBRES: [&str; 9] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus", "alertes_fenetres", "accents_locaux"];
+    const LIBRES: [&str; 11] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre"];
     if LIBRES.contains(&cle) {
         Defauts.ecrire(cle, valeur);
     } else if !reglages::ecrire(&mut Defauts, cle, valeur) {
@@ -697,6 +691,9 @@ fn apres_changement(cle: &str) {
     appliquer_config();
     if cle == "langue" {
         ETAT.lock().unwrap().menu = 0; // pied de menu à retraduire : nouveau NSMenu
+    }
+    if cle == "depenses_periode" {
+        ETAT.lock().unwrap().jour = None;
     }
     if cle == "statut_fournisseurs" {
         statut_maj();
@@ -863,6 +860,16 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
         }
         Zone::Bascule(id) => {
             let id = id as usize;
+            if id >= reglages::B_FEN as usize {
+                let k = id - reglages::B_FEN as usize;
+                let ps = provs();
+                if let Some((prov, (nom, _))) = ps.get(k / 16).and_then(|x| x.fenetres.get(k % 16).map(|f| (x, f))) {
+                    let mut l = v.liste("fenetres_masquees");
+                    reglages::basculer_masque(&mut l, &format!("{}|{}", prov.id, nom));
+                    liste_ecrire("fenetres_masquees", &l);
+                }
+                return;
+            }
             if id >= reglages::B_SOURCE as usize {
                 let sources: Vec<String> = ETAT.lock().unwrap().donnees.as_ref().map(|d| carte::tous(d).iter().filter(|p| p.aujourdhui + p.j30 > 0.0).map(|p| p.id.clone()).collect()).unwrap_or_default();
                 if let Some(pid) = sources.get(id - reglages::B_SOURCE as usize) {
@@ -915,6 +922,16 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
             redessiner_reglages();
             return;
         }
+        Zone::Metrique(p, k) => {
+            let ps = provs();
+            if let Some(prov) = ps.get(p as usize) {
+                let mut l = v.liste("metrique_fenetre");
+                let nom = (k > 0).then(|| prov.fenetres.get(k as usize - 1).map(|f| f.0.clone())).flatten();
+                reglages::poser_metrique(&mut l, &prov.id, nom.as_deref());
+                liste_ecrire("metrique_fenetre", &l);
+            }
+            return;
+        }
         Zone::Alerte(p, w, mode) => {
             let ps = provs();
             if let Some((prov, (nom, _))) = ps.get(p as usize).and_then(|x| x.fenetres.get(w as usize).map(|f| (x, f))) {
@@ -949,6 +966,30 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
         Zone::AccentRaz(p) => {
             if let Some(prov) = provs().get(p as usize) {
                 poser_accent(&prov.id.clone(), None);
+            }
+            return;
+        }
+        Zone::Jour(i) => {
+            ETAT.lock().unwrap().jour = Some(i as usize);
+            redessiner_reglages();
+            return;
+        }
+        Zone::JourNav(d) => {
+            let t = tableau_courant();
+            if let Some(t) = t {
+                let cur = ETAT.lock().unwrap().jour;
+                ETAT.lock().unwrap().jour = Some(crate::tableau::jour_voisin(cur, t.jours.len(), d as i64));
+                redessiner_reglages();
+            }
+            return;
+        }
+        Zone::JourMenu => {
+            if let Some(t) = tableau_courant() {
+                let fr = lang() == reglages::Lang::Fr;
+                let n = t.jours.len();
+                let cur = ETAT.lock().unwrap().jour.unwrap_or(n.saturating_sub(1));
+                let items: Vec<(String, String, bool)> = t.jours.iter().enumerate().rev().map(|(i, j)| (crate::tableau::date_courte(&j.jour, fr), format!("jour_choisi={i}"), i == cur)).collect();
+                menu_local(vue, carte::r(zone.x - 40.0, zone.y, zone.w, zone.h), &items);
             }
             return;
         }
@@ -1001,6 +1042,13 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
                         reglages::deplacer(&mut ordre, &p.id, delta);
                         liste_ecrire("ordre_local", &ordre);
                         return;
+                    }
+                }
+                x if (reglages::L_PROV_FEN_RAZ..reglages::L_PROV_FEN_RAZ + 100).contains(&x) => {
+                    if let Some(prov) = provs().get((x - reglages::L_PROV_FEN_RAZ) as usize) {
+                        let mut l = vals().liste("fenetres_masquees");
+                        l.retain(|e| !e.starts_with(&format!("{}|", prov.id)));
+                        liste_ecrire("fenetres_masquees", &l);
                     }
                 }
                 x if (reglages::L_PROV_OUVRIR..reglages::L_PROV_OUVRIR + 100).contains(&x) => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres/fournisseurs")),
@@ -1310,7 +1358,7 @@ fn autotest_reglages() {
     let d1 = ETAT.lock().unwrap().defil;
     j("navigation arrière + défilement", v_retour == Volet::Reglage(3) && d1 > 0.0 && d1 <= max, format!("{v_retour:?} défil {d1:.0}/{max:.0}"));
     ETAT.lock().unwrap().recherche = "notif".into();
-    let (volets, _) = fenetre::filtrer(&reglages::Ctx { lang: lang(), v: &vals(), provs: &provs(), volet: Volet::Reglage(0), recherche: "notif", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "", build: "", peut_reculer: false, peut_avancer: false, barre_visible: true, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: false });
+    let (volets, _) = fenetre::filtrer(&reglages::Ctx { lang: lang(), v: &vals(), provs: &provs(), volet: Volet::Reglage(0), recherche: "notif", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "", build: "", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: false });
     ETAT.lock().unwrap().recherche.clear();
     j("recherche filtre les volets", volets == vec![2], format!("{volets:?}"));
     // Remplissage utilisé, survol, masquage des infos : effet sur le contenu du menu.
@@ -1406,12 +1454,16 @@ pub fn capture(args: &[String]) -> Result<(), String> {
             let ps = carte::provs_reglages(Some(&d), &cfg_cap, now);
             let sources: Vec<(String, String)> = carte::tous(&d).iter().filter(|p| p.aujourdhui + p.j30 > 0.0).map(|p| (p.id.clone(), p.nom.clone())).collect();
             let jours = carte::jours_depenses(&d, &[]);
-            let cx = reglages::Ctx { lang: reglages::Lang::Fr, v: &v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "claude, grok : relevé il y a 2 min", version: env!("CARGO_PKG_VERSION"), build: env!("CARGO_PKG_VERSION"), peut_reculer: true, peut_avancer: false, barre_visible: true, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
+            let tab = crate::tableau::tableau(&d, "30j", &[]);
+            let cx = reglages::Ctx { lang: reglages::Lang::Fr, v: &v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "claude, grok : relevé il y a 2 min", version: env!("CARGO_PKG_VERSION"), build: env!("CARGO_PKG_VERSION"), peut_reculer: true, peut_avancer: false, barre_visible: true, tableau: tab.as_ref(), jour: None, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
             fenetre::rendre(&cx).vue
         };
         let mut cas: Vec<(String, Volet, &str, f64)> = (0..reglages::VOLETS.len()).map(|i| (format!("reglages-{i}"), Volet::Reglage(i as u8), "", 0.0)).collect();
         cas.push(("reglages-3-bas".to_string(), Volet::Reglage(3), "", 600.0));
         cas.push(("reglages-fournisseur".into(), Volet::Fournisseur(0), "", 0.0));
+        cas.push(("reglages-1-milieu".into(), Volet::Reglage(1), "", 760.0));
+        cas.push(("reglages-1-bas".into(), Volet::Reglage(1), "", 1500.0));
+        cas.push(("reglages-1-fin".into(), Volet::Reglage(1), "", 3000.0));
         cas.push(("reglages-fournisseur-bas".into(), Volet::Fournisseur(3), "", 2000.0));
         cas.push(("reglages-recherche".into(), Volet::Reglage(0), "cl", 0.0));
         for (nom_cas, volet, rech, defil) in cas {
