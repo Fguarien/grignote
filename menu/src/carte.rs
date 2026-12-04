@@ -78,6 +78,7 @@ pub enum Zone {
     Fournisseur(usize),
     Apercu,
     Tableau,
+    Partager,
     Volet(u8),
     Bascule(u16),
     Lien(u16),
@@ -968,6 +969,45 @@ pub fn carte_vide(message: &str) -> Vue {
     Vue { h: 60.5, ops, zones: vec![] }
 }
 
+fn decaler(o: Op, dy: f64) -> Op {
+    match o {
+        Op::Texte { x, y, t, taille, poids, coul, align } => Op::Texte { x, y: y + dy, t, taille, poids, coul, align },
+        Op::Jauge { r: q, piste, plein, frac, contour, marques } => Op::Jauge { r: R { y: q.y + dy, ..q }, piste, plein, frac, contour, marques },
+        Op::Rect { r: q, rayon, coul } => Op::Rect { r: R { y: q.y + dy, ..q }, rayon, coul },
+        Op::Icone { r: q, nom, coul } => Op::Icone { r: R { y: q.y + dy, ..q }, nom, coul },
+        Op::Ligne { x1, x2, y, coul } => Op::Ligne { x1, x2, y: y + dy, coul },
+    }
+}
+
+/// Empile des vues de haut en bas en une seule (ordres et zones décalés).
+pub fn empiler_vues(vs: Vec<Vue>) -> Vue {
+    let mut sortie = Vue::default();
+    for v in vs {
+        let dy = sortie.h;
+        sortie.ops.extend(v.ops.into_iter().map(|o| decaler(o, dy)));
+        sortie.zones.extend(v.zones.into_iter().map(|(q, z)| (R { y: q.y + dy, ..q }, z)));
+        sortie.h += v.h;
+    }
+    sortie
+}
+
+/// Contenu du premier élément du menu pour l'onglet `sel` (0 = Aperçu) : grille d'onglets, puis
+/// l'aperçu et la carte du fournisseur. Rend aussi le fournisseur dont le Coût s'affiche dessous.
+pub fn contenu<'a>(vis: &[&'a Fournisseur], d: &Donnees, sel: usize, now: i64, actualisation: bool) -> (Vue, Option<&'a Fournisseur>) {
+    let mut v = vec![commutateur(vis, sel)];
+    let fiche = if sel == 0 {
+        v.push(apercu(d));
+        v.push(partage_apercu());
+        plus_depensier(vis)
+    } else {
+        vis.get(sel - 1).copied()
+    };
+    if let Some(p) = fiche {
+        v.push(carte(p, d, now, actualisation));
+    }
+    (empiler_vues(v), fiche)
+}
+
 /// Lignes d'action natives, dans l'ordre de CodexBar : (symbole, titre, raccourci, grisé).
 /// (symbole SF, titre, raccourci, grisé)
 pub type LignePied = (Option<&'static str>, String, &'static str, bool);
@@ -994,7 +1034,7 @@ pub fn partage_apercu() -> Vue {
         texte_op(38.5, 18.0, "Partager l'instantané d'usage…", 13.0, 0.0, c(Base::Label), Align::G),
         Op::Ligne { x1: PAD, x2: LARGEUR - PAD, y: 35.5, coul: c(Base::Separateur) },
     ];
-    Vue { h: 36.0, ops, zones: vec![] }
+    Vue { h: 36.0, ops, zones: vec![(r(0.0, 0.0, LARGEUR, 36.0), Zone::Partager)] }
 }
 
 /// Aperçu des lignes natives pour la capture (le vrai menu a des NSMenuItem natifs).
@@ -1202,6 +1242,23 @@ mod tests {
         let vis = visibles(&d);
         assert_ne!(plus_depensier(&vis).map(|p| p.id.as_str()), Some(d.fournisseurs[1].id.as_str()));
         assert_eq!(entier(1234567.0), "1\u{a0}234\u{a0}567");
+    }
+
+    #[test]
+    fn contenu_en_une_vue() {
+        let d = analyser(&exemple());
+        let vis = visibles(&d);
+        let (a, f0) = contenu(&vis, &d, 0, 0, false);
+        let (b, f1) = contenu(&vis, &d, 1, 0, false);
+        assert!(f0.is_some() && f1.is_some());
+        assert!(a.h > b.h - 200.0 && a.h > 100.0);
+        // Zones décalées : le partage est sous l'aperçu, les onglets restent en haut.
+        let partage = a.zones.iter().find(|z| z.1 == Zone::Partager).unwrap();
+        assert!(partage.0.y > commutateur(&vis, 0).h);
+        assert!(a.zones.iter().filter(|z| matches!(z.1, Zone::Fournisseur(_) | Zone::Apercu)).count() == vis.len() + 1);
+        // La hauteur totale est la somme des parties.
+        let somme = commutateur(&vis, 1).h + carte(vis[0], &d, 0, false).h;
+        assert!((b.h - somme).abs() < 0.01);
     }
 
     #[test]
