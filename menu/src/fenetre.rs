@@ -4,6 +4,7 @@
 //! Sortie : ordres de dessin + zones cliquables, interprétés par `dessin.rs`.
 //! Design d'après CodexBar (Peter Steinberger, MIT).
 use crate::carte::{c, ca, r, Align, Base, Coul, Op, Vue, Zone, R};
+use crate::tableau::compact;
 use crate::reglages::*;
 
 /// Zone « popup du fournisseur de la bande » (hors catalogue).
@@ -213,10 +214,302 @@ impl<'a> Colonne<'a> {
         self.groupe(vec![Rang::Bouton { id: L_QUITTER, titre: self.t("quit_app_grignote"), sous: None, bouton: self.t("quit_button") }]);
     }
 
+    /// Fond de carte à hauteur inconnue : posé d'abord, redimensionné à la fin.
+    fn carte_debut(&mut self) -> (usize, f64) {
+        self.ops.push(Op::Rect { r: r(self.x0, self.y, self.w, 0.0), rayon: 12.0, coul: ca(Base::Label, 0.045) });
+        (self.ops.len() - 1, self.y)
+    }
+    fn carte_fin(&mut self, (i, y0): (usize, f64)) {
+        self.ops[i] = Op::Rect { r: r(self.x0, y0, self.w, self.y - y0), rayon: 12.0, coul: ca(Base::Label, 0.045) };
+    }
+    /// Contrôle segmenté d'un réglage à options (zones `Option`), `largeur` par cellule.
+    fn segments(&mut self, cle: &str, x: f64, y: f64, largeur: f64, taille: f64) {
+        if let Some((i, d)) = def(cle) {
+            if let Genre::Choix(o) = d.genre {
+                let actuel = self.cx.v.texte(d.cle);
+                self.ops.push(Op::Rect { r: r(x, y, largeur * o.len() as f64, 26.0), rayon: 7.0, coul: ca(Base::Label, 0.08) });
+                for (k, (val, cle_t)) in o.iter().enumerate() {
+                    let cell = r(x + largeur * k as f64, y, largeur, 26.0);
+                    if *val == actuel {
+                        self.ops.push(Op::Rect { r: r(cell.x + 2.0, cell.y + 2.0, largeur - 4.0, 22.0), rayon: 6.0, coul: ca(Base::Label, 0.14) });
+                    }
+                    self.ops.push(tx(cell.x + largeur / 2.0, cell.y + 13.0, self.t(cle_t), taille, 0.0, c(Base::Label), Align::C));
+                    self.zones.push((cell, Zone::Option(i as u16, k as u8)));
+                }
+            }
+        }
+    }
+    fn kpi(&mut self, x: f64, y: f64, libelle: &str, valeur: &str) {
+        self.ops.push(tx(x, y, libelle, 11.0, 0.0, c(Base::Secondaire), Align::G));
+        self.ops.push(tx(x, y + 22.0, valeur, 18.0, 0.4, c(Base::Label), Align::G));
+    }
+
     fn usage(&mut self) {
-        let t = self.t("Estimated spend");
-        self.titre(&t);
+        let fr = self.cx.lang == Lang::Fr;
+        let (x0, w) = (self.x0, self.w);
+        // En-tête : titre, aide, Actualiser.
+        self.ops.push(tx(x0 + 2.0, self.y + 16.0, self.t("Usage & Spend"), 20.0, 0.4, c(Base::Label), Align::G));
+        let rl = self.t("Refresh");
+        let bw = 36.0 + rl.chars().count() as f64 * 7.0;
+        let bouton = r(x0 + w - bw, self.y + 2.0, bw, 28.0);
+        self.ops.push(Op::Rect { r: bouton, rayon: 7.0, coul: ca(Base::Label, 0.1) });
+        self.ops.push(Op::Icone { r: r(bouton.x + 10.0, bouton.y + 7.0, 14.0, 14.0), nom: "sf:arrow.clockwise".into(), coul: c(Base::Label) });
+        self.ops.push(tx(bouton.x + 30.0, bouton.y + 14.0, rl, 13.0, 0.0, c(Base::Label), Align::G));
+        self.zones.push((bouton, Zone::Lien(L_ACTUALISER)));
+        self.y += 36.0;
+        self.ops.push(tx(x0 + 2.0, self.y + 4.0, self.t("Local estimated cost history across supported providers."), 11.0, 0.0, c(Base::Secondaire), Align::G));
+        self.y += 20.0;
+        self.segments("depenses_periode", x0, self.y, w / 3.0, 13.0);
+        self.y += 40.0;
         let exclus = self.cx.v.liste("cout_exclus");
+        let Some(t) = self.cx.tableau.filter(|t| !t.jours.is_empty() || t.total > 0.0 || !t.fournisseurs.is_empty()) else {
+            self.ops.push(tx(x0 + 2.0, self.y + 6.0, self.t("No usage yet"), 13.0, 0.0, c(Base::Secondaire), Align::G));
+            self.y += 36.0;
+            self.options_depenses(&exclus);
+            return;
+        };
+        // Échecs de relevé.
+        if t.echecs > 0 {
+            self.ops.push(Op::Rect { r: r(x0, self.y, w, 34.0), rayon: 8.0, coul: ca(Base::Rgb(1.0, 0.62, 0.04), 0.16) });
+            self.ops.push(Op::Icone { r: r(x0 + 12.0, self.y + 10.0, 14.0, 14.0), nom: "sf:exclamationmark.triangle.fill".into(), coul: c(Base::Rgb(1.0, 0.62, 0.04)) });
+            self.ops.push(tx(x0 + 34.0, self.y + 17.0, format!("{}: {}", self.t("Refresh failures"), t.echecs), 12.0, 0.4, c(Base::Rgb(1.0, 0.62, 0.04)), Align::G));
+            self.y += 48.0;
+        }
+        // Devise et couverture.
+        let devise = if self.cx.v.texte("devise") == "usd" { "USD" } else { "EUR" };
+        self.ops.push(tx(x0 + 2.0, self.y + 6.0, devise, 11.0, 0.3, c(Base::Secondaire), Align::G));
+        let couv = format!("{}: {} / {}", self.t("Coverage"), t.couverture.0, t.couverture.1);
+        let ligne = if t.partiel { format!("{} · {couv}", self.t("Partial estimate")) } else { couv };
+        self.ops.push(tx(x0 + 2.0, self.y + 24.0, ligne, 11.0, 0.0, c(Base::Secondaire), Align::G));
+        self.y += 50.0;
+        // Chiffres clés.
+        let col = w / 3.0;
+        self.kpi(x0 + 2.0, self.y, &self.t("Estimated spend"), &crate::carte::eur(t.total));
+        let jetons = t.jetons.filter(|j| *j > 0.0).map(|j| format!("{}{}", if t.partiel { "~" } else { "" }, compact(j))).unwrap_or_else(|| "—".into());
+        self.kpi(x0 + col, self.y, &self.t("Tracked tokens"), &jetons);
+        self.kpi(x0 + 2.0 * col, self.y, &self.t("Subscriptions"), &t.abonnements.to_string());
+        self.y += 52.0;
+        self.ops.push(Op::Ligne { x1: x0, x2: x0 + w, y: self.y, coul: c(Base::Separateur) });
+        self.y += 16.0;
+        // Jetons par nature.
+        let d = t.detail.unwrap_or([0.0; 5]);
+        let noms = ["Input", "Output", "Cache read", "Cache write", "Reasoning"];
+        for (n, nom) in noms.iter().enumerate() {
+            let (cx_, cy_) = (x0 + 2.0 + (n % 4) as f64 * (w / 4.0), self.y + (n / 4) as f64 * 46.0);
+            let v = if t.detail.is_some() { compact(d[n]) } else { "—".into() };
+            self.ops.push(tx(cx_, cy_, self.t(nom), 11.0, 0.0, c(Base::Secondaire), Align::G));
+            self.ops.push(tx(cx_, cy_ + 20.0, v, 13.0, 0.3, c(Base::Label), Align::G));
+        }
+        self.y += 46.0 * 2.0 - 6.0;
+        let statuts = format!("{} {} · {} {} · {} {} · {} {} · {}", self.t("Priced"), t.tarifes, self.t("Unpriced"), t.non_tarifes, self.t("Unmetered"), t.non_mesures, self.t("Estimated"), t.estimes, self.t("Metered and list-price"));
+        for l in couper(&statuts, w - 4.0, 11.0) {
+            self.ops.push(tx(x0 + 2.0, self.y + 4.0, l, 11.0, 0.0, c(Base::Secondaire), Align::G));
+            self.y += 15.0;
+        }
+        self.y += 16.0;
+        self.ventilation(t);
+        self.graphique_depenses(t, fr);
+        self.tableau_jours(t, fr);
+        self.options_depenses(&exclus);
+    }
+
+    /// Fournisseurs | Modèles : € et jetons, avec les modèles sous chaque fournisseur.
+    fn ventilation(&mut self, t: &crate::tableau::Tableau) {
+        let (x0, w) = (self.x0, self.w);
+        let carte = self.carte_debut();
+        self.y += 12.0;
+        self.segments("depenses_ventilation", x0 + 12.0, self.y, 80.0, 12.0);
+        self.y += 40.0;
+        let vue = self.cx.v.texte("depenses_ventilation");
+        let mut n = 0;
+        let max = 14;
+        if vue == "modeles" {
+            if t.modeles.is_empty() {
+                self.ops.push(tx(x0 + 14.0, self.y + 6.0, self.t("No model-level history"), 12.0, 0.0, c(Base::Secondaire), Align::G));
+                self.y += 28.0;
+            }
+            for m in t.modeles.iter().take(max) {
+                self.ops.push(tx(x0 + 14.0, self.y + 6.0, m.modele.clone(), 13.0, 0.3, c(Base::Label), Align::G));
+                self.ops.push(tx(x0 + 14.0, self.y + 22.0, m.fournisseur.clone(), 11.0, 0.0, c(Base::Secondaire), Align::G));
+                let d = format!("{} · {} {}", crate::carte::eur(m.eur), compact(m.jetons), self.t("tokens"));
+                self.ops.push(tx(x0 + w - 14.0, self.y + 6.0, d, 12.0, 0.0, c(Base::Label), Align::D));
+                if m.requetes > 0.0 {
+                    self.ops.push(tx(x0 + w - 14.0, self.y + 22.0, format!("{} {}", compact(m.requetes), self.t("Requests").to_lowercase()), 11.0, 0.0, c(Base::Secondaire), Align::D));
+                }
+                self.y += 38.0;
+                n += 1;
+            }
+            if t.modeles.len() > n {
+                self.ops.push(tx(x0 + 14.0, self.y + 4.0, format!("+ {}", t.modeles.len() - n), 11.0, 0.0, c(Base::Secondaire), Align::G));
+                self.y += 22.0;
+            }
+        } else {
+            for p in t.fournisseurs.iter().take(max) {
+                let coul = p.couleur.unwrap_or_else(|| crate::carte::couleur_marque(&p.id));
+                self.ops.push(Op::Icone { r: r(x0 + 14.0, self.y - 2.0, 16.0, 16.0), nom: crate::carte::nom_icone(&p.id), coul });
+                self.ops.push(tx(x0 + 38.0, self.y + 6.0, p.nom.clone(), 13.0, 0.4, c(Base::Label), Align::G));
+                let tok = if p.jetons > 0.0 { format!(" · {} {}", compact(p.jetons), self.t("tokens")) } else { String::new() };
+                self.ops.push(tx(x0 + w - 14.0, self.y + 6.0, format!("{}{tok}", crate::carte::eur(p.eur)), 12.0, 0.0, c(Base::Label), Align::D));
+                self.y += 24.0;
+                for m in t.modeles.iter().filter(|m| m.fournisseur_id == p.id).take(4) {
+                    self.ops.push(tx(x0 + 38.0, self.y + 4.0, m.modele.clone(), 11.0, 0.0, c(Base::Secondaire), Align::G));
+                    self.ops.push(tx(x0 + w - 14.0, self.y + 4.0, format!("{} · {} {}", crate::carte::eur(m.eur), compact(m.jetons), self.t("tokens")), 11.0, 0.0, c(Base::Secondaire), Align::D));
+                    self.y += 20.0;
+                }
+                self.y += 8.0;
+                n += 1;
+            }
+            if t.fournisseurs.len() > n {
+                self.ops.push(tx(x0 + 14.0, self.y + 4.0, format!("+ {}", t.fournisseurs.len() - n), 11.0, 0.0, c(Base::Secondaire), Align::G));
+                self.y += 22.0;
+            }
+        }
+        self.y += 6.0;
+        self.carte_fin(carte);
+        self.y += 18.0;
+    }
+
+    /// Dépenses estimées : barres par jour (empilées par fournisseur), jour choisi et sa ventilation.
+    fn graphique_depenses(&mut self, t: &crate::tableau::Tableau, fr: bool) {
+        use crate::tableau::{date_courte, jour_axe};
+        let (x0, w) = (self.x0, self.w);
+        let carte = self.carte_debut();
+        self.y += 16.0;
+        self.ops.push(tx(x0 + 14.0, self.y + 4.0, self.t("Estimated spend"), 14.0, 0.5, c(Base::Label), Align::G));
+        self.y += 24.0;
+        if t.jours.is_empty() {
+            self.ops.push(tx(x0 + 14.0, self.y + 6.0, self.t("No usage yet"), 12.0, 0.0, c(Base::Secondaire), Align::G));
+            self.y += 34.0;
+            self.carte_fin(carte);
+            self.y += 18.0;
+            return;
+        }
+        let plage = format!("{} – {} · {}", date_courte(&t.debut, fr), date_courte(&t.fin, fr), self.t("Daily"));
+        self.ops.push(tx(x0 + 14.0, self.y + 4.0, plage, 11.0, 0.0, c(Base::Secondaire), Align::G));
+        self.y += 22.0;
+        self.ops.push(tx(x0 + 14.0, self.y + 4.0, self.t("Click a bar to explore. Use the menu below for exact amounts."), 11.0, 0.0, c(Base::Secondaire), Align::G));
+        self.y += 24.0;
+        let rec = self.t("Recorded spend");
+        let somme: f64 = t.jours.iter().map(|j| j.total).sum();
+        self.ops.push(tx(x0 + 14.0, self.y + 4.0, rec.clone(), 11.0, 0.0, c(Base::Secondaire), Align::G));
+        self.ops.push(tx(x0 + 14.0 + rec.chars().count() as f64 * 5.8 + 10.0, self.y + 4.0, crate::carte::eur(somme), 13.0, 0.5, c(Base::Label), Align::G));
+        if let Some((j, v)) = t.max_jour() {
+            self.y += 20.0;
+            self.ops.push(tx(x0 + 14.0, self.y + 4.0, self.t("Highest recorded spend"), 11.0, 0.0, c(Base::Secondaire), Align::G));
+            let l = self.t("Highest recorded spend");
+            self.ops.push(tx(x0 + 14.0 + l.chars().count() as f64 * 5.8 + 10.0, self.y + 4.0, format!("{} · {}", date_courte(j, fr), crate::carte::eur(v)), 12.0, 0.4, c(Base::Label), Align::G));
+        }
+        self.y += 24.0;
+        // Graphique.
+        let (gx, gh) = (x0 + 64.0, 140.0);
+        let gw = w - 64.0 - 16.0;
+        let gy = self.y;
+        let max = t.jours.iter().map(|j| j.total).fold(0.0, f64::max).max(0.01);
+        for (n, frac) in [1.0, 0.5, 0.0].iter().enumerate() {
+            let ligne_y = gy + gh * (1.0 - frac);
+            self.ops.push(Op::Ligne { x1: gx, x2: gx + gw, y: ligne_y, coul: ca(Base::Label, 0.07) });
+            let lbl = if n == 2 { crate::carte::eur(0.0) } else { crate::carte::eur(max * frac) };
+            self.ops.push(tx(x0 + 14.0, ligne_y, lbl, 11.0, 0.0, c(Base::Secondaire), Align::G));
+        }
+        let nb = t.jours.len();
+        let pas = gw / nb as f64;
+        let choisi = self.cx.jour.unwrap_or(nb - 1).min(nb - 1);
+        for (i, j) in t.jours.iter().enumerate() {
+            let bx = gx + i as f64 * pas;
+            if i == choisi {
+                self.ops.push(Op::Rect { r: r(bx, gy - 4.0, pas, gh + 8.0), rayon: 4.0, coul: ca(Base::Label, 0.08) });
+            }
+            let largeur = (pas * 0.62).clamp(2.0, 22.0);
+            let mut bas = gy + gh;
+            let mut reste = j.total;
+            for (id, x) in &j.par {
+                let hh = (x / max * gh).max(0.0);
+                reste -= x;
+                if hh >= 0.5 {
+                    self.ops.push(Op::Rect { r: r(bx + (pas - largeur) / 2.0, bas - hh, largeur, hh), rayon: 1.5, coul: crate::carte::couleur_marque(id) });
+                    bas -= hh;
+                }
+            }
+            if reste > 0.005 {
+                let hh = reste / max * gh;
+                self.ops.push(Op::Rect { r: r(bx + (pas - largeur) / 2.0, bas - hh, largeur, hh), rayon: 1.5, coul: c(Base::Secondaire) });
+            }
+            self.zones.push((r(bx, gy - 4.0, pas, gh + 8.0), Zone::Jour(i as u8)));
+        }
+        // Étiquettes de l'axe : une tous les ~7 jours.
+        let saut = (nb / 5).max(1);
+        for (i, j) in t.jours.iter().enumerate().step_by(saut) {
+            self.ops.push(tx(gx + i as f64 * pas + pas / 2.0, gy + gh + 16.0, jour_axe(&j.jour, fr), 11.0, 0.0, c(Base::Secondaire), Align::C));
+        }
+        self.y = gy + gh + 34.0;
+        // Jour choisi : menu, flèches, total et ventilation.
+        let j = &t.jours[choisi];
+        let h_sel = 44.0 + j.par.len().max(1) as f64 * 22.0;
+        self.ops.push(Op::Rect { r: r(x0 + 12.0, self.y, w - 24.0, h_sel), rayon: 10.0, coul: ca(Base::Label, 0.05) });
+        let bouton = r(x0 + 24.0, self.y + 10.0, 150.0, 24.0);
+        self.ops.push(Op::Rect { r: bouton, rayon: 6.0, coul: ca(Base::Label, 0.1) });
+        self.ops.push(tx(bouton.x + 10.0, bouton.y + 12.0, date_courte(&j.jour, fr), 12.0, 0.0, c(Base::Label), Align::G));
+        self.ops.push(Op::Icone { r: r(bouton.x + 128.0, bouton.y + 6.0, 12.0, 12.0), nom: "sf:chevron.up.chevron.down".into(), coul: c(Base::Secondaire) });
+        self.zones.push((bouton, Zone::JourMenu));
+        for (k, (sym, d)) in [("sf:chevron.left", -1i8), ("sf:chevron.right", 1)].iter().enumerate() {
+            let b = r(bouton.x + 160.0 + k as f64 * 28.0, bouton.y, 24.0, 24.0);
+            self.ops.push(Op::Icone { r: r(b.x + 6.0, b.y + 6.0, 12.0, 12.0), nom: sym.to_string(), coul: c(Base::Secondaire) });
+            self.zones.push((b, Zone::JourNav(*d)));
+        }
+        self.ops.push(tx(x0 + w - 26.0, self.y + 22.0, crate::carte::eur(j.total), 14.0, 0.5, c(Base::Label), Align::D));
+        let mut ly = self.y + 52.0;
+        if j.par.is_empty() {
+            self.ops.push(tx(x0 + 26.0, ly + 4.0, self.t("No usage yet"), 12.0, 0.0, c(Base::Secondaire), Align::G));
+        }
+        for (id, x) in &j.par {
+            let nom = self.cx.provs.iter().find(|p| p.id == *id).map(|p| p.nom.clone()).unwrap_or_else(|| id.clone());
+            self.ops.push(Op::Rect { r: r(x0 + 26.0, ly - 2.0, 8.0, 8.0), rayon: 4.0, coul: crate::carte::couleur_marque(id) });
+            self.ops.push(Op::Icone { r: r(x0 + 42.0, ly - 4.0, 14.0, 14.0), nom: crate::carte::nom_icone(id), coul: c(Base::Label) });
+            self.ops.push(tx(x0 + 64.0, ly + 3.0, format!("{nom}  {}", crate::carte::eur(*x)), 12.0, 0.0, c(Base::Label), Align::G));
+            ly += 22.0;
+        }
+        self.y += h_sel + 16.0;
+        self.carte_fin(carte);
+        self.y += 18.0;
+    }
+
+    /// Tableau « Dépenses estimées par jour » : jour, fournisseurs, montant.
+    fn tableau_jours(&mut self, t: &crate::tableau::Tableau, fr: bool) {
+        use crate::tableau::jour_court;
+        if t.jours.is_empty() {
+            return;
+        }
+        let (x0, w) = (self.x0, self.w);
+        let carte = self.carte_debut();
+        self.y += 16.0;
+        self.ops.push(tx(x0 + 14.0, self.y + 4.0, self.t("Daily estimated spend"), 14.0, 0.5, c(Base::Label), Align::G));
+        self.y += 28.0;
+        for (txt, x, al) in [(self.t("Day"), x0 + 14.0, Align::G), (self.t("Providers"), x0 + 150.0, Align::G), (self.t("Estimated spend"), x0 + w - 14.0, Align::D)] {
+            self.ops.push(tx(x, self.y + 4.0, txt, 11.0, 0.0, c(Base::Secondaire), al));
+        }
+        self.y += 20.0;
+        self.ops.push(Op::Ligne { x1: x0 + 12.0, x2: x0 + w - 12.0, y: self.y, coul: c(Base::Separateur) });
+        for j in t.jours.iter().rev().take(14) {
+            self.ops.push(tx(x0 + 14.0, self.y + 20.0, jour_court(&j.jour, fr), 13.0, 0.0, c(Base::Label), Align::G));
+            for (k, (id, _)) in j.par.iter().take(6).enumerate() {
+                self.ops.push(Op::Icone { r: r(x0 + 150.0 + k as f64 * 24.0, self.y + 11.0, 18.0, 18.0), nom: crate::carte::nom_icone(id), coul: crate::carte::couleur_marque(id) });
+            }
+            let montant = if j.total > 0.0 { crate::carte::eur(j.total) } else { "—".to_string() };
+            self.ops.push(tx(x0 + w - 14.0, self.y + 20.0, montant, 13.0, 0.0, c(Base::Label), Align::D));
+            self.y += 40.0;
+            self.ops.push(Op::Ligne { x1: x0 + 12.0, x2: x0 + w - 12.0, y: self.y, coul: c(Base::Separateur) });
+        }
+        self.y += 8.0;
+        self.carte_fin(carte);
+        self.y += 18.0;
+    }
+
+    /// Activité (30 jours) et réglages du résumé des coûts, sous le tableau de bord.
+    fn options_depenses(&mut self, exclus: &[String]) {
+        let t = self.t("Token activity");
+        let _ = t;
+        let titre = self.t("activity_spend_title");
+        self.titre(&titre);
         let total: f64 = self.cx.jours.iter().sum();
         let couverts = self.cx.jours.iter().filter(|x| **x > 0.0).count();
         let resume = format!("{} · {} {}/{}", crate::carte::eur(total), self.t("Coverage:"), couverts, self.cx.jours.len().max(1));
@@ -225,21 +518,7 @@ impl<'a> Colonne<'a> {
         self.ops.push(Op::Rect { r: r(x0, self.y, w, hauteur), rayon: 10.0, coul: ca(Base::Label, 0.045) });
         self.ops.push(tx(x0 + 14.0, self.y + 18.0, resume, 13.0, 0.3, c(Base::Label), Align::G));
         let y_seg = self.y + 34.0;
-        if let Some((i, d)) = def("activite_vue") {
-            if let Genre::Choix(o) = d.genre {
-                let actuel = self.cx.v.texte(d.cle);
-                let lw = 90.0;
-                self.ops.push(Op::Rect { r: r(x0 + 12.0, y_seg, lw * 3.0, 26.0), rayon: 7.0, coul: ca(Base::Label, 0.08) });
-                for (k, (val, cle)) in o.iter().enumerate() {
-                    let cell = r(x0 + 12.0 + lw * k as f64, y_seg, lw, 26.0);
-                    if *val == actuel {
-                        self.ops.push(Op::Rect { r: r(cell.x + 2.0, cell.y + 2.0, lw - 4.0, 22.0), rayon: 6.0, coul: ca(Base::Label, 0.14) });
-                    }
-                    self.ops.push(tx(cell.x + lw / 2.0, cell.y + 13.0, self.t(cle), 13.0, 0.0, c(Base::Label), Align::C));
-                    self.zones.push((cell, Zone::Option(i as u16, k as u8)));
-                }
-            }
-        }
+        self.segments("activite_vue", x0 + 12.0, y_seg, 90.0, 13.0);
         let graphe = graphique(self.cx.jours, &self.cx.v.texte("activite_vue"), x0 + 14.0, y_seg + 38.0, w - 28.0, 7.0 * 16.0);
         self.ops.extend(graphe);
         self.y += hauteur + 18.0;
@@ -505,6 +784,14 @@ impl<'a> Colonne<'a> {
             info = vec![Rang::Info(self.t("provider_not_reported"), String::new())];
         }
         self.groupe(info);
+        if p.present && !p.fenetres.is_empty() {
+            let t = self.t("Visible usage items");
+            self.titre(&t);
+            let mut rangs: Vec<Rang> = p.fenetres.iter().enumerate().map(|(j, (nom, _))| Rang::Case2 { id: B_FEN + (i * 16 + j) as u16, titre: nom.clone(), actif: !p.masquees.contains(nom) }).collect();
+            rangs.push(Rang::Bouton { id: L_PROV_FEN_RAZ + i as u16, titre: self.t("Restore Defaults"), sous: None, bouton: self.t("Restore Defaults") });
+            self.groupe(rangs);
+            self.note(&self.t("Choose which usage rows appear in this provider's menu, Settings preview, and Overview."));
+        }
         self.accent(i);
         self.alertes(i);
         self.groupe(vec![Rang::Bouton { id: L_PROV_OUVRIR + i as u16, titre: self.t("server_hidden"), sous: Some(self.t("server_settings_sub")), bouton: self.t("relay_open") }]);
@@ -868,7 +1155,7 @@ mod tests {
         let ps = provs();
         let jours = vec![1.0, 0.0, 3.0, 2.0, 5.0, 0.5, 1.0, 2.0];
         let sources = vec![("claude".to_string(), "Claude".to_string())];
-        let cx = Ctx { lang: Lang::Fr, v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "ok", version: "0.3.0", build: "0.3.0", peut_reculer: true, peut_avancer: false, barre_visible: true, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
+        let cx = Ctx { lang: Lang::Fr, v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "ok", version: "0.3.0", build: "0.3.0", peut_reculer: true, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
         rendre(&cx)
     }
     fn textes(r: &Rendu) -> Vec<String> {
@@ -919,6 +1206,9 @@ mod tests {
         }
         // Sans objet dans l'interface : réglages d'état (liste) — aucun ici ; tout le catalogue doit sortir.
         for (i, d) in DEFS.iter().enumerate() {
+            if d.cle == "depenses_ventilation" {
+                continue; // visible avec des données : testé par `tableau_de_bord_des_depenses`
+            }
             assert!(atteints.contains(&i), "réglage sans commande dans la fenêtre : {}", d.cle);
         }
     }
@@ -966,7 +1256,7 @@ mod tests {
     fn la_recherche_filtre_vraiment() {
         let v = Valeurs::default();
         let ps = provs();
-        let cx = |q: &'static str| Ctx { lang: Lang::Fr, v: &v, provs: &ps, volet: Volet::Reglage(0), recherche: q, defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
+        let cx = |q: &'static str| Ctx { lang: Lang::Fr, v: &v, provs: &ps, volet: Volet::Reglage(0), recherche: q, defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
         let (vo, pr) = filtrer(&cx(""));
         assert_eq!(vo.len(), VOLETS.len());
         assert_eq!(pr.len(), 3);
@@ -1019,7 +1309,7 @@ mod tests {
         let mut ps = provs();
         ps[0].accent = "#AB87EA".into();
         ps[0].fenetres = vec![("Session".into(), crate::reglages::Alerte::Global), ("Weekly".into(), crate::reglages::Alerte::Perso(60.0, 25.0))];
-        let cx = Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Fournisseur(0), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
+        let cx = Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Fournisseur(0), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
         let mut zones = vec![];
         let mut textes_vus = vec![];
         let max = rendre(&cx).defil_max;
@@ -1042,10 +1332,57 @@ mod tests {
     }
 
     #[test]
+    fn tableau_de_bord_des_depenses() {
+        use crate::carte::analyser;
+        use serde_json::json;
+        let dep = json!({"total_eur": 7.0, "jetons": 506000.0, "abonnements": {"total": 3, "avec_depense": 2}, "couverture": {"jours": 5, "sur": 30}, "tarifes": 4, "non_tarifes": 0, "non_mesures": 0, "estimes": 0,
+          "jetons_detail": {"entree": 171000.0, "sortie": 313000.0, "cache_lu": 22000.0, "cache_ecrit": 0.0, "raisonnement": 0.0},
+          "par_fournisseur": [{"id":"mistral","nom":"Mistral","eur":7.0,"jetons":506000.0,"tarification":"tarife"}],
+          "par_modele": [{"modele":"mistral-large-latest","fournisseur_id":"mistral","fournisseur":"Mistral","eur":7.0,"jetons":506000.0,"requetes":9}],
+          "par_jour": [{"jour":"2026-12-01","total_eur":3.0,"par_fournisseur":{"mistral":3.0}},{"jour":"2026-12-02","total_eur":4.0,"par_fournisseur":{"mistral":4.0}}]});
+        let d = analyser(&json!({"depenses":{"30j":dep.clone(),"7j":dep},"fournisseurs":[{"id":"mistral","nom":"Mistral","categorie":"tokens","conso":{},"fenetres":[],"erreur":"x"},{"id":"claude","nom":"Claude","categorie":"abonnement","conso":{},"fenetres":[],"erreur":"y"}]}));
+        let t = crate::tableau::tableau(&d, "30j", &[]).unwrap();
+        let v = Valeurs::default();
+        let ps = provs();
+        fn base<'a>(v: &'a Valeurs, ps: &'a [Prov], jour: Option<usize>, tab: Option<&'a crate::tableau::Tableau>, defil: f64) -> Ctx<'a> {
+            Ctx { lang: Lang::En, v, provs: ps, volet: Volet::Reglage(V_USAGE), recherche: "", defil, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: tab, jour, jours: &[3.0, 4.0], jeton_apercu: "", sources: &[], dessiner_recherche: true }
+        }
+        let max = rendre(&base(&v, &ps, None, Some(&t), 0.0)).defil_max;
+        let mut textes_vus = vec![];
+        let mut zones = vec![];
+        for defil in [0.0, 400.0, 800.0, 1200.0, max] {
+            let r = rendre(&base(&v, &ps, None, Some(&t), defil.min(max)));
+            textes_vus.extend(textes(&r));
+            zones.extend(r.vue.zones.iter().map(|z| z.1));
+        }
+        for attendu in ["Usage & Spend", "Refresh failures: 2", "Estimated spend", "Tracked tokens", "Subscriptions", "Input", "Cache write", "Reasoning", "Providers", "Models", "Daily estimated spend", "Day", "Recorded spend", "Highest recorded spend", "Dec 2, 2026", "€7.00"] {
+            let ok = textes_vus.iter().any(|x| x.replace('\u{a0}', " ").contains(attendu) || (attendu.starts_with('€') && x.contains("7,00")));
+            assert!(ok, "{attendu} absent : {:?}", &textes_vus[..textes_vus.len().min(40)]);
+        }
+        assert!(textes_vus.iter().any(|x| x.starts_with("Partial estimate") || x.starts_with("Coverage")));
+        assert!(textes_vus.iter().any(|x| x.contains("171K")) && textes_vus.iter().any(|x| x.contains("313K")));
+        // Contrôles : périodes, ventilation, une zone par jour, menu et flèches, Actualiser.
+        for k in 0..3 {
+            assert!(zones.contains(&Zone::Option(id_de("depenses_periode"), k)));
+        }
+        assert!(zones.contains(&Zone::Option(id_de("depenses_ventilation"), 1)));
+        assert!(zones.contains(&Zone::Jour(0)) && zones.contains(&Zone::Jour(1)));
+        assert!(zones.contains(&Zone::JourMenu) && zones.contains(&Zone::JourNav(-1)) && zones.contains(&Zone::JourNav(1)));
+        assert!(zones.contains(&Zone::Lien(L_ACTUALISER)));
+        // Le jour choisi change le détail affiché.
+        let tout = |j| (0..=4).any(|k| { let r = rendre(&base(&v, &ps, Some(j), Some(&t), max * k as f64 / 4.0)); textes(&r).iter().any(|x| x == "Dec 1, 2026") });
+        assert!(tout(0));
+        // Sans données : message, pas de tableau, mais les réglages restent.
+        let vide = rendre(&base(&v, &ps, None, None, 0.0));
+        assert!(textes(&vide).iter().any(|x| x == "No usage yet"));
+        assert!(!vide.vue.zones.iter().any(|z| matches!(z.1, Zone::Jour(_))));
+    }
+
+    #[test]
     fn bouton_de_barre_masque_et_affiche() {
         let v = Valeurs::default();
         let ps = provs();
-        let cx = |vis: bool| Ctx { lang: Lang::Fr, v: &v, provs: &ps, volet: Volet::Reglage(0), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: vis, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
+        let cx = |vis: bool| Ctx { lang: Lang::Fr, v: &v, provs: &ps, volet: Volet::Reglage(0), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: vis, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true };
         let ouverte = rendre(&cx(true));
         let fermee = rendre(&cx(false));
         for r in [&ouverte, &fermee] {

@@ -18,6 +18,7 @@ mod fenetre;
 mod gen;
 mod modele;
 mod relais;
+mod tableau;
 mod statut;
 mod reglages;
 mod textes;

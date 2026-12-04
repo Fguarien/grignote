@@ -2,6 +2,7 @@
 pub static EXTRA: &[(&str, &str, &str)] = &[
     ("check_provider_status_subtitle", "Polls the Claude and Mistral status pages, surfacing incidents in the icon and menu.", "Interroge les pages d'état de Claude et de Mistral, et affiche les incidents dans l'icône et le menu."),
     ("quota_warning_global", "Global", "Global"),
+    ("activity_spend_title", "Spend activity (30 days)", "Activité des dépenses (30 jours)"),
     ("7 days", "7 days", "7 jours"),
     ("14 days", "14 days", "14 jours"),
     ("30 days", "30 days", "30 jours"),

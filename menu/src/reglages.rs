@@ -82,6 +82,8 @@ const O_VUE: &[(&str, &str)] = &[("detaillee", k("overview_layout_detailed")), (
 const O_SOURCE: &[(&str, &str)] = &[("selection", k("Current selection")), ("max", k("Highest usage"))];
 const O_PCT: &[(&str, &str)] = &[("5", k("5 %")), ("10", k("10 %")), ("15", k("15 %")), ("20", k("20 %")), ("25", k("25 %")), ("30", k("30 %")), ("40", k("40 %")), ("50", k("50 %")), ("60", k("60 %")), ("70", k("70 %")), ("80", k("80 %")), ("90", k("90 %"))];
 const O_JOURS: &[(&str, &str)] = &[("7", k("7 days")), ("14", k("14 days")), ("30", k("30 days"))];
+const O_PERIODE: &[(&str, &str)] = &[("7j", k("7d")), ("30j", k("30d")), ("mois", k("Month to date"))];
+const O_VENTIL: &[(&str, &str)] = &[("fournisseurs", k("Providers")), ("modeles", k("Models"))];
 const O_VUE_ACT: &[(&str, &str)] = &[("jour", k("Daily")), ("semaine", k("Weekly")), ("cumul", k("Cumulative"))];
 const O_COUT: &[(&str, &str)] = &[("les_deux", k("cost_summary_style_both")), ("ligne", k("cost_summary_style_inline")), ("sous_menu", k("cost_summary_style_submenu"))];
 
@@ -132,6 +134,8 @@ pub const DEFS: &[Def] = &[
     b("notif_texte", k("quota_warning_onscreen_alert"), None, false),
     // 40 Usage et dépenses
     ch("activite_vue", k("Activity view"), None, O_VUE_ACT, "jour"),
+    ch("depenses_periode", k("Time range"), None, O_PERIODE, "30j"),
+    ch("depenses_ventilation", k("Usage & Spend"), None, O_VENTIL, "fournisseurs"),
     // 41 Avancé
     b("masquer_infos", k("hide_personal_info_title"), Some(k("hide_personal_info_subtitle")), false),
     b("debug", k("show_debug_settings_title"), Some(k("show_debug_settings_subtitle_grignote")), false),
@@ -175,7 +179,7 @@ impl Valeurs {
                 }
             }
         }
-        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux"] {
+        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux", "fenetres_masquees"] {
             if let Some(v) = mag.lire(cle) {
                 m.insert(cle.to_string(), v);
             }
@@ -527,6 +531,8 @@ pub const L_PROV_HAUT: u16 = 100; // + indice du fournisseur
 pub const L_PROV_BAS: u16 = 200;
 pub const L_PROV_OUVRIR: u16 = 300;
 pub const B_PROV: u16 = 1000; // + indice du fournisseur : afficher / masquer dans le menu
+pub const B_FEN: u16 = 4000; // + 16 × fournisseur + fenêtre : ligne d'utilisation visible
+pub const L_PROV_FEN_RAZ: u16 = 400; // + indice du fournisseur
 pub const B_SOURCE: u16 = 2000; // + indice : source de coût
 /// Zones « jeton » : 0..JETONS.len() = palette, 100.. = jetons posés.
 pub const J_POSE: u16 = 100;
@@ -570,6 +576,8 @@ pub struct Prov {
     pub accent_perso: bool,
     /// Fenêtres de quota (libellé, mode d'alerte) ; Session et Weekly si le fournisseur n'en rapporte pas.
     pub fenetres: Vec<(String, Alerte)>,
+    /// Lignes d'utilisation masquées dans le menu (libellés de fenêtres).
+    pub masquees: Vec<String>,
 }
 impl Prov {
     pub fn actif(&self) -> bool {
@@ -596,6 +604,9 @@ pub struct Ctx<'a> {
     /// Dépenses des 30 derniers jours (€ par jour, du plus ancien au plus récent).
     pub jours: &'a [f64],
     pub jeton_apercu: &'a str,
+    /// Tableau de bord des dépenses (période choisie) et jour sélectionné dans le graphique (indice).
+    pub tableau: Option<&'a crate::tableau::Tableau>,
+    pub jour: Option<usize>,
     /// Fournisseurs à coût : (id, nom).
     pub sources: &'a [(String, String)],
     /// Capture hors écran : dessiner le texte de la recherche (en direct, c'est le champ natif).
