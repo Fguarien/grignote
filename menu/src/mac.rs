@@ -412,7 +412,8 @@ fn rendre_reglages(dessiner_recherche: bool) -> fenetre::Rendu {
         let s = ETAT.lock().unwrap();
         (s.volet, s.recherche.clone(), s.defil, s.defil_barre, s.hist_i > 0, s.hist_i + 1 < s.hist.len(), !s.barre_cachee)
     };
-    let relais = crate::relais::DERNIER.lock().unwrap().clone();
+    let brut = crate::relais::DERNIER.lock().unwrap().clone();
+    let relais = if brut.is_empty() { brut } else { crate::erreurs::nettoyer(&brut, v.langue(systeme_fr()) == reglages::Lang::Fr) };
     let (jours, sources, jeton) = {
         let s = ETAT.lock().unwrap();
         let exclus = v.liste("cout_exclus");
@@ -988,7 +989,7 @@ extern "C" fn apropos(_: Id, _: Sel, _: Id) {
     send!((), opts, "setObject:forKey:", Id: nss("Grignote Menu"), Id: nss("ApplicationName"));
     send!((), opts, "setObject:forKey:", Id: nss(env!("CARGO_PKG_VERSION")), Id: nss("ApplicationVersion"));
     let credits = send!(Id, m0(cls("NSAttributedString"), "alloc"), "initWithString:",
-        Id: nss("Dépenses et quotas du parc, relevés par Grignote.\nDesign inspiré de CodexBar (Peter Steinberger, MIT)."));
+        Id: nss("Dépenses et quotas du parc, relevés par Grignote."));
     send!((), opts, "setObject:forKey:", Id: credits, Id: nss("Credits"));
     m1(app, "orderFrontStandardAboutPanelWithOptions:", opts);
 }
