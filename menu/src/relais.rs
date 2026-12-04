@@ -93,7 +93,7 @@ pub struct Releve {
 
 /// Fournisseurs relayés (CodexBar du Mac les lit, le serveur non).
 /// OpenCode retiré (décision de Fred, 2026-12-04 : réservé aux agents).
-pub const FOURNISSEURS: [(&str, &str); 4] = [("claude", "Claude"), ("perplexity", "Perplexity"), ("kimi", "Kimi Code"), ("typesafe", "TypeSafe")];
+pub const FOURNISSEURS: [(&str, &str); 5] = [("claude", "Claude"), ("grok", "Grok"), ("perplexity", "Perplexity"), ("kimi", "Kimi Code"), ("typesafe", "TypeSafe")];
 
 fn nom_connu(id: &str) -> Option<String> {
     FOURNISSEURS.iter().find(|f| f.0 == id).map(|f| f.1.to_string())
