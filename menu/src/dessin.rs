@@ -11,7 +11,12 @@ use std::sync::Mutex;
 struct Contenu {
     vue: Vue,
     fond: Option<Coul>,
+    /// Zone survolée (surlignage immédiat, comme CodexBar).
+    survol: Option<crate::carte::R>,
 }
+
+/// Instant du dernier clic d'onglet : le dessin qui suit en journalise le délai.
+pub static CLIC_T: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 static VUES: Mutex<Option<HashMap<usize, Contenu>>> = Mutex::new(None);
 /// Rappel de clic sur une zone (posé par mac.rs).
 pub static CLIC: Mutex<Option<fn(Zone)>> = Mutex::new(None);
@@ -189,10 +194,10 @@ extern "C" fn est_retournee(_: Id, _: Sel) -> bool {
 }
 
 extern "C" fn dessiner_vue(this: Id, _: Sel, _dirty: NSRect) {
-    let (vue, fond) = {
+    let (vue, fond, survol) = {
         let g = VUES.lock().unwrap();
         match g.as_ref().and_then(|m| m.get(&(this as usize))) {
-            Some(c) => (c.vue.clone(), c.fond),
+            Some(c) => (c.vue.clone(), c.fond, c.survol),
             None => return,
         }
     };
@@ -201,7 +206,49 @@ extern "C" fn dessiner_vue(this: Id, _: Sel, _dirty: NSRect) {
         let b = get_rect(this, "bounds");
         remplir(b, 2);
     }
+    if let Some(z) = survol {
+        dessiner_ops(&[Op::Rect { r: z, rayon: 6.0, coul: crate::carte::ca(crate::carte::Base::Label, 0.09) }], true, vue.h);
+    }
     dessiner_ops(&vue.ops, true, vue.h);
+    if let Some(t) = CLIC_T.lock().unwrap().take() {
+        crate::relais::journal(&format!("onglet : clic -> dessin en {:.1} ms", t.elapsed().as_secs_f64() * 1000.0));
+    }
+}
+
+fn zone_survolable(z: &Zone) -> bool {
+    matches!(z, Zone::Fournisseur(_) | Zone::Apercu | Zone::Partager | Zone::Tableau)
+}
+
+fn pointe(this: Id, ev: Id) -> Option<crate::carte::R> {
+    let g = VUES.lock().unwrap();
+    let c = g.as_ref()?.get(&(this as usize))?;
+    let loc = send!(NSPoint, ev, "locationInWindow");
+    let p = send!(NSPoint, this, "convertPoint:fromView:", NSPoint: loc, Id: NIL);
+    c.vue.zones.iter().find(|(r, z)| zone_survolable(z) && r.contient(p.x, p.y)).map(|(r, _)| *r)
+}
+
+fn regler_survol(this: Id, z: Option<crate::carte::R>) {
+    let change = {
+        let mut g = VUES.lock().unwrap();
+        match g.as_mut().and_then(|m| m.get_mut(&(this as usize))) {
+            Some(c) if c.survol != z => {
+                c.survol = z;
+                true
+            }
+            _ => false,
+        }
+    };
+    if change {
+        send!((), this, "setNeedsDisplay:", bool: true);
+    }
+}
+
+extern "C" fn souris_bouge(this: Id, _: Sel, ev: Id) {
+    regler_survol(this, pointe(this, ev));
+}
+
+extern "C" fn souris_sort(this: Id, _: Sel, _: Id) {
+    regler_survol(this, None);
 }
 
 extern "C" fn clic(this: Id, _: Sel, ev: Id) {
@@ -231,6 +278,9 @@ fn classe() -> Id {
         ("isFlipped", est_retournee as *const c_void, "c@:"),
         ("drawRect:", dessiner_vue as *const c_void, "v@:{CGRect={CGPoint=dd}{CGSize=dd}}"),
         ("mouseDown:", clic as *const c_void, "v@:@"),
+        ("mouseMoved:", souris_bouge as *const c_void, "v@:@"),
+        ("mouseEntered:", souris_bouge as *const c_void, "v@:@"),
+        ("mouseExited:", souris_sort as *const c_void, "v@:@"),
         ("acceptsFirstMouse:", premier_clic as *const c_void, "c@:@"),
     ])
 }
@@ -239,14 +289,27 @@ fn classe() -> Id {
 pub fn creer_vue(vue: Vue, largeur: f64, fond: Option<Coul>) -> Id {
     let h = vue.h;
     let v = send!(Id, m0(classe(), "alloc"), "initWithFrame:", NSRect: rect(0.0, 0.0, largeur, h));
-    VUES.lock().unwrap().get_or_insert_with(HashMap::new).insert(v as usize, Contenu { vue, fond });
+    let survolable = vue.zones.iter().any(|(_, z)| zone_survolable(z));
+    VUES.lock().unwrap().get_or_insert_with(HashMap::new).insert(v as usize, Contenu { vue, fond, survol: None });
+    if survolable {
+        // NSTrackingMouseEnteredAndExited | MouseMoved | ActiveAlways | InVisibleRect
+        let zone = send!(Id, m0(cls("NSTrackingArea"), "alloc"), "initWithRect:options:owner:userInfo:", NSRect: rect(0.0, 0.0, 0.0, 0.0), usize: 0x283, Id: v, Id: NIL);
+        m1(v, "addTrackingArea:", zone);
+    }
     v
 }
 
 /// Remplace le contenu d'une vue existante (fenêtre Réglages) et la redessine.
 pub fn remplacer(v: Id, vue: Vue) {
+    let h = vue.h;
     if let Some(c) = VUES.lock().unwrap().get_or_insert_with(HashMap::new).get_mut(&(v as usize)) {
         c.vue = vue;
+        c.survol = None;
+    }
+    // Hauteur changée : on redimensionne la vue en place (le menu reste ouvert).
+    let f = get_rect(v, "frame");
+    if (f.h - h).abs() > 0.01 {
+        send!((), v, "setFrame:", NSRect: rect(f.x, f.y, f.w, h));
     }
     send!((), v, "setNeedsDisplay:", bool: true);
 }

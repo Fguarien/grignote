@@ -24,12 +24,18 @@ struct Etat {
     ctl: usize,
     fenetre: usize,
     fenetre_vue: usize,
+    it_corps: usize,
+    v_corps: usize,
+    it_cout: usize,
+    v_cout: usize,
+    it_refresh: usize,
+    h_corps: f64,
     volet: usize,
     dernier_releve: i64,
     en_cours: bool,
 }
 static ETAT: Mutex<Etat> =
-    Mutex::new(Etat { donnees: None, erreur: None, item: 0, menu: 0, ctl: 0, fenetre: 0, fenetre_vue: 0, volet: 0, dernier_releve: 0, en_cours: false });
+    Mutex::new(Etat { donnees: None, erreur: None, item: 0, menu: 0, ctl: 0, fenetre: 0, fenetre_vue: 0, it_corps: 0, v_corps: 0, it_cout: 0, v_cout: 0, it_refresh: 0, h_corps: 0.0, volet: 0, dernier_releve: 0, en_cours: false });
 
 pub fn maintenant() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
@@ -120,36 +126,69 @@ fn ligne(menu: Id, titre: &str, symbole: Option<&str>, action: &str, touche: &st
 fn separateur(menu: Id) {
     m1(menu, "addItem:", m0(cls("NSMenuItem"), "separatorItem"));
 }
-fn ligne_vue(menu: Id, vue: carte::Vue) -> Id {
+/// Élément de menu à vue dessinée : rend (élément, vue) pour pouvoir remplacer le contenu en place.
+fn ligne_vue(menu: Id, vue: carte::Vue) -> (Id, Id) {
     let v = dessin::creer_vue(vue, carte::LARGEUR, None);
     let it = alloc_init("NSMenuItem");
     m1(it, "setView:", v);
     m1(menu, "addItem:", it);
-    it
-}
-/// Élément « Coût » : chevron + sous-menu d'historique (CodexBar : `CostHistoryChartMenuView`).
-fn ligne_cout(menu: Id, p: &carte::Fournisseur, d: &Donnees) {
-    let it = ligne_vue(menu, carte::cout(p));
-    let sous = alloc_init("NSMenu");
-    ligne_vue(sous, carte::historique(Some(p), d));
-    m1(it, "setSubmenu:", sous);
+    (it, v)
 }
 
-fn reconstruire() {
-    let (donnees, erreur, item) = {
-        let s = ETAT.lock().unwrap();
-        (s.donnees.clone(), s.erreur.clone(), s.item as Id)
-    };
+/// Structure du menu, posée UNE fois : [corps = onglets + carte] [Coût + sous-menu] [pied natif].
+/// Ensuite tout changement (onglet, données, préférences) remplace le contenu des vues en place :
+/// pas de nouveau NSMenu, pas de fermeture-réouverture, pas de réseau (comme CodexBar).
+fn construire() {
+    let item = ETAT.lock().unwrap().item as Id;
     let menu = alloc_init("NSMenu");
     send!((), menu, "setAutoenablesItems:", bool: false);
     m1(menu, "setDelegate:", ETAT.lock().unwrap().ctl as Id);
-    ETAT.lock().unwrap().menu = menu as usize;
+    let (it_corps, v_corps) = ligne_vue(menu, carte::carte_vide("Relevé en cours…"));
+    let (it_cout, v_cout) = ligne_vue(menu, carte::carte_vide(""));
+    send!((), it_cout, "setHidden:", bool: true);
+    let actions = ["ouvrir:", "etat:", "actualiser:", "reglages:", "apropos:", "quitter:"];
+    let mut k = 0;
+    let mut it_refresh = NIL;
+    for (g, groupe) in carte::lignes_pied(env!("CARGO_PKG_VERSION"), false).iter().enumerate() {
+        if g > 0 {
+            separateur(menu);
+        }
+        for (ic, titre, raccourci, grise) in groupe {
+            let touche = raccourci.trim_start_matches('⌘').to_lowercase();
+            ligne(menu, titre, *ic, actions[k], &touche, !grise);
+            if actions[k] == "actualiser:" {
+                it_refresh = send!(Id, menu, "itemAtIndex:", isize: menu_nombre(menu) - 1);
+            }
+            k += 1;
+        }
+    }
+    m1(item, "setMenu:", menu);
+    let mut s = ETAT.lock().unwrap();
+    s.menu = menu as usize;
+    s.it_corps = it_corps as usize;
+    s.v_corps = v_corps as usize;
+    s.it_cout = it_cout as usize;
+    s.v_cout = v_cout as usize;
+    s.it_refresh = it_refresh as usize;
+}
+
+fn menu_nombre(menu: Id) -> isize {
+    send!(isize, menu, "numberOfItems")
+}
+
+/// Recalcule le contenu des vues à partir des données en mémoire et le remplace en place.
+fn maj_vues() {
+    let t0 = std::time::Instant::now();
+    let (donnees, erreur, item, it_corps, v_corps, it_cout, v_cout, it_refresh, h_avant) = {
+        let s = ETAT.lock().unwrap();
+        (s.donnees.clone(), s.erreur.clone(), s.item as Id, s.it_corps as Id, s.v_corps as Id, s.it_cout as Id, s.v_cout as Id, s.it_refresh as Id, s.h_corps)
+    };
     let now = maintenant();
     let pr = prefs();
+    let en_cours = actualisation();
     let mut icone = carte::icone_barre(None, None, true);
     let mut bulle = "Grignote".to_string();
-    let en_cours = actualisation();
-    match &donnees {
+    let (vue, fiche_cout, h) = match &donnees {
         Some(d) => {
             let vis = carte::visibles(d);
             let choisi = fournisseur_choisi();
@@ -161,42 +200,50 @@ fn reconstruire() {
                 icone = carte::icone_barre(inv(h), inv(b), d.fraiche);
                 bulle = format!("Grignote — {} : {} restant", p.nom, h.map(carte::pct).unwrap_or_default());
             }
-            ligne_vue(menu, carte::commutateur(&vis, sel));
-            let fiche = if sel == 0 {
-                ligne_vue(menu, carte::apercu(d));
-                ligne(menu, "Partager l'instantané d'usage…", Some("square.and.arrow.up"), "partager:", "", true);
-                separateur(menu);
-                carte::plus_depensier(&vis)
-            } else {
-                Some(vis[sel - 1])
-            };
-            if let Some(p) = fiche {
-                ligne_vue(menu, carte::carte(p, d, now, en_cours));
-                ligne_cout(menu, p, d);
-            }
+            let (vue, fiche) = carte::contenu(&vis, d, sel, now, en_cours);
+            let h = vue.h;
+            let cout = fiche.map(|p| (carte::cout(p), carte::historique(Some(p), d)));
+            (vue, cout, h)
         }
         None => {
-            ligne_vue(menu, carte::carte_vide(erreur.as_deref().unwrap_or("Relevé en cours…")));
+            let vue = carte::carte_vide(erreur.as_deref().unwrap_or("Relevé en cours…"));
+            let h = vue.h;
+            (vue, None, h)
         }
+    };
+    dessin::remplacer(v_corps, vue);
+    if (h - h_avant).abs() > 0.01 {
+        m1(it_corps, "setView:", v_corps); // le menu relit la hauteur de la vue
     }
-    let actions = ["ouvrir:", "etat:", "actualiser:", "reglages:", "apropos:", "quitter:"];
-    let mut k = 0;
-    for (g, groupe) in carte::lignes_pied(env!("CARGO_PKG_VERSION"), en_cours).iter().enumerate() {
-        if g > 0 {
-            separateur(menu);
+    match fiche_cout {
+        Some((c, histo)) => {
+            dessin::remplacer(v_cout, c);
+            send!((), it_cout, "setHidden:", bool: false);
+            let sous = alloc_init("NSMenu");
+            ligne_vue(sous, histo);
+            m1(it_cout, "setSubmenu:", sous);
         }
-        for (ic, titre, raccourci, grise) in groupe {
-            let touche = raccourci.trim_start_matches('⌘').to_lowercase();
-            ligne(menu, titre, *ic, actions[k], &touche, !grise);
-            k += 1;
-        }
+        None => send!((), it_cout, "setHidden:", bool: true),
     }
-
+    if !it_refresh.is_null() {
+        send!((), it_refresh, "setEnabled:", bool: !en_cours);
+    }
     let bouton = m0(item, "button");
     m1(bouton, "setImage:", dessin::icone_barre(&icone));
     send!((), bouton, "setImagePosition:", isize: 1); // NSImageOnly
     m1(bouton, "setToolTip:", nss(&bulle));
-    m1(item, "setMenu:", menu);
+    ETAT.lock().unwrap().h_corps = h;
+    let ms = t0.elapsed().as_secs_f64() * 1000.0;
+    if ms > 8.0 || std::env::var("GRIGNOTE_AUTOTEST").is_ok() {
+        crate::relais::journal(&format!("maj_vues : {ms:.1} ms (lent)"));
+    }
+}
+
+fn reconstruire() {
+    if ETAT.lock().unwrap().menu == 0 {
+        construire();
+    }
+    maj_vues();
 }
 
 fn fournisseurs_fenetre() -> Vec<(String, String, bool)> {
@@ -260,14 +307,22 @@ fn clic_zone(z: Zone) {
                 s.donnees.as_ref().and_then(|d| carte::visibles(d).get(i).map(|p| p.id.clone()))
             };
             if let Some(id) = id {
+                *dessin::CLIC_T.lock().unwrap() = Some(std::time::Instant::now());
                 send!((), defaults(), "setObject:forKey:", Id: nss(&id), Id: nss("fournisseur"));
-                // Reconstruction différée : la vue qui reçoit le clic ne doit pas disparaître pendant son mouseDown.
-                on_main(Box::new(reconstruire));
+                maj_vues(); // en place : le menu reste ouvert, aucune reconstruction
             }
         }
         Zone::Apercu => {
+            *dessin::CLIC_T.lock().unwrap() = Some(std::time::Instant::now());
             send!((), defaults(), "setObject:forKey:", Id: nss("apercu"), Id: nss("fournisseur"));
-            on_main(Box::new(reconstruire));
+            maj_vues();
+        }
+        Zone::Partager => {
+            partager(NIL, std::ptr::null_mut(), NIL);
+            let m = ETAT.lock().unwrap().menu as Id;
+            if !m.is_null() {
+                m0(m, "cancelTracking");
+            }
         }
         Zone::Tableau => {
             ouvrir_url(URL_GRIGNOTE);
@@ -372,7 +427,21 @@ extern "C" fn quitter(_: Id, _: Sel, _: Id) {
     quitter_app();
 }
 
+/// Autre instance déjà lancée (même exécutable, autre pid) ?
+fn autre_instance() -> bool {
+    let moi = std::process::id().to_string();
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let o = std::process::Command::new("pgrep").args(["-f", &exe.to_string_lossy()]).output();
+    o.map(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().any(|p| p != moi)).unwrap_or(false)
+}
+
 pub fn run() {
+    // Garde d'instance unique : deux icônes de barre si deux instances tournent.
+    if autre_instance() {
+        crate::relais::journal("instance déjà lancée : on quitte");
+        eprintln!("grignote-menu : une autre instance tourne déjà");
+        return;
+    }
     with_pool(|| {
         let app = m0(cls("NSApplication"), "sharedApplication");
         send!(bool, app, "setActivationPolicy:", isize: 1); // Accessory : ni Dock ni menu d'app
@@ -392,6 +461,7 @@ pub fn run() {
         let bar = m0(cls("NSStatusBar"), "systemStatusBar");
         let item = send!(Id, bar, "statusItemWithLength:", f64: -1.0);
         let _: Id = m0(item, "retain");
+        crate::relais::journal("icône de barre : 1 NSStatusItem créé (seul appel à statusItemWithLength)");
         {
             let mut s = ETAT.lock().unwrap();
             s.item = item as usize;
@@ -401,6 +471,18 @@ pub fn run() {
         crate::relais::lancer_fil();
         reconstruire();
         rafraichir();
+        if std::env::var("GRIGNOTE_AUTOTEST").is_ok() {
+            // Auto-test : fait défiler tous les onglets en place et journalise le coût de chaque bascule.
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(15));
+                for i in (0..20).chain(0..20) {
+                    on_main(Box::new(move || clic_zone(Zone::Fournisseur(i % 18))));
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                }
+                on_main(Box::new(|| clic_zone(Zone::Apercu)));
+                crate::relais::journal("autotest : terminé");
+            });
+        }
         send!(Id, cls("NSTimer"), "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:",
             f64: 60.0, Id: ctl, Sel: sel("tick:"), Id: NIL, bool: true);
         send!((), app, "run");
