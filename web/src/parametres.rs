@@ -201,7 +201,7 @@ pub fn depuis_json(v: &Value) -> Result<Parametres, String> {
                 return Err(format!("compte ajouté « {id} » : un nom est requis"));
             }
             if personnalise && codexbar.is_none() && famille.is_none() {
-                return Err(format!("compte ajouté « {id} » : une source est requise (fournisseur CodexBar ou famille LiteLLM)"));
+                return Err(format!("compte ajouté « {id} » : une source est requise (fournisseur du catalogue ou famille LiteLLM)"));
             }
             p.comptes.push(Compte {
                 id,

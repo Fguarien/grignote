@@ -103,6 +103,7 @@ fn vue_effective(etat: &Etat, v: &serde_json::Value) -> serde_json::Value {
     }
     let mut eff = parametres::appliquer(&brute, &lire_params(etat).0);
     codexbar::enrichir(&mut eff, now);
+    codexbar::normaliser_erreurs(&mut eff);
     eff
 }
 

@@ -165,7 +165,7 @@
       var nom = el('div', 'g-p-nom');
       nom.appendChild(champ('text', c._nom, c.nom_releve || c.id, function (v) { c._nom = v; }, T('p.nom')));
       nom.appendChild(el('small', 'g-muet', c.id + (c.personnalise ? ' · ' + T('p.ajoute') : '') +
-        (c.codexbar ? ' · CodexBar ' + c.codexbar : '') + (c.famille ? ' · LiteLLM ' + c.famille : '')));
+        (c.famille ? ' · LiteLLM ' + c.famille : '')));
       tete.appendChild(nom);
       l.appendChild(tete);
 
@@ -186,7 +186,7 @@
       };
       ctl.appendChild(sup);
       l.appendChild(ctl);
-      if (c.erreur) l.appendChild(el('small', 'g-erreur', c.erreur));
+      if (c.erreur) l.appendChild(el('small', 'g-erreur', G().erreurLisible(c.erreur)));
       l.appendChild(consigne(c));
       tab.appendChild(l);
     });
@@ -418,8 +418,6 @@
     d.appendChild(el('p', 'g-muet', T('cb.version', { v: (window.__grignoteVue && window.__grignoteVue.version_app) || '' })));
     d.appendChild(el('p', null, T('cb.about.text')));
     d.appendChild(el('p', 'g-muet', T('cb.mit')));
-    var a = el('a', 'cb-link', 'github.com/steipete/CodexBar'); a.href = 'https://github.com/steipete/CodexBar';
-    a.target = '_blank'; a.rel = 'noopener noreferrer'; d.appendChild(a);
     return d;
   }
 

@@ -415,3 +415,76 @@ mod tests {
         std::fs::write(s, serde_json::to_vec(&v).unwrap()).unwrap();
     }
 }
+
+
+/// Aucun message affiché par Grignote ne parle de CodexBar : le mot devient « Grignote » et les phrases qui
+/// renvoient à l'interface de CodexBar (menu du fournisseur, source de cookie…) sont retirées.
+pub fn sans_codexbar(s: &str) -> String {
+    let mut gardees: Vec<&str> = Vec::new();
+    let mut debut = 0;
+    let oct = s.as_bytes();
+    let mut coupures: Vec<usize> = Vec::new();
+    for i in 0..oct.len() {
+        if matches!(oct[i], b'.' | b'!' | b'?') && oct.get(i + 1) == Some(&b' ') {
+            coupures.push(i + 2);
+        }
+    }
+    coupures.push(s.len());
+    for fin in coupures {
+        let p = &s[debut..fin];
+        debut = fin;
+        let b = p.to_lowercase();
+        if b.contains("provider menu") || b.contains("cookie source") || b.contains("menu bar") {
+            continue;
+        }
+        gardees.push(p);
+    }
+    let t = gardees.concat();
+    let t = t.trim_end().to_string();
+    t.replace("Update CodexBar or report this", "Report this to Grignote")
+        .replace("CodexBar's", "Grignote's")
+        .replace("CodexBar", "Grignote")
+}
+
+/// Normalise tout champ `erreur` (texte) de la vue, à n'importe quelle profondeur.
+pub fn normaliser_erreurs(v: &mut Value) {
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                if k == "erreur" {
+                    if let Value::String(s) = x {
+                        if s.to_lowercase().contains("codexbar") || s.to_lowercase().contains("provider menu") {
+                            *s = sans_codexbar(s);
+                        }
+                    }
+                } else {
+                    normaliser_erreurs(x);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(normaliser_erreurs),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests_sans_codexbar {
+    use super::*;
+
+    #[test]
+    fn remplace_et_retire_les_consignes_de_l_interface() {
+        assert_eq!(sans_codexbar("Gemini app usage response changed. Update CodexBar or report this."),
+            "Gemini app usage response changed. Report this to Grignote.");
+        assert_eq!(sans_codexbar("Cookie import failed. Use Refresh beside Cookie source in the provider menu."), "Cookie import failed.");
+        assert_eq!(sans_codexbar("CodexBar is up to date"), "Grignote is up to date");
+        assert!(!sans_codexbar("Saved in CodexBar's local file").to_lowercase().contains("codexbar"));
+    }
+
+    #[test]
+    fn normalise_l_erreur_a_toute_profondeur() {
+        let mut v = serde_json::json!({"categories": [{"fournisseurs": [{"erreur": "x. Update CodexBar or report this.", "codexbar": {"compte": "a"}}]}]});
+        normaliser_erreurs(&mut v);
+        assert_eq!(v["categories"][0]["fournisseurs"][0]["erreur"], "x. Report this to Grignote.");
+        assert_eq!(v["categories"][0]["fournisseurs"][0]["codexbar"]["compte"], "a");
+    }
+}
