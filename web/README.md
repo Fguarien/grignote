@@ -113,6 +113,12 @@ Obligatoires : `source`, `maj` (ISO 8601 UTC), `fournisseurs[].id` (`[a-z0-9._-]
 `docs grignote --reel --build` (vault du parc). Les tests passent avant
 le binaire dans le Dockerfile : un test rouge ne produit pas d'image.
 
+## Version
+
+Une seule version pour Grignote, web et app Mac `grignote-menu` : **0.3.0** (passage à 1.0.0 quand la copie de CodexBar sera complète). Le web la lit dans `Cargo.toml` (`CARGO_PKG_VERSION` → `version_app` → « À propos de Grignote (v…) »), sans constante en dur. **Une montée de version se fait sur les deux en même temps** : `Cargo.toml` ici et la version de l'app Mac.
+
+Cache : les fichiers statiques sont servis `private, no-cache` (revalidés à chaque chargement) et il n'y a pas de service worker, donc aucun cache-busting n'est nécessaire.
+
 ## Licences
 
 Code : MIT. Icônes des fournisseurs : `static/icons/`, reprises de CodexBar (MIT,
