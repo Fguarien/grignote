@@ -83,7 +83,10 @@ mod tests {
 
     #[test]
     fn plists() {
-        let i = info_plist("1.0.0");
+        let v = env!("CARGO_PKG_VERSION");
+        let i = info_plist(v);
+        assert!(i.contains(&format!("<key>CFBundleShortVersionString</key><string>{v}</string>")));
+        assert!(i.contains(&format!("<key>CFBundleVersion</key><string>{v}</string>")));
         assert!(i.contains("<key>LSUIElement</key><true/>"));
         assert!(i.contains("<string>io.github.fguarien.grignote-menu</string>"));
         assert!(i.contains("<key>CFBundleExecutable</key><string>grignote-menu</string>"));
