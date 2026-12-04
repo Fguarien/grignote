@@ -91,11 +91,18 @@ usage{ fuseau, conservation_jours:365, aujourdhui:"YYYY-MM-DD",
   jours[{ jour, total_eur, jetons, requetes, jetons_detail{..},                # 365 j, jours RELEVÉS seulement
           par_fournisseur{<id>:{eur,jetons,requetes}}, par_modele[{fournisseur_id,modele,eur,jetons,requetes}] }],
   heatmap{ sur:365, jours_releves, total_jetons, jours[{jour,jetons}] },       # jour absent de la liste = non relevé (hachuré)
-  echecs_releve{ nombre, liste[{id,nom,erreur}] } }                            # « Refresh failures: N » : carte en erreur sans aucune donnée
+  echecs_releve{ nombre, liste[{id,nom,erreur}],                               # « Refresh failures: N » : carte en erreur sans aucune donnée
+                 par_fournisseur[{id,nom,jours_en_erreur,en_cours,dernier_jour,dernier_message}] },  # compteur sur 365 j (jour = dernier instantané du jour en erreur)
+  fenetres_historique{ <id>:[{jour, fenetres[{libelle,utilise_pct}]}] },        # un point par jour (dernier relevé du jour), 365 j
+  soldes_historique{ <id>:[{jour, montant, devise}] } }                          # crédit prépayé par jour (OpenRouter, DeepSeek, Mistral…, Perplexity API)
 ```
 
 Données qui n'existent dans **aucune source** (donc 0 ou absentes, jamais inventées) : jetons des forfaits à prix fixe (Claude, Codex,
 Gemini, Grok, z.ai… : seuls des % de fenêtre) ; ventilation par modèle hors familles LiteLLM et Infomaniak AI ; requêtes hors LiteLLM ;
+**burndown / historique fin des fenêtres** : seul le dernier instantané de chaque jour est conservé (le fichier du jour est réécrit toutes les 30 min), donc un point par jour, pas de courbe intra-jour ;
+fenêtres de **Claude, Codex, Grok** : elles viennent du relais du poste (Mac), jamais écrites dans les `jours/*.json` → aucun historique côté serveur (à historiser par l'app Mac si voulu) ;
+crédit prépayé : un point par jour seulement pour les sources qui exposent un montant (OpenRouter, Perplexity API, soldes lus par CodexBar), et seulement depuis l'ajout de ce champ (pas de rétro-remplissage) ;
+compteur d'échecs : jours dont le dernier instantané était en erreur, pas le nombre de tentatives ratées ;
 avant le déploiement du relevé 365 j, l'historique ne remonte qu'aux fichiers déjà écrits (la `couverture` le dit). Pas de ventilation
 horaire (déjà dit : `cb.hourly.absent`).
 

@@ -237,7 +237,8 @@
     if (ec && ec.nombre > 0) {
       var det = el('details', 'cb-failures');
       det.appendChild(el('summary', null, '⚠ ' + T('cb.u.failures', { n: ec.nombre })));
-      ec.liste.forEach(function (x) { det.appendChild(el('p', 'cb-note', x.nom + ' : ' + G().erreurLisible(x.erreur))); });
+      var cpt = {}; (ec.par_fournisseur || []).forEach(function (x) { cpt[x.id] = x.jours_en_erreur; });
+      ec.liste.forEach(function (x) { det.appendChild(el('p', 'cb-note', x.nom + ' : ' + G().erreurLisible(x.erreur) + (cpt[x.id] ? ' (' + cpt[x.id] + ' ' + T('cb.u.days_err') + ')' : ''))); });
       box.appendChild(det);
     }
 

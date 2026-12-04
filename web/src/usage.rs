@@ -222,13 +222,54 @@ pub fn construire(cartes: &[Value], aujourdhui: &str) -> Value {
     }).collect();
     let total_jetons: i64 = hm_jours.iter().map(|j| n(j, "jetons")).sum();
 
+    // Séries par fournisseur : fenêtres de quota (% utilisé, dernier instantané du jour), crédit prépayé, jours en erreur.
+    let mut fen_h = Map::new();
+    let mut sol_h = Map::new();
+    let mut err_h: Vec<Value> = Vec::new();
+    for f in cartes {
+        let id = f.get("id").and_then(|x| x.as_str()).unwrap_or("");
+        let hs = f.get("historique").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[]);
+        let mut fs = Vec::new();
+        let mut ss = Vec::new();
+        let (mut nb, mut dernier): (i64, Option<(&str, &str)>) = (0, None);
+        for h in hs {
+            let jour = h.get("jour").and_then(|x| x.as_str()).unwrap_or("");
+            if ordinal(jour).is_none_or(|z| z > auj || z < auj - (CONSERVATION_JOURS - 1)) {
+                continue;
+            }
+            if let Some(w) = h.get("fenetres").filter(|w| w.as_array().is_some_and(|a| !a.is_empty())) {
+                fs.push(json!({ "jour": jour, "fenetres": w }));
+            }
+            if let Some(s) = h.get("solde").filter(|s| s.get("montant").is_some_and(|m| m.is_number())) {
+                ss.push(json!({ "jour": jour, "montant": s["montant"], "devise": s.get("devise") }));
+            }
+            if let Some(m) = h.get("erreur").and_then(|x| x.as_str()) {
+                nb += 1;
+                dernier = Some((jour, m));
+            }
+        }
+        if !fs.is_empty() {
+            fen_h.insert(id.into(), json!(fs));
+        }
+        if !ss.is_empty() {
+            sol_h.insert(id.into(), json!(ss));
+        }
+        let en_cours = en_echec(f);
+        if nb > 0 || en_cours {
+            err_h.push(json!({ "id": id, "nom": f.get("nom"), "jours_en_erreur": nb, "en_cours": en_cours,
+                "dernier_jour": dernier.map(|d| d.0),
+                "dernier_message": if en_cours { f.get("erreur").cloned() } else { dernier.map(|d| json!(d.1)) } }));
+        }
+    }
+
     let echecs: Vec<Value> = cartes.iter().filter(|f| en_echec(f)).map(|f| json!({
         "id": f.get("id"), "nom": f.get("nom"), "erreur": f.get("erreur") })).collect();
 
     json!({ "fuseau": "Europe/Brussels", "conservation_jours": CONSERVATION_JOURS, "aujourdhui": aujourdhui,
         "periodes": Value::Object(sortie_periodes), "jours": jours,
         "heatmap": { "sur": CONSERVATION_JOURS, "jours_releves": releves.len(), "total_jetons": total_jetons, "jours": hm_jours },
-        "echecs_releve": { "nombre": echecs.len(), "liste": echecs } })
+        "echecs_releve": { "nombre": echecs.len(), "liste": echecs, "par_fournisseur": err_h },
+        "fenetres_historique": Value::Object(fen_h), "soldes_historique": Value::Object(sol_h) })
 }
 
 #[cfg(test)]
@@ -294,5 +335,20 @@ mod tests {
         let u = construire(&[ko, ok, carte("e", json!([]))], "2026-12-04");
         assert_eq!(u["echecs_releve"]["nombre"], 1);
         assert_eq!(u["echecs_releve"]["liste"][0]["id"], "c");
+        assert_eq!(u["echecs_releve"]["par_fournisseur"][0]["en_cours"], true);
+    }
+
+    #[test]
+    fn series_fenetres_soldes_et_jours_en_erreur() {
+        let c = carte("m", json!([
+            { "jour": "2026-12-02", "fenetres": [{ "libelle": "W", "utilise_pct": 10.0 }], "solde": { "montant": 5.0, "devise": "USD" } },
+            { "jour": "2026-12-03", "erreur": "boom", "solde": { "montant": 4.0, "devise": "USD" } }]));
+        let u = construire(&[c], "2026-12-04");
+        assert_eq!(u["fenetres_historique"]["m"][0]["fenetres"][0]["utilise_pct"], 10.0);
+        assert_eq!(u["soldes_historique"]["m"].as_array().unwrap().len(), 2);
+        let e = &u["echecs_releve"]["par_fournisseur"][0];
+        assert_eq!(e["jours_en_erreur"], 1);
+        assert_eq!(e["dernier_message"], "boom");
+        assert_eq!(e["en_cours"], false);
     }
 }
