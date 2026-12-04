@@ -61,6 +61,14 @@
   // Ligne « Last 30 days $x » du relais /usage : dépense Extra usage facturée par la source, dans SA devise ($).
   function lib(s) {
     if (s === 'Last 30 days') return T('cb.extra30');
+    // Libellés de fenêtre de la source (EN) : traduits à l'affichage en FR seulement, données intactes.
+    if (s && langue() === 'fr') {
+      var fixes = { 'Session': 'Session', 'Weekly': 'Semaine', 'Monthly': 'Mois' };
+      if (fixes[s]) return fixes[s];
+      var w = /^(.+) weekly$/.exec(s);
+      if (w) return w[1] + ' · semaine';
+      return s;
+    }
     if (!s || langue() !== 'en') return s;
     LIB_EN.forEach(function (r) { s = s.replace(r[0], r[1]); });
     return s;
