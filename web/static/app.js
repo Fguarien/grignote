@@ -199,6 +199,8 @@
       ms.forEach(function (mt) { zone.appendChild(ligneMetrique(mt, tint)); });
       c.appendChild(zone);
     }
+    // Solde prépayé (CodexBar : texte de la fenêtre « Balance » / « Credits » sous la barre).
+    if (f.solde && f.solde.texte) c.appendChild(el('p', 'cb-note cb-meta cb-solde', lib(f.solde.texte)));
     (f.lignes || []).forEach(function (l) {
       var r = el('div', 'cb-kv');
       r.appendChild(el('span', 'cb-note', lib(l.libelle)));

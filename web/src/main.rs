@@ -62,8 +62,6 @@ const ICONES: &[(&str, &[u8])] = &[
     ("zai", include_bytes!("../static/icons/zai.svg")),
     ("kimi", include_bytes!("../static/icons/kimi.svg")),
     ("perplexity", include_bytes!("../static/icons/perplexity.svg")),
-    ("opencode", include_bytes!("../static/icons/opencode.svg")),
-    ("opencodego", include_bytes!("../static/icons/opencodego.svg")),
     ("litellm", include_bytes!("../static/icons/litellm.svg")),
     ("typesafe", include_bytes!("../static/icons/typesafe.svg")),
 ];
@@ -179,7 +177,7 @@ fn resume_barre(v: &serde_json::Value) -> Vec<serde_json::Value> {
                 "conso": conso, "facture": f.get("facture").cloned().unwrap_or(serde_json::Value::Null),
                 "facture_services": f.get("facture_services").cloned().unwrap_or(serde_json::Value::Null),
                 "erreur": f.get("erreur").cloned().unwrap_or(serde_json::Value::Null)});
-            for k in ["compte", "plan", "maj", "couleur", "jetons", "renouvellement", "credits_remise", "jours_couverts", "tarification", "icone", "cout", "lignes", "source"] {
+            for k in ["compte", "plan", "maj", "couleur", "jetons", "renouvellement", "credits_remise", "jours_couverts", "tarification", "icone", "cout", "lignes", "source", "solde"] {
                 if let Some(x) = f.get(k).filter(|x| !x.is_null()) {
                     o[k] = x.clone();
                 }

@@ -96,6 +96,18 @@ pub fn valider(corps: &[u8]) -> Result<Value, String> {
         if let Some(e) = texte(f, "erreur", 300)?.filter(|e| !e.is_empty()) {
             o.insert("erreur".into(), json!(e));
         }
+        if let Some(s) = f.get("solde").filter(|s| !s.is_null()) {
+            let t = texte(s, "texte", 160)?.filter(|t| !t.is_empty()).ok_or(format!("{id} : `solde.texte` requis"))?;
+            let mut k = Map::new();
+            k.insert("texte".into(), json!(t));
+            if let Some(m) = nombre(s, "montant", -1e9, 1e9)? {
+                k.insert("montant".into(), json!(m));
+            }
+            if let Some(d) = texte(s, "devise", 8)? {
+                k.insert("devise".into(), json!(d));
+            }
+            o.insert("solde".into(), Value::Object(k));
+        }
         if let Some(c) = f.get("cout").filter(|c| !c.is_null()) {
             let utilise = nombre(c, "utilise", 0.0, 1e9)?.ok_or(format!("{id} : `cout.utilise` requis"))?;
             let mut k = Map::new();
@@ -174,6 +186,10 @@ pub fn fusionner(vue: &mut Value, poste: &Value, maintenant: i64) {
     let Some(cats) = vue.get_mut("categories").and_then(|x| x.as_array_mut()) else { return };
     for e in entrees {
         let Some(id) = e.get("id").and_then(|x| x.as_str()) else { continue };
+        // OpenCode n'est plus utilisé (Fred, 2026-12-04) : un relais qui l'envoie encore n'en refait pas une carte.
+        if id.starts_with("opencode") {
+            continue;
+        }
         let mut trouve = false;
         for c in cats.iter_mut() {
             let Some(fs) = c.get_mut("fournisseurs").and_then(|x| x.as_array_mut()) else { continue };
@@ -227,7 +243,7 @@ fn appliquer_entree(f: &mut Value, e: &Value, creee: bool, maj: &Value, source: 
             f["nom"] = n.clone();
         }
     }
-    for k in ["cout", "lignes"] {
+    for k in ["cout", "lignes", "solde"] {
         if f.get(k).is_none_or(|x| x.is_null()) {
             if let Some(x) = e.get(k).filter(|x| !x.is_null()) {
                 f[k] = x.clone();
@@ -358,6 +374,20 @@ mod tests {
         assert_eq!(g["lignes"][0]["libelle"], "L");
         assert!(g.get("source").is_none());
         crate::codexbar::enrichir(&mut v, now);
+    }
+
+    #[test]
+    fn solde_comble_le_vide_et_opencode_ignore() {
+        let doc = valider(json!({"source": "m", "maj": MAJ, "fournisseurs": [
+            {"id": "deepseek", "fenetres": [], "solde": {"texte": "$1.00", "montant": 1.0, "devise": "USD"}},
+            {"id": "opencode", "fenetres": []}, {"id": "opencodego", "fenetres": []}]}).to_string().as_bytes()).unwrap();
+        let mut v = json!({"categories": [{"id": "tokens", "fournisseurs": [
+            {"id": "deepseek", "nom": "DeepSeek", "fenetres": [], "solde": null}]}]});
+        fusionner(&mut v, &doc, iso_en_secondes("2026-12-04T12:01:00Z").unwrap());
+        let fs = v["categories"][0]["fournisseurs"].as_array().unwrap();
+        assert_eq!(fs.len(), 1);
+        assert_eq!(fs[0]["solde"]["montant"], 1.0);
+        assert!(valider(json!({"source": "m", "maj": MAJ, "fournisseurs": [{"id": "x", "fenetres": [], "solde": {"montant": 1}}]}).to_string().as_bytes()).is_err());
     }
 
     #[test]
