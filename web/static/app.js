@@ -236,6 +236,11 @@
     var m30 = ((f.conso || {})['30j'] || {}).eur;
     s.appendChild(el('p', 'cb-note cb-meta cb-mono', T('cb.today_line', { c: eur(auj), t: nombre(j.aujourdhui) })));
     s.appendChild(el('p', 'cb-note cb-meta cb-mono', T('cb.30d_line', { c: eur(m30), t: nombre(j['30j']) })));
+    if (f.passerelle) {
+      var c30 = (f.conso || {})['30j'] || {};
+      s.appendChild(el('p', 'cb-note cb-meta cb-mono', T('cb.gw_line', { r: nombre(c30.requetes), e: nombre(c30.echecs || 0) })));
+      s.appendChild(el('p', 'cb-note cb-meta cb-gw', T('cb.gw_included')));
+    }
     return s;
   }
 
