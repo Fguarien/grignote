@@ -440,7 +440,7 @@ fn bande_pour(d: &carte::Donnees, v: &Valeurs) -> Option<(bool, String, Option<b
     let source = if v.texte("source_icone") == "selection" { vis.iter().find(|p| p.id == choisi).copied().or_else(|| carte::pour_icone(&vis)) } else { carte::pour_icone(&vis) };
     let voulu = v.texte("barre_fournisseur");
     let p = vis.iter().find(|p| p.id == voulu).copied().or(source)?;
-    let cx = reglages::ContexteBande { utilise: v.bool("icone_utilise"), rythme_signe_deficit: v.texte("signe_rythme") == "deficit", now: maintenant(), cout_fenetre: p.j30, libelles: v.bool("barre_libelles"), serre: v.texte("barre_espace") == "serre", fr: v.langue(systeme_fr()) == reglages::Lang::Fr, metrique: reglages::metrique_index(&v.liste("metrique_fenetre"), &p.id, &p.fenetres.iter().map(|w| w.libelle.clone()).collect::<Vec<_>>()) };
+    let cx = reglages::ContexteBande { utilise: v.bool("icone_utilise"), rythme_signe_deficit: v.texte("signe_rythme") == "deficit", now: maintenant(), cout_fenetre: p.j30, libelles: v.bool("barre_libelles"), serre: v.texte("barre_espace") == "serre", fr: v.langue(systeme_fr()) == reglages::Lang::Fr, conditionnels: reglages::conditionnels(v), metrique: reglages::metrique_index(&v.liste("metrique_fenetre"), &p.id, &p.fenetres.iter().map(|w| w.libelle.clone()).collect::<Vec<_>>()) };
     let (icone, texte) = reglages::bande_texte(&reglages::bande(v), p, &cx);
     let deficit = p.fenetres.first().and_then(|w| w.ecart).map(|e| e > 0.0);
     Some((icone, texte, deficit))
@@ -669,7 +669,7 @@ fn poser(cle: &str, valeur: &str) {
         poser_alerte_val(valeur);
         return;
     }
-    const LIBRES: [&str; 11] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre"];
+    const LIBRES: [&str; 13] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition"];
     if LIBRES.contains(&cle) {
         Defauts.ecrire(cle, valeur);
     } else if !reglages::ecrire(&mut Defauts, cle, valeur) {
@@ -896,6 +896,37 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
                 reglages::bande_ajouter(&mut bande, j.0);
             }
             liste_ecrire("barre_bande", &bande);
+            return;
+        }
+        Zone::Cond(action, i) => {
+            let lib = reglages::conditionnels(&v);
+            let edition = crate::conditions::Edition::depuis_texte(&v.texte("cond_edition"));
+            let bande = reglages::bande(&v);
+            let jetons: Vec<&str> = reglages::JETONS.iter().map(|j| j.0).collect();
+            let sortie = crate::conditions::clic(action, i as usize, edition.clone(), &lib, &bande, &jetons);
+            if let Some(c) = &sortie.conditionnels {
+                poser("conditionnels", c);
+            }
+            if let Some(b) = &sortie.bande {
+                liste_ecrire("barre_bande", b);
+            }
+            if let Some(e) = &sortie.edition {
+                poser("cond_edition", e);
+            }
+            if let (Some(d), Some(mut e)) = (sortie.dialogue, edition) {
+                // Boîte de saisie (osascript) hors du fil principal ; la réponse revient par `poser`.
+                std::thread::spawn(move || {
+                    let (invite, defaut) = match &d {
+                        crate::conditions::Dialogue::Nom(n) => (reglages::t("menu_bar_layout_conditional_name", reglages::Lang::En), n.clone()),
+                        crate::conditions::Dialogue::Seuil(_, x) => ("%".to_string(), format!("{x}")),
+                    };
+                    let out = std::process::Command::new("/usr/bin/osascript").args(["-e", &crate::conditions::script_dialogue(&invite, &defaut)]).output();
+                    if let Some(o) = out.ok().filter(|o| o.status.success()) {
+                        crate::conditions::saisie(&d, &String::from_utf8_lossy(&o.stdout), &mut e);
+                        crate::objc::on_main(Box::new(move || poser("cond_edition", &e.vers_texte())));
+                    }
+                });
+            }
             return;
         }
         Zone::BarreLaterale => {

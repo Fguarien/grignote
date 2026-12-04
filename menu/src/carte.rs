@@ -88,6 +88,8 @@ pub enum Zone {
     Option(u16, u8),
     /// Jeton de la palette (indice) ou de la bande (100 + indice).
     Jeton(u16),
+    /// Éditeur de conditionnels : (action, indice). Voir `conditions_ui`.
+    Cond(u8, u8),
     /// Retour (-1) / avance (+1) de l'historique des volets.
     Nav(i8),
     /// Fournisseur de la barre latérale des Réglages.
@@ -1996,7 +1998,7 @@ mod tests_reglages {
         assert_eq!(idx, Some(1));
         assert_ne!(voies_avec(p, idx).0, auto.0, "la voie 1 de l'icône suit la fenêtre choisie");
         assert_eq!(voies_avec(p, idx).0, Some(30.0));
-        let cx = ContexteBande { utilise: true, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None, libelles: false, serre: false, fr: false };
+        let cx = ContexteBande { utilise: true, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None, libelles: false, serre: false, fr: false, conditionnels: vec![] };
         let a = texte_jeton("auto_pct", p, &cx).unwrap();
         let b = texte_jeton("auto_pct", p, &ContexteBande { metrique: idx, ..cx }).unwrap();
         assert_eq!((a.as_str(), b.as_str()), ("24%", "70%"), "le pourcentage de la barre suit la fenêtre choisie");

@@ -193,7 +193,7 @@ impl Valeurs {
                 }
             }
         }
-        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre"] {
+        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition"] {
             if let Some(v) = mag.lire(cle) {
                 m.insert(cle.to_string(), v);
             }
@@ -403,11 +403,19 @@ pub const JETONS: &[(&str, &str, &str, &str)] = &[
 pub const GROUPES_JETONS: &[(&str, &str)] = &[("identite", k("menu_bar_layout_group_identity")), ("usage", k("menu_bar_layout_group_usage")), ("temps", k("menu_bar_layout_group_time")), ("argent", k("menu_bar_layout_group_money")), ("structure", k("menu_bar_layout_group_structure"))];
 pub const BANDE_DEFAUT: &[&str] = &["icone", "auto_pct"];
 
-pub fn bande(v: &Valeurs) -> Vec<String> {
-    let l = v.liste("barre_bande");
-    if l.is_empty() { BANDE_DEFAUT.iter().map(|s| s.to_string()).collect() } else { l.into_iter().filter(|j| JETONS.iter().any(|x| x.0 == j)).collect() }
+/// Bibliothèque de jetons conditionnels (réglage libre `conditionnels`).
+pub fn conditionnels(v: &Valeurs) -> Vec<crate::conditions::Conditionnel> {
+    crate::conditions::decoder(&v.texte("conditionnels"))
 }
 
+pub fn bande(v: &Valeurs) -> Vec<String> {
+    let l = v.liste("barre_bande");
+    let lib = conditionnels(v);
+    let connu = |j: &str| JETONS.iter().any(|x| x.0 == j) || j.strip_prefix("cond:").is_some_and(|n| lib.iter().any(|c| c.nom == n));
+    if l.is_empty() { BANDE_DEFAUT.iter().map(|s| s.to_string()).collect() } else { l.into_iter().filter(|j| connu(j)).collect() }
+}
+
+#[derive(Clone)]
 pub struct ContexteBande {
     pub utilise: bool,
     pub rythme_signe_deficit: bool,
@@ -419,6 +427,8 @@ pub struct ContexteBande {
     pub libelles: bool,
     pub serre: bool,
     pub fr: bool,
+    /// Jetons conditionnels de la bibliothèque (`cond:<nom>` dans la bande).
+    pub conditionnels: Vec<crate::conditions::Conditionnel>,
 }
 fn signe(x: f64, deficit: bool) -> String {
     let x = if deficit { x } else { -x };
@@ -435,6 +445,13 @@ pub fn texte_jeton(jeton: &str, p: &Fournisseur, cx: &ContexteBande) -> Option<S
     let budget = p.budget.as_ref().filter(|b| b.limite > 0.0);
     let auto = || fen(cx.metrique.unwrap_or(0)).or(fen(0)).map(|w| w.utilise).or_else(|| budget.map(|b| b.utilise / b.limite * 100.0));
     let remise = |i: usize| fen(i).and_then(|w| w.remise).map(|t| t - cx.now).filter(|s| *s >= 0);
+    if let Some(nom) = jeton.strip_prefix("cond:") {
+        // Jeton conditionnel : la branche retenue s'écrit comme une mini-bande (sans conditionnel imbriqué).
+        let c = cx.conditionnels.iter().find(|c| c.nom == nom)?;
+        let branche: Vec<String> = crate::conditions::branche(c, p, cx.now, cx.metrique).iter().filter(|j| !j.starts_with("cond:")).cloned().collect();
+        let t = bande_texte(&branche, p, cx).1;
+        return Some(t).filter(|t| !t.is_empty());
+    }
     Some(match jeton {
         "nom" => p.nom.clone(),
         "compte" => p.compte.clone()?,
@@ -803,15 +820,33 @@ mod tests {
     }
 
     #[test]
+    fn jeton_conditionnel_dans_la_bande() {
+        use crate::conditions::*;
+        let fen = |l: &str, u: f64| crate::carte::Fenetre { libelle: l.into(), utilise: u, remise: None, duree_s: None, attendu: None, ecart: None, tient: None, epuise_s: None };
+        let p = |u: f64| Fournisseur { id: "claude".into(), nom: "Claude".into(), fenetres: vec![fen("Session", u), fen("Weekly", 10.0)], ..Default::default() };
+        let c = Conditionnel { nom: "Alerte".into(), conditions: vec![Condition { lien: Lien::Et, metrique: "session".into(), sens: Sens::Utilise, cmp: Cmp::SupEgal, seuil: 80.0 }], alors: vec!["nom".into(), "session_pct".into()], sinon: vec!["hebdo_pct".into()] };
+        let lib = vec![c];
+        let cx = ContexteBande { utilise: true, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None, libelles: false, serre: false, fr: false, conditionnels: lib.clone() };
+        let b = vec!["icone".to_string(), "cond:Alerte".to_string()];
+        assert_eq!(bande_texte(&b, &p(90.0), &cx).1, "Claude 90%", "condition vraie : branche ALORS");
+        assert_eq!(bande_texte(&b, &p(50.0), &cx).1, "10%", "condition fausse : branche SINON");
+        assert_eq!(bande_texte(&["cond:Inconnu".to_string()], &p(90.0), &cx).1, "", "conditionnel absent de la bibliothèque : rien");
+        // Les réglages : la bibliothèque est lue, et un jeton `cond:` n'est gardé que s'il existe.
+        let m: HashMap<String, String> = [("conditionnels".to_string(), encoder(&lib)), ("barre_bande".to_string(), "icone,cond:Alerte,cond:Fantome".to_string())].into();
+        let v = Valeurs::charge(&m);
+        assert_eq!(conditionnels(&v), lib);
+        assert_eq!(bande(&v), vec!["icone", "cond:Alerte"]);
+    }
+    #[test]
     fn libelles_et_espacement_de_la_bande() {
         let fen = |l: &str, u: f64| crate::carte::Fenetre { libelle: l.into(), utilise: u, remise: None, duree_s: None, attendu: None, ecart: None, tient: None, epuise_s: None };
         let p = Fournisseur { id: "claude".into(), nom: "Claude".into(), fenetres: vec![fen("Session", 24.0), fen("Weekly", 40.0)], ..Default::default() };
         let jetons: Vec<String> = vec!["session_pct".into(), "hebdo_pct".into()];
-        let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None, libelles: false, serre: false, fr: false };
+        let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None, libelles: false, serre: false, fr: false, conditionnels: vec![] };
         assert_eq!(bande_texte(&jetons, &p, &cx).1, "76% 60%");
-        assert_eq!(bande_texte(&jetons, &p, &ContexteBande { libelles: true, ..cx }).1, "S 76% W 60%", "étiquettes de fenêtre");
-        assert_eq!(bande_texte(&jetons, &p, &ContexteBande { libelles: true, fr: true, ..cx }).1, "S 76% H 60%");
-        assert_eq!(bande_texte(&jetons, &p, &ContexteBande { serre: true, ..cx }).1, "76%\u{2009}60%", "espacement serré");
+        assert_eq!(bande_texte(&jetons, &p, &ContexteBande { libelles: true, ..cx.clone() }).1, "S 76% W 60%", "étiquettes de fenêtre");
+        assert_eq!(bande_texte(&jetons, &p, &ContexteBande { libelles: true, fr: true, ..cx.clone() }).1, "S 76% H 60%");
+        assert_eq!(bande_texte(&jetons, &p, &ContexteBande { serre: true, ..cx.clone() }).1, "76%\u{2009}60%", "espacement serré");
     }
     #[test]
     fn bande_par_defaut_edition_et_texte() {
@@ -834,14 +869,14 @@ mod tests {
         assert_eq!(b.len(), 12);
         // Texte : « 76 % restant » + signe de rythme selon la convention choisie.
         let p = fourn();
-        let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 10_000, cout_fenetre: 12.0, metrique: None, libelles: false, serre: false, fr: false };
+        let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 10_000, cout_fenetre: 12.0, metrique: None, libelles: false, serre: false, fr: false, conditionnels: vec![] };
         let j = |l: &[&str]| bande_texte(&l.iter().map(|s| s.to_string()).collect::<Vec<_>>(), &p, &cx);
         assert_eq!(j(&["icone", "auto_pct"]), (true, "76%".into()));
         assert_eq!(j(&["auto_pct", "sep_barre", "hebdo_pct"]), (false, "76% | 40%".into()));
         assert_eq!(j(&["rythme_session", "rythme_hebdo"]), (false, "+5% -8%".into()));
-        let cx2 = ContexteBande { rythme_signe_deficit: false, ..cx };
+        let cx2 = ContexteBande { rythme_signe_deficit: false, ..cx.clone() };
         assert_eq!(bande_texte(&["rythme_session".to_string()], &p, &cx2).1, "-5%", "signe inversé : la réserve est +");
-        let cxu = ContexteBande { utilise: true, ..cx };
+        let cxu = ContexteBande { utilise: true, ..cx.clone() };
         assert_eq!(bande_texte(&["session_pct".to_string()], &p, &cxu).1, "24%");
         assert_eq!(j(&["remise_dans"]).1, "1 h 30 min");
         assert_eq!(j(&["nom", "espace", "compte"]).1, "Claude jean@exemple.fr");

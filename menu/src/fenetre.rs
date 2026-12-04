@@ -810,8 +810,121 @@ impl<'a> Colonne<'a> {
         self.ops.extend(ops);
         self.zones.extend(zones);
         self.y = y_debut + hauteur + 8.0;
+        if actif {
+            self.conditionnels_ui();
+        }
         let note = if actif { self.t("menu_bar_layout_footer") } else { self.t("menu_bar_layout_footer_requires_icon_and_percent").replace("%@", &self.t("menu_bar_style_icon_percent")) };
         self.note(&note);
+    }
+
+    /// Bibliothèque de conditionnels et éditeur (CodexBar : `MenuBarLayoutEditor` / `ConditionalEditor`).
+    fn conditionnels_ui(&mut self) {
+        use crate::conditions::*;
+        let (x0, w) = (self.x0, self.w);
+        let lib = crate::reglages::conditionnels(self.cx.v);
+        let edition = Edition::depuis_texte(&self.cx.v.texte("cond_edition"));
+        let t = self.t("menu_bar_layout_token_conditional");
+        self.titre(&t);
+        let mut y = self.y + 6.0;
+        let bouton = |ops: &mut Vec<Op>, zones: &mut Vec<(R, Zone)>, x: f64, y: f64, lib_: String, z: Zone| -> f64 {
+            let bw = 20.0 + lib_.chars().count() as f64 * 6.6;
+            let b = r(x, y, bw, 24.0);
+            ops.push(Op::Rect { r: b, rayon: 6.0, coul: ca(Base::Label, 0.1) });
+            ops.push(tx(x + bw / 2.0, y + 12.0, lib_, 12.0, 0.0, c(Base::Label), Align::C));
+            zones.push((b, z));
+            bw + 6.0
+        };
+        let (mut ops, mut zones): (Vec<Op>, Vec<(R, Zone)>) = (vec![], vec![]);
+        if lib.is_empty() {
+            ops.push(tx(x0 + 14.0, y + 14.0, self.t("menu_bar_layout_conditional_none"), 12.0, 0.0, c(Base::Secondaire), Align::G));
+            y += 34.0;
+        }
+        for (i, cd) in lib.iter().enumerate() {
+            ops.push(tx(x0 + 14.0, y + 12.0, cd.nom.clone(), 13.0, 0.3, c(Base::Label), Align::G));
+            let mut x = x0 + 14.0;
+            y += 26.0;
+            for (texte, act) in [(self.t("menu_bar_layout_conditional_edit"), C_EDITER), (self.t("menu_bar_layout_conditional_duplicate"), C_DUPLIQUER), (self.t("menu_bar_layout_conditional_remove"), C_RETIRER), (format!("+ {}", self.t("Menu bar strip")), C_BANDE)] {
+                x += bouton(&mut ops, &mut zones, x, y, texte, Zone::Cond(act, i as u8));
+            }
+            y += 34.0;
+        }
+        bouton(&mut ops, &mut zones, x0 + 14.0, y, self.t("menu_bar_layout_conditional_add"), Zone::Cond(C_NOUVEAU, 0));
+        y += 34.0;
+        if let Some(e) = &edition {
+            let b = &e.brouillon;
+            ops.push(Op::Ligne { x1: x0 + 14.0, x2: x0 + w - 14.0, y, coul: c(Base::Separateur) });
+            y += 20.0;
+            ops.push(tx(x0 + 14.0, y, self.t("menu_bar_layout_conditional_name"), 12.0, 0.4, c(Base::Label), Align::G));
+            let nom = if b.nom.is_empty() { self.t("menu_bar_layout_conditional_name_placeholder") } else { b.nom.clone() };
+            let ch = r(x0 + 90.0, y - 12.0, w - 120.0, 24.0);
+            ops.push(Op::Rect { r: ch, rayon: 6.0, coul: ca(Base::Label, 0.08) });
+            ops.push(tx(ch.x + 8.0, y, nom, 12.0, 0.0, c(if b.nom.is_empty() { Base::Tertiaire } else { Base::Label }), Align::G));
+            zones.push((ch, Zone::Cond(C_NOM, 0)));
+            y += 22.0;
+            if e.nom_refuse {
+                ops.push(tx(x0 + 90.0, y, self.t("menu_bar_layout_conditional_name_error"), 11.0, 0.0, c(Base::Rouge), Align::G));
+                y += 18.0;
+            }
+            ops.push(tx(x0 + 14.0, y + 12.0, self.t("menu_bar_layout_conditional_if"), 12.0, 0.4, c(Base::Label), Align::G));
+            y += 26.0;
+            for (i, k) in b.conditions.iter().enumerate() {
+                let mut x = x0 + 14.0;
+                if i > 0 {
+                    let l = if k.lien == Lien::Et { self.t("menu_bar_layout_conditional_and") } else { self.t("menu_bar_layout_conditional_or") };
+                    x += bouton(&mut ops, &mut zones, x, y, l, Zone::Cond(C_LIEN, i as u8));
+                }
+                let metrique = match k.metrique.as_str() { "session" => self.t("Session"), "hebdo" => self.t("Weekly"), "auto" => self.t("Auto"), "remise_dans" => self.t("menu_bar_layout_token_resets_in"), _ => self.t("menu_bar_layout_token_auto_pace") };
+                x += bouton(&mut ops, &mut zones, x, y, metrique, Zone::Cond(C_METRIQUE, i as u8));
+                let sens = if k.sens == Sens::Utilise { self.t("menu_bar_layout_conditional_used") } else { self.t("menu_bar_layout_conditional_remaining") };
+                x += bouton(&mut ops, &mut zones, x, y, sens, Zone::Cond(C_SENS, i as u8));
+                let cmp = match k.cmp { Cmp::Sup => ">", Cmp::Inf => "<", Cmp::SupEgal => "≥", Cmp::InfEgal => "≤" };
+                x += bouton(&mut ops, &mut zones, x, y, cmp.to_string(), Zone::Cond(C_CMP, i as u8));
+                x += bouton(&mut ops, &mut zones, x, y, "−".to_string(), Zone::Cond(C_SEUIL_MOINS, i as u8));
+                x += bouton(&mut ops, &mut zones, x, y, format!("{}", k.seuil), Zone::Cond(C_SEUIL_SAISIE, i as u8));
+                x += bouton(&mut ops, &mut zones, x, y, "+".to_string(), Zone::Cond(C_SEUIL_PLUS, i as u8));
+                bouton(&mut ops, &mut zones, x, y, "×".to_string(), Zone::Cond(C_SUPP_COND, i as u8));
+                y += 32.0;
+            }
+            bouton(&mut ops, &mut zones, x0 + 14.0, y, self.t("menu_bar_layout_conditional_add_condition"), Zone::Cond(C_AJOUT_COND, 0));
+            y += 40.0;
+            for (titre, liste, retirer, ajout) in [(self.t("menu_bar_layout_conditional_then"), &b.alors, C_ALORS_RETIRER, C_ALORS_AJOUT), (self.t("menu_bar_layout_conditional_else"), &b.sinon, C_SINON_RETIRER, C_SINON_AJOUT)] {
+                ops.push(tx(x0 + 14.0, y, titre, 12.0, 0.4, c(Base::Label), Align::G));
+                y += 14.0;
+                let mut x = x0 + 14.0;
+                for (i, j) in liste.iter().enumerate() {
+                    let lib_ = JETONS.iter().find(|d| d.0 == j).map(|d| self.t(d.2)).unwrap_or_else(|| j.clone());
+                    if x + 30.0 + lib_.chars().count() as f64 * 6.6 > x0 + w - 14.0 {
+                        x = x0 + 14.0;
+                        y += 30.0;
+                    }
+                    x += bouton(&mut ops, &mut zones, x, y, format!("{lib_} ×"), Zone::Cond(retirer, i as u8));
+                }
+                y += 34.0;
+                let (mut px, mut py) = (x0 + 14.0, y);
+                for (n, (_, _, cle, _)) in JETONS.iter().enumerate() {
+                    let lib_ = self.t(cle);
+                    let cw = 20.0 + lib_.chars().count() as f64 * 6.6 + 6.0;
+                    if px + cw > x0 + w - 14.0 {
+                        px = x0 + 14.0;
+                        py += 30.0;
+                    }
+                    let cap = r(px, py, cw - 6.0, 24.0);
+                    ops.push(Op::Rect { r: cap, rayon: 12.0, coul: ca(Base::Label, 0.05) });
+                    ops.push(tx(px + (cw - 6.0) / 2.0, py + 12.0, lib_, 11.0, 0.0, c(Base::Secondaire), Align::C));
+                    zones.push((cap, Zone::Cond(ajout, n as u8)));
+                    px += cw;
+                }
+                y = py + 40.0;
+            }
+            let mut x = x0 + 14.0;
+            x += bouton(&mut ops, &mut zones, x, y, self.t("Cancel"), Zone::Cond(C_ANNULER, 0));
+            bouton(&mut ops, &mut zones, x, y, self.t("menu_bar_layout_conditional_save"), Zone::Cond(C_ENREGISTRER, 0));
+            y += 40.0;
+        }
+        self.ops.push(Op::Rect { r: r(x0, self.y, w, y - self.y), rayon: 10.0, coul: ca(Base::Label, 0.045) });
+        self.ops.extend(ops);
+        self.zones.extend(zones);
+        self.y = y + 8.0;
     }
 
     fn menu(&mut self) {
@@ -1568,6 +1681,49 @@ mod tests {
         assert!(zs.contains(&Zone::JourRaz));
         let (vide, _) = tout(Some(1));
         assert!(vide.iter().any(|x| x == "No model-level history"), "jour sans ventilation");
+    }
+    #[test]
+    fn editeur_de_conditionnels_dans_le_volet_barre() {
+        use crate::conditions::*;
+        let c = Conditionnel { nom: "Alerte".into(), conditions: vec![Condition { lien: Lien::Et, metrique: "session".into(), sens: Sens::Utilise, cmp: Cmp::SupEgal, seuil: 80.0 }, Condition { lien: Lien::Ou, metrique: "hebdo".into(), sens: Sens::Restant, cmp: Cmp::Inf, seuil: 10.0 }], alors: vec!["nom".into()], sinon: vec!["auto_pct".into()] };
+        let lib = vec![c.clone()];
+        let mut ed = Edition::modifier(&lib, 0).unwrap();
+        ed.nom_refuse = true;
+        let ps = provs();
+        let voir = |reglages: &[(&str, String)]| {
+            let m: std::collections::HashMap<String, String> = reglages.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
+            let v = Valeurs::charge(&m);
+            let rendu = |defil: f64| rendre(&Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Reglage(V_BARRE), usage: None, recherche: "", defil, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true });
+            let max = rendu(0.0).defil_max;
+            let (mut tx, mut zs) = (vec![], vec![]);
+            for k in 0..=12 {
+                let r = rendu(max * k as f64 / 12.0);
+                tx.extend(textes(&r));
+                zs.extend(r.vue.zones.iter().map(|z| z.1));
+            }
+            (tx, zs)
+        };
+        let style = ("barre_style", "icone_pct".to_string());
+        let (tx0, zs0) = voir(std::slice::from_ref(&style));
+        assert!(tx0.iter().any(|t| t == "No conditionals yet"), "{:?}", tx0.iter().filter(|t| t.contains("onditional") || t.contains("Menu bar")).collect::<Vec<_>>());
+        assert!(zs0.contains(&Zone::Cond(C_NOUVEAU, 0)));
+        assert!(!zs0.iter().any(|z| matches!(z, Zone::Cond(a, _) if *a >= C_NOM)), "pas d'éditeur sans édition ouverte");
+        let (tx1, zs1) = voir(&[style.clone(), ("conditionnels", encoder(&lib)), ("cond_edition", ed.vers_texte())]);
+        for attendu in ["Alerte", "Edit Conditional", "Duplicate", "Remove from Library", "Name", "Enter a unique name", "Add Condition", "Save", "Cancel", "Then show", "Else show", "≥", "<"] {
+            assert!(tx1.iter().any(|t| t.contains(attendu)), "{attendu} absent");
+        }
+        for z in [Zone::Cond(C_EDITER, 0), Zone::Cond(C_DUPLIQUER, 0), Zone::Cond(C_RETIRER, 0), Zone::Cond(C_BANDE, 0), Zone::Cond(C_NOM, 0), Zone::Cond(C_AJOUT_COND, 0), Zone::Cond(C_ENREGISTRER, 0), Zone::Cond(C_ANNULER, 0),
+            Zone::Cond(C_LIEN, 1), Zone::Cond(C_METRIQUE, 0), Zone::Cond(C_SENS, 1), Zone::Cond(C_CMP, 0), Zone::Cond(C_SEUIL_MOINS, 0), Zone::Cond(C_SEUIL_PLUS, 1), Zone::Cond(C_SEUIL_SAISIE, 0), Zone::Cond(C_SUPP_COND, 1),
+            Zone::Cond(C_ALORS_RETIRER, 0), Zone::Cond(C_SINON_RETIRER, 0), Zone::Cond(C_ALORS_AJOUT, 1), Zone::Cond(C_SINON_AJOUT, 1)] {
+            assert!(zs1.contains(&z), "zone {z:?} absente");
+        }
+        // Chaque zone émise pilote l'éditeur : un clic produit un effet (sauf lien sur la 1re condition, absent).
+        let jetons: Vec<&str> = crate::reglages::JETONS.iter().map(|j| j.0).collect();
+        for z in zs1.iter().filter(|z| matches!(z, Zone::Cond(..))) {
+            let Zone::Cond(a, i) = z else { continue };
+            let s = clic(*a, *i as usize, Some(ed.clone()), &lib, &["icone".to_string()], &jetons);
+            assert!(s != Sortie::default(), "clic sans effet : {z:?}");
+        }
     }
     #[test]
     fn tableau_de_bord_avec_l_objet_usage() {
