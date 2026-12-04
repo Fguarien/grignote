@@ -127,7 +127,8 @@ button { font-family: inherit; }
 .cb-reset { white-space: nowrap; }
 .cb-bar { position: relative; height: 6px; border-radius: 3px; background: var(--cb-track); }
 .cb-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
-.cb-pace { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--cb-green); box-shadow: 0 0 0 2px var(--cb-menu); }
+.cb-pace { z-index: 1; position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--cb-green); box-shadow: 0 0 0 2px var(--cb-menu); }
+.cb-warn { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--cb-fg); opacity: .7; box-shadow: 0 0 0 2px var(--cb-menu); }
 .cb-pace.deficit { background: var(--cb-red); }
 .cb-renew { margin: 12px 0 0; }
 .cb-credits { margin-top: 14px; }
