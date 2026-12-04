@@ -79,9 +79,24 @@ pub struct Usage {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Releve {
     pub id: String,
+    pub nom: Option<String>,
     pub compte: Option<String>,
     pub plan: Option<String>,
     pub usage: Usage,
+    /// `usage.providerCost` : (utilisé, limite, devise, période)
+    pub cout: Option<(f64, f64, String, String)>,
+    /// `usage.details[].rows[]` : (libellé, valeur, secondaire)
+    pub lignes: Vec<(String, String, Option<String>)>,
+    /// Texte d'erreur quand le fournisseur répond en erreur.
+    pub erreur: Option<String>,
+}
+
+/// Fournisseurs relayés (CodexBar du Mac les lit, le serveur non).
+pub const FOURNISSEURS: [(&str, &str); 5] =
+    [("claude", "Claude"), ("perplexity", "Perplexity"), ("kimi", "Kimi Code"), ("opencode", "OpenCode"), ("typesafe", "TypeSafe")];
+
+fn nom_connu(id: &str) -> Option<String> {
+    FOURNISSEURS.iter().find(|f| f.0 == id).map(|f| f.1.to_string())
 }
 
 fn fenetre(v: &Value, libelle: &str) -> Option<FenetreRelais> {
@@ -128,12 +143,21 @@ pub fn analyser_cli(brut: &str, maintenant_s: i64) -> Result<Vec<Releve>, String
     let mut sortie = vec![];
     for e in liste {
         let Some(id) = e["provider"].as_str().filter(|s| !s.is_empty()) else { continue };
+        if e["error"]["kind"].as_str() == Some("args") {
+            continue; // « unknown provider » : pas un fournisseur
+        }
+        if let Some(m) = e["error"]["message"].as_str() {
+            let m: String = m.chars().take(160).collect();
+            sortie.push(Releve { id: id.to_string(), nom: nom_connu(id), erreur: Some(m), ..Default::default() });
+            continue;
+        }
         let u = &e["usage"];
         let non_vide = |x: &Value| x.as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
         let compte = non_vide(&u["accountEmail"]).or_else(|| non_vide(&u["identity"]["accountEmail"]));
         let plan = non_vide(&u["loginMethod"]).or_else(|| non_vide(&u["identity"]["loginMethod"])).map(|p| p.strip_prefix("Claude ").unwrap_or(&p).to_string());
         let mut fenetres = vec![];
-        for (cle, defaut) in [("primary", "Session"), ("secondary", "Weekly"), ("tertiary", "Sonnet")] {
+        let defauts = if id == "claude" { ["Session", "Weekly", "Sonnet"] } else { ["Session", "Secondary", "Tertiary"] };
+        for (cle, defaut) in ["primary", "secondary", "tertiary"].into_iter().zip(defauts) {
             let lib = e["rateWindowLabels"][cle].as_str().unwrap_or(defaut);
             if let Some(f) = fenetre(&u[cle], lib) {
                 fenetres.push(f);
@@ -153,16 +177,21 @@ pub fn analyser_cli(brut: &str, maintenant_s: i64) -> Result<Vec<Releve>, String
             }
         }
         let mut credits = None;
+        let mut lignes = vec![];
         for d in u["details"].as_array().into_iter().flatten() {
             for r in d["rows"].as_array().into_iter().flatten() {
                 if r["label"].as_str() == Some("Limit Reset Credits") {
                     let n: u32 = r["value"].as_str().and_then(|s| s.split_whitespace().next()).and_then(|s| s.parse().ok()).unwrap_or(0);
                     let delais = r["secondaryValue"].as_str().and_then(|s| echeance_texte(s, maintenant_s)).into_iter().collect();
                     credits = Some((n, delais));
+                } else if let (Some(l), Some(v)) = (r["label"].as_str(), r["value"].as_str()) {
+                    lignes.push((l.to_string(), v.to_string(), r["secondaryValue"].as_str().map(String::from)));
                 }
             }
         }
-        sortie.push(Releve { id: id.to_string(), compte, plan, usage: Usage { fenetres, credits } });
+        let c = &u["providerCost"];
+        let cout = c["used"].as_f64().zip(c["limit"].as_f64()).map(|(x, l)| (x, l, c["currencyCode"].as_str().unwrap_or("EUR").to_string(), c["period"].as_str().unwrap_or("").to_string()));
+        sortie.push(Releve { id: id.to_string(), nom: nom_connu(id), compte, plan, usage: Usage { fenetres, credits }, cout, lignes, erreur: None });
     }
     Ok(sortie)
 }
@@ -185,6 +214,25 @@ pub fn corps(maj_s: i64, relevés: &[Releve]) -> Value {
                 })
                 .collect();
             let mut f = json!({"id": r.id, "fenetres": fen});
+            if let Some(n) = &r.nom {
+                f["nom"] = json!(n);
+            }
+            if let Some((x, l, d, p)) = &r.cout {
+                f["cout"] = json!({"utilise": x, "limite": l, "devise": d, "periode": p});
+            }
+            if !r.lignes.is_empty() {
+                let l: Vec<Value> = r.lignes.iter().map(|(a, b, c)| {
+                    let mut o = json!({"libelle": a, "valeur": b});
+                    if let Some(c) = c {
+                        o["secondaire"] = json!(c);
+                    }
+                    o
+                }).collect();
+                f["lignes"] = json!(l);
+            }
+            if let Some(e) = &r.erreur {
+                f["erreur"] = json!(e);
+            }
             if let Some(c) = &r.compte {
                 f["compte"] = json!(c);
             }
@@ -298,11 +346,13 @@ fn lire_cli(fournisseur: &str) -> Result<String, String> {
         }
     }
     let o = e.wait_with_output().map_err(|e| e.to_string())?;
-    if !o.status.success() {
+    let sortie = String::from_utf8_lossy(&o.stdout).into_owned();
+    // La CLI sort en code 1 quand le fournisseur répond en erreur, mais le JSON d'erreur est sur stdout.
+    if !o.status.success() && !sortie.trim_start().starts_with('[') {
         let m: String = String::from_utf8_lossy(&o.stderr).trim().chars().take(200).collect();
         return Err(format!("CodexBarCLI : code {:?} {m}", o.status.code()));
     }
-    Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+    Ok(sortie)
 }
 
 pub fn cycle() -> Issue {
@@ -316,24 +366,36 @@ fn cycle_interne() -> Issue {
     let Some(poste) = fichier_poste() else {
         return Issue::Saute("poste.token absent (~/Library/Application Support/Grignote/poste.token)".into());
     };
-    let brut = match lire_cli("claude") {
-        Ok(b) => b,
-        Err(e) => return Issue::Echec(e),
-    };
-    let relevés = match analyser_cli(&brut, t) {
-        Ok(r) if !r.is_empty() => r,
-        Ok(_) => return Issue::Saute("CLI : aucun fournisseur dans la réponse".into()),
-        Err(e) => return Issue::Echec(e),
-    };
+    // Un appel par fournisseur, en parallèle (60 s chacun au plus).
+    let fils: Vec<_> = FOURNISSEURS.iter().map(|(id, _)| {
+        let id = id.to_string();
+        std::thread::spawn(move || (id.clone(), lire_cli(&id)))
+    }).collect();
+    let mut relevés: Vec<Releve> = vec![];
+    for f in fils {
+        let Ok((id, r)) = f.join() else { continue };
+        match r.and_then(|b| analyser_cli(&b, t)) {
+            Ok(mut v) => {
+                journal(&format!("{id} : {}", v.iter().map(|x| match &x.erreur { Some(_) => "erreur fournisseur".to_string(), None => format!("{} fenêtre(s)", x.usage.fenetres.len()) }).collect::<Vec<_>>().join(", ")));
+                relevés.append(&mut v);
+            }
+            Err(e) => journal(&format!("{id} : {e}")),
+        }
+    }
     let fen: usize = relevés.iter().map(|r| r.usage.fenetres.len()).sum();
-    journal(&format!("CLI : {} fournisseur(s), {fen} fenêtre(s)", relevés.len()));
-    if fen == 0 {
+    if !relevés.iter().any(|r| !r.usage.fenetres.is_empty()) {
         return Issue::Saute("CLI : aucune fenêtre (session web expirée ?)".into());
     }
     let corps = corps(t, &relevés).to_string();
     let url = std::env::var("GRIGNOTE_POSTE_URL").unwrap_or_else(|_| URL_POSTE.into());
     let h = vec![format!("Authorization: Bearer {poste}"), "Content-Type: application/json".to_string(), "Accept: application/json".to_string()];
-    let envoi = curl(&config_curl(&url, &h, Some(&corps)));
+    let mut envoi = curl(&config_curl(&url, &h, Some(&corps)));
+    if matches!(envoi, Ok((422, _))) {
+        // Serveur encore en contrat v1 : on ne renvoie que les fournisseurs à fenêtres.
+        let seuls: Vec<Releve> = relevés.iter().filter(|r| !r.usage.fenetres.is_empty()).cloned().collect();
+        journal("POST releve : 422, repli sur les seuls fournisseurs à fenêtres");
+        envoi = curl(&config_curl(&url, &h, Some(&self::corps(t, &seuls).to_string())));
+    }
     journal(&format!("POST releve : {}", match &envoi { Ok((c, _)) => format!("HTTP {c}"), Err(e) => format!("erreur {e}") }));
     match envoi {
         Ok((c, _)) if (200..300).contains(&c) => Issue::Poste { fenetres: fen },
@@ -409,6 +471,39 @@ mod tests {
         assert_eq!(f["credits_remise"]["disponibles"], 3);
         let sans = corps(t, &analyser_cli(CLI_JSON, t).unwrap());
         assert!(sans["fournisseurs"][0].get("compte").is_none());
+    }
+
+    const CLI_ERREURS: &str = r#"[{"provider":"typesafe","source":"auto","error":{"kind":"provider","code":1,"message":"TypeSafe session expired."}},
+      {"provider":"cli","error":{"kind":"args","message":"unknown provider"}}]"#;
+    const CLI_COUT: &str = r#"[{"provider":"perplexity","usage":{"primary":{"usedPercent":12.5,"windowMinutes":43200},
+      "providerCost":{"used":3.5,"limit":20,"currencyCode":"USD","period":"Monthly"},
+      "details":[{"rows":[{"label":"Pro searches","value":"40 left","secondaryValue":"resets soon"},{"label":"Seul","value":"x"}]}]}}]"#;
+
+    #[test]
+    fn fournisseur_en_erreur() {
+        let r = analyser_cli(CLI_ERREURS, 0).unwrap();
+        assert_eq!(r.len(), 1, "l'erreur d'arguments n'est pas un fournisseur");
+        assert_eq!(r[0].nom.as_deref(), Some("TypeSafe"));
+        assert_eq!(r[0].erreur.as_deref(), Some("TypeSafe session expired."));
+        let b = corps(0, &r);
+        assert_eq!(b["fournisseurs"][0]["erreur"], "TypeSafe session expired.");
+        assert_eq!(b["fournisseurs"][0]["fenetres"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn cout_et_lignes_v2() {
+        let r = analyser_cli(CLI_COUT, 0).unwrap();
+        assert_eq!(r[0].usage.fenetres[0].libelle, "Session");
+        let f = &corps(0, &r)["fournisseurs"][0];
+        assert_eq!(f["nom"], "Perplexity");
+        assert_eq!(f["cout"]["utilise"], 3.5);
+        assert_eq!(f["cout"]["limite"], 20.0);
+        assert_eq!(f["cout"]["devise"], "USD");
+        assert_eq!(f["cout"]["periode"], "Monthly");
+        assert_eq!(f["lignes"][0]["libelle"], "Pro searches");
+        assert_eq!(f["lignes"][0]["secondaire"], "resets soon");
+        assert!(f["lignes"][1].get("secondaire").is_none());
+        assert!(f.get("erreur").is_none());
     }
 
     #[test]
