@@ -182,6 +182,16 @@ fn resume_barre(v: &serde_json::Value) -> Vec<serde_json::Value> {
                     o[k] = x.clone();
                 }
             }
+            // Passerelle (LiteLLM) : trafic de tout le proxy, déjà compté dans les cartes des fournisseurs.
+            if f.get("passerelle").is_some_and(|p| !p.is_null()) {
+                let mut trafic = serde_json::Map::new();
+                for (k, p) in f.get("conso").and_then(|x| x.as_object()).into_iter().flatten() {
+                    trafic.insert(k.clone(), json!({"eur": p.get("eur"), "requetes": p.get("requetes"),
+                        "echecs": p.get("echecs"), "jetons": p.get("jetons")}));
+                }
+                let modeles: Vec<serde_json::Value> = f.get("modeles").and_then(|x| x.as_array()).map(|a| a.iter().take(10).cloned().collect()).unwrap_or_default();
+                o["passerelle"] = json!({"inclus_dans_fournisseurs": true, "trafic": trafic, "modeles": modeles});
+            }
             r.push(o);
         }
     }
@@ -434,6 +444,20 @@ mod tests_app {
     fn requete(entetes: &[(&str, &str)]) -> http::Requete {
         http::Requete { methode: "PUT".into(), chemin: "/api/parametres".into(), requete: String::new(),
             entetes: entetes.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), corps: Vec::new(), pair: "127.0.0.1".into() }
+    }
+
+    #[test]
+    fn resume_barre_expose_la_passerelle() {
+        let vue = json!({"categories": [{"id": "services", "fournisseurs": [
+            {"id": "litellm", "nom": "LiteLLM", "fenetres": [], "etat": null, "passerelle": {"inclus_dans_fournisseurs": true},
+             "conso": {"30j": {"eur": 9.0, "requetes": 5, "echecs": 1, "jetons": 99}},
+             "modeles": [{"modele": "a", "eur": 2.0, "requetes": 3, "echecs": 0}],
+             "lignes": [{"libelle": "Personal spend", "valeur": "$0.0019"}]}]}]});
+        let r = resume_barre(&vue);
+        assert_eq!(r[0]["passerelle"]["inclus_dans_fournisseurs"], true);
+        assert_eq!(r[0]["passerelle"]["trafic"]["30j"]["echecs"], 1);
+        assert_eq!(r[0]["passerelle"]["modeles"][0]["modele"], "a");
+        assert_eq!(r[0]["lignes"][0]["libelle"], "Personal spend");
     }
 
     #[test]

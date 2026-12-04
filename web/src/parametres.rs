@@ -438,6 +438,9 @@ pub fn evaluer_regles(categories: &[Value], periodes: Option<&Value>, regles: &[
                         }
                     }
                 } else if r.genre == "depense_eur" {
+                    if f.get("passerelle").is_some_and(|p| !p.is_null()) {
+                        continue; // trafic déjà compté chez les fournisseurs
+                    }
                     let Some(p) = f.get("conso").and_then(|c| c.get(&r.periode)) else { continue };
                     let Some(eur) = p.get("eur").and_then(Value::as_f64) else { continue };
                     if eur >= r.seuil {

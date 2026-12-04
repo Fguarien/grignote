@@ -183,6 +183,8 @@ pub fn enrichir(vue: &mut Value, maintenant: i64) {
         }
     }
     let couv = vue.get("couverture").cloned();
+    // Une passerelle (LiteLLM) rejoue le trafic déjà compté dans les cartes des fournisseurs : hors totaux.
+    let cartes: Vec<Value> = cartes.into_iter().filter(|f| f.get("passerelle").is_none_or(|p| p.is_null())).collect();
     vue["depenses"] = json!({ "7j": depenses(&cartes, "7j", couv.as_ref()), "30j": depenses(&cartes, "30j", couv.as_ref()) });
 }
 
@@ -377,6 +379,18 @@ mod tests {
         assert_eq!(d["tarifes"], 1);
         assert_eq!(d["non_mesures"], 1);
         assert_eq!(d["total_eur"], 4.0);
+    }
+
+    #[test]
+    fn passerelle_hors_totaux() {
+        let mut v = json!({"categories": [{"id": "services", "fournisseurs": [
+            {"id": "claude", "nom": "Claude", "fenetres": [], "conso": {"30j": {"eur": 3.0, "jetons": 10}, "7j": {"eur": 1.0}}},
+            {"id": "litellm", "nom": "LiteLLM", "fenetres": [], "passerelle": {"inclus_dans_fournisseurs": true},
+             "conso": {"30j": {"eur": 9.0, "jetons": 99, "requetes": 5, "echecs": 1}, "7j": {"eur": 4.0}}}]}]});
+        enrichir(&mut v, 0);
+        assert_eq!(v["depenses"]["30j"]["total_eur"], 3.0);
+        assert_eq!(v["depenses"]["30j"]["abonnements"]["total"], 1);
+        assert_eq!(v["depenses"]["30j"]["jetons"], 10);
     }
 
     /// Outil de recette (non exécuté par défaut) : `GRIGNOTE_ENTREE=vue.json GRIGNOTE_SORTIE=eff.json

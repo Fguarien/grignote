@@ -87,6 +87,10 @@ Perplexity, LiteLLM, TypeSafe, Kimi Code ne sont pas dans le snapshot serve (non
 
 Le snapshot de CodexBar serve ne porte que des pourcentages ; les textes de solde viennent de `/usage` de serve (même proxy). `the collector` les range dans `vue.json` : carte `solde{texte, montant, devise}` (texte de la fenêtre principale — « $1.00 (Paid: $1.00 / Granted: $0.00) » pour DeepSeek, « €1.00 / €10.00 · €9.00 left » pour Mistral, « 1,000 / 10,000 credits » pour ElevenLabs — sinon la connexion quand elle dit « Balance: … », ex. Moonshot, OpenRouter) ; `montant` et `devise` sont parsés quand le texte porte `$` ou `€`, sinon `null`. `/api/barre` et `/api/vue` les exposent par fournisseur ; la carte web les affiche sous la barre.
 
+## Passerelle LiteLLM (`passerelle`)
+
+La carte LiteLLM est une **vue de passerelle** : `conso` (par période : `eur`, `requetes`, `echecs`, `jetons`) et `modeles` couvrent TOUT le trafic du proxy (relevé `jours/*.json` › `litellm.lignes[]`), pas la seule clé de CodexBar. Ce trafic est déjà ventilé vers les cartes des fournisseurs : la carte porte `passerelle:{inclus_dans_fournisseurs:true}` et est **exclue** de `depenses` (totaux, nombre d'abonnements, jetons, répartition par modèle) et des règles d'alerte `depense_eur`. `/api/barre` ajoute `passerelle:{inclus_dans_fournisseurs, trafic:{<période>:{eur,requetes,echecs,jetons}}, modeles:[10 premiers : modele, eur, requetes, echecs]}`. La dépense propre de la clé (`providerCost` de CodexBar, « Personal spend ») reste en détail dans `lignes[]`.
+
 ## Relais du poste (`POST /api/poste/releve`)
 
 Le poste (Mac) dépose ce que son CodexBar voit et que le serve de collector-host ne voit pas. En-tête `Authorization: Bearer <GRIGNOTE_POSTE_TOKEN>` (comparaison en temps constant ; 401 sinon, 503 si le jeton serveur est absent), `Content-Type: application/json`, corps :
