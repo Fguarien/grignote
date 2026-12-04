@@ -145,7 +145,8 @@ fn enrichir_fenetre(w: &mut Value, maintenant: i64) {
     if let Some(r) = remise_s {
         w["remise_dans_s"] = json!((r - maintenant).max(0));
     }
-    let duree = duree_minutes(&libelle, &genre, remise_s);
+    // Une durée fournie par la source (relais du poste) prime sur la déduction par libellé.
+    let duree = w.get("duree_min").and_then(|x| x.as_i64()).filter(|d| *d > 0).or_else(|| duree_minutes(&libelle, &genre, remise_s));
     if let Some(d) = duree {
         w["duree_min"] = json!(d);
     }
@@ -192,10 +193,11 @@ fn enrichir_fournisseur(f: &mut Value, maintenant: i64) {
         }
     }
     let cb = f.get("codexbar").cloned().unwrap_or(Value::Null);
-    if let Some(c) = cb.get("compte").filter(|x| !x.is_null()) {
+    // `compte`, `maj`, `renouvellement` et `credits_remise` déjà posés (relais du poste) ne sont pas écrasés.
+    if let Some(c) = cb.get("compte").filter(|x| !x.is_null()).filter(|_| f.get("compte").is_none()) {
         f["compte"] = c.clone();
     }
-    if let Some(m) = cb.get("maj").filter(|x| !x.is_null()) {
+    if let Some(m) = cb.get("maj").filter(|x| !x.is_null()).filter(|_| f.get("maj").is_none()) {
         f["maj"] = m.clone();
     }
     if let Some(c) = cb.get("couleur").filter(|x| !x.is_null()) {
@@ -219,11 +221,11 @@ fn enrichir_fournisseur(f: &mut Value, maintenant: i64) {
         let g = w.get("genre").and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
         (l.contains("plan") || g.contains("plan")) && w.get("remise").map(|r| !r.is_null()).unwrap_or(false)
     })).and_then(|w| w.get("remise").cloned());
-    if let Some(r) = renouv {
+    if let Some(r) = renouv.filter(|_| f.get("renouvellement").is_none()) {
         f["renouvellement"] = r;
     }
     // « Limit Reset Credits » : seulement si la source publie `credits` avec un nombre disponible et des délais.
-    if let Some(cr) = cb.get("credits").filter(|x| x.is_object()) {
+    if let Some(cr) = cb.get("credits").filter(|x| x.is_object()).filter(|_| f.get("credits_remise").is_none()) {
         let dispo = cr.get("available").or_else(|| cr.get("disponibles")).and_then(|x| x.as_i64());
         let delais = cr.get("expiresAt").or_else(|| cr.get("delais")).and_then(|x| x.as_array()).cloned();
         if dispo.is_some() || delais.is_some() {

@@ -48,6 +48,14 @@
     return new Intl.NumberFormat(loc(), { notation: v >= 1000 ? 'compact' : 'standard', maximumFractionDigits: v >= 1000 ? 1 : 0 }).format(v);
   }
   function pct(v) { return Math.round(v); }
+  // Libellés écrits en français par le collecteur (the collector) : traduits en EN à l'affichage.
+  var LIB_EN = [[/Crédits API · cycle depuis le/, 'API credits · cycle since'], [/Cloud : /, 'Cloud: '], [/€\/mois au tarif courant/, '€/month at current rate'],
+    [/ · palier /, ' · tier '], [/dépassés le/, 'exceeded on'], [/^Crédits$/, 'Credits'], [/\bmois\b/g, 'month'], [/\bCrédits\b/g, 'Credits']];
+  function lib(s) {
+    if (!s || langue() !== 'en') return s;
+    LIB_EN.forEach(function (r) { s = s.replace(r[0], r[1]); });
+    return s;
+  }
   function dateLongue(iso) {
     return new Date(iso).toLocaleDateString(loc(), { timeZone: 'Europe/Brussels', year: 'numeric', month: 'short', day: 'numeric' });
   }
@@ -86,7 +94,7 @@
       info: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 7v4.2M8 4.6v.1',
       share: 'M8 10V2M5 4.5 8 1.5l3 3M3.5 7.5v6h9v-6',
       chevron: 'M6 3l5 5-5 5', warn: 'M8 2 1.5 13.5h13zM8 6.5v3.5M8 11.8v.1',
-      back: 'M10 3 5 8l5 5'
+      back: 'M10 3 5 8l5 5', quit: 'M2.5 2.5h11v11h-11zM5.5 5.5l5 5M10.5 5.5l-5 5'
     };
     var s = sv('svg', { viewBox: '0 0 16 16', width: taille || 14, height: taille || 14, fill: 'none', stroke: 'currentColor',
       'stroke-width': '1.3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
@@ -105,6 +113,8 @@
     f.style.width = Math.max(0, Math.min(100, restantPct)) + '%';
     f.style.background = tint;
     b.appendChild(f);
+    // Repères d'alerte de quota de CodexBar : 50 % et 80 % utilisés = 50 % et 20 % restants.
+    [20, 50].forEach(function (p) { var t = el('span', 'cb-warn'); t.style.left = p + '%'; b.appendChild(t); });
     if (attenduRestant !== null && attenduRestant !== undefined) {
       var p = el('span', 'cb-pace' + (deficit ? ' deficit' : ''));
       p.style.left = Math.max(0, Math.min(100, attenduRestant)) + '%';
@@ -119,11 +129,11 @@
     (f.fenetres || []).forEach(function (w) {
       if (w.utilise_pct === null || w.utilise_pct === undefined) return;
       var restant = w.restant_pct !== null && w.restant_pct !== undefined ? w.restant_pct : 100 - w.utilise_pct;
-      m.push({ titre: w.libelle || T('cb.quota'), restant: restant, w: w });
+      m.push({ titre: lib(w.libelle) || T('cb.quota'), restant: restant, w: w });
     });
     var e = f.etat;
     if (e && e.limite > 0 && e.utilise !== null && e.utilise !== undefined) {
-      m.push({ titre: e.libelle || T('cb.budget'), restant: Math.max(0, (e.limite - e.utilise) / e.limite * 100), etat: e });
+      m.push({ titre: lib(e.libelle) || T('cb.budget'), restant: Math.max(0, (e.limite - e.utilise) / e.limite * 100), etat: e });
     }
     return m;
   }
@@ -232,7 +242,7 @@
     g.setAttribute('role', 'tablist');
     var b = el('button', 'cb-sw' + (route.sel === 'overview' ? ' sel' : ''));
     b.setAttribute('role', 'tab');
-    var ic = el('span', 'cb-ic cb-sw-ov'); ic.style.setProperty('--s', '18px');
+    var ic = el('span', 'cb-ic cb-sw-ov'); ic.style.setProperty('--s', '21px');
     ic.style.setProperty('--ic', 'url(/icons/overview.svg)');
     b.appendChild(ic); b.appendChild(el('span', 'cb-sw-l', T('cb.overview')));
     b.onclick = function () { location.hash = '#/'; };
@@ -241,7 +251,7 @@
       var p = el('button', 'cb-sw' + (route.sel === f.id ? ' sel' : ''));
       p.setAttribute('role', 'tab');
       p.title = f.nom + (restantMini(f) !== null ? ' : ' + T('cb.pct_left', { p: pct(restantMini(f)) }) : '');
-      p.appendChild(icone(f, 18));
+      p.appendChild(icone(f, 21));
       p.appendChild(el('span', 'cb-sw-l', f.nom));
       var r = restantMini(f);
       if (r !== null) {
@@ -313,6 +323,8 @@
     p.appendChild(ligneMenu('refresh', T('cb.refresh'), '⌘R', function () { charger(true); }, rafraichit));
     p.appendChild(ligneMenu('gear', T('cb.settings'), '⌘,', function () { location.hash = '#/parametres'; }));
     p.appendChild(ligneMenu('info', T('cb.about') + ' (v' + ((vue && vue.version_app) || '') + ')', null, apropos));
+    // « Quit CodexBar » : une appli web ne se quitte pas, son équivalent est la fin de session.
+    p.appendChild(ligneMenu('quit', T('auth.logout'), '⌘Q', function () { location.href = '/auth/logout'; }));
     return p;
   }
   function apropos() {

@@ -14,6 +14,7 @@ mod codexbar;
 mod http;
 mod oidc_gate;
 mod parametres;
+mod poste;
 mod scrypt;
 
 use oidc_gate::{App, Decision};
@@ -29,11 +30,15 @@ struct Etat {
     params: std::path::PathBuf,
     /// Sérialise lecture-modification-écriture : deux enregistrements simultanés ne se mélangent pas.
     verrou: std::sync::Mutex<()>,
+    /// Dépôt du relais du poste (`/params/poste.json` : `data` est monté en lecture seule).
+    poste: std::path::PathBuf,
+    /// Jeton porteur du relais (vide = relais fermé, 503).
+    jeton_poste: String,
 }
 
 /// Chemins servis sans session : Safari va chercher l'icône d'écran d'accueil HORS de la
 /// session de navigation ; derrière la porte il recevrait une 302 et poserait une tuile vide.
-const PUBLICS: [&str; 8] = ["/healthz", "/api/alertes", "/api/barre", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
+const PUBLICS: [&str; 9] = ["/healthz", "/api/alertes", "/api/barre", "/api/poste/releve", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
     "/icon-512.png", "/manifest.webmanifest", "/favicon.ico"];
 
 const PERIME_S: u64 = 2 * 3600; // relevé toutes les 30 min : au-delà de 2 h, bandeau « données périmées »
@@ -85,6 +90,44 @@ fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
         "/manifest.webmanifest" => ("application/manifest+json", include_bytes!("../static/manifest.webmanifest")),
         _ => return None,
     })
+}
+
+/// Vue effective : paramètres appliqués, relais du poste fusionné (s'il est frais), rythme calculé.
+fn vue_effective(etat: &Etat, v: &serde_json::Value) -> serde_json::Value {
+    let mut eff = parametres::appliquer(v, &lire_params(etat).0);
+    let now = maintenant();
+    if let Some(p) = poste::lire(&etat.poste) {
+        poste::fusionner(&mut eff, &p, now);
+    }
+    codexbar::enrichir(&mut eff, now);
+    eff
+}
+
+fn poste_releve(etat: &Etat, req: &http::Requete) -> http::Sortie {
+    if req.methode != "POST" {
+        return http::Sortie::json(405, &json!({"error": "POST"})).avec("Allow", "POST".into());
+    }
+    if etat.jeton_poste.is_empty() {
+        return http::Sortie::json(503, &json!({"error": "relais fermé : GRIGNOTE_POSTE_TOKEN absent"}));
+    }
+    if !poste::jeton_valide(req.entete("Authorization"), &etat.jeton_poste) {
+        return http::Sortie::json(401, &json!({"error": "jeton requis"})).avec("WWW-Authenticate", "Bearer".into());
+    }
+    if !req.entete("Content-Type").is_some_and(|v| v.to_ascii_lowercase().starts_with("application/json")) {
+        return http::Sortie::json(415, &json!({"error": "Content-Type application/json requis"}));
+    }
+    let doc = match poste::valider(&req.corps) {
+        Ok(d) => d,
+        Err(e) => return http::Sortie::json(422, &json!({"error": e})),
+    };
+    let _g = etat.verrou.lock().unwrap_or_else(|e| e.into_inner());
+    if let Err(e) = poste::ecrire(&etat.poste, &doc) {
+        eprintln!("grignote : dépôt du poste impossible — {e}");
+        return http::Sortie::json(500, &json!({"error": "écriture impossible, voir les journaux du conteneur"}));
+    }
+    let n = doc["fournisseurs"].as_array().map(|a| a.len()).unwrap_or(0);
+    eprintln!("grignote : relais du poste {} : {n} fournisseur(s), maj {}", doc["source"], doc["maj"]);
+    http::Sortie::json(200, &json!({"ok": true, "fournisseurs": n})).avec("Cache-Control", "no-store".into())
 }
 
 fn maintenant() -> i64 {
@@ -228,6 +271,9 @@ fn resume_categories(v: &serde_json::Value) -> Vec<serde_json::Value> {
 }
 
 fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) -> http::Sortie {
+    if req.chemin == "/api/poste/releve" {
+        return poste_releve(etat, req);
+    }
     if req.chemin == "/api/parametres" {
         return match req.methode.as_str() {
             "GET" | "HEAD" => parametres_get(etat),
@@ -269,8 +315,7 @@ fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) ->
             Ok(v) => v,
             Err(r) => return r,
         };
-        let mut eff = parametres::appliquer(&v, &lire_params(etat).0);
-        codexbar::enrichir(&mut eff, maintenant());
+        let eff = vue_effective(etat, &v);
         let age = age_vue(etat);
         return http::Sortie::json(200, &json!({"maj": eff.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
             "depenses": eff.get("depenses"), "taux": eff.get("taux"),
@@ -292,8 +337,7 @@ fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) ->
             Ok(v) => v,
             Err(r) => return r,
         };
-        let mut eff = parametres::appliquer(&v, &lire_params(etat).0);
-        codexbar::enrichir(&mut eff, maintenant());
+        let mut eff = vue_effective(etat, &v);
         eff["version_app"] = json!(env!("CARGO_PKG_VERSION"));
         return http::Sortie::json(200, &eff).avec("Cache-Control", "private, no-store".into());
     }
@@ -349,7 +393,9 @@ fn main() {
     let porte = oidc_gate::install(App { publics: PUBLICS.iter().map(|p| p.to_string()).collect() }, cfg);
     let vue = std::env::var("GRIGNOTE_VUE").unwrap_or_else(|_| "/data/vue.json".into()).into();
     let params = std::env::var("GRIGNOTE_PARAMS").unwrap_or_else(|_| "/params/parametres.json".into()).into();
-    let etat = Arc::new(Etat { porte, vue, params, verrou: std::sync::Mutex::new(()) });
+    let poste = std::env::var("GRIGNOTE_POSTE").unwrap_or_else(|_| "/params/poste.json".into()).into();
+    let jeton_poste = std::env::var("GRIGNOTE_POSTE_TOKEN").unwrap_or_default();
+    let etat = Arc::new(Etat { porte, vue, params, verrou: std::sync::Mutex::new(()), poste, jeton_poste });
     let ecoute = TcpListener::bind(format!("0.0.0.0:{port}")).unwrap_or_else(|e| {
         eprintln!("grignote : écoute impossible sur {port} — {e}");
         std::process::exit(1);
