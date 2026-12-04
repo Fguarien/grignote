@@ -103,6 +103,7 @@ pub enum Zone {
     Jour(u8),
     JourNav(i8),
     JourMenu,
+    JourRaz,
     /// Pastille de couleur (NSColorPanel) et retour à la couleur de l'API.
     Accent(u8),
     AccentRaz(u8),
@@ -1882,6 +1883,10 @@ mod tests_reglages {
         assert_eq!(nb(&moins) + 1, nb(&tout), "une jauge de moins");
         let ps = provs_reglages(Some(&d), &cfg, NOW);
         assert_eq!(ps.iter().find(|x| x.id == p.id).unwrap().masquees, vec![p.fenetres[0].libelle.clone()]);
+        let mut l = cfg.fenetres_masquees.clone();
+        l.push("autre|Session".into());
+        crate::reglages::raz_fenetres_masquees(&mut l, &p.id);
+        assert_eq!(l, vec!["autre|Session".to_string()], "Rétablir : seulement ce fournisseur");
     }
     #[test]
     fn rythme_marqueurs_et_horloge() {

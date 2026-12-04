@@ -1,6 +1,8 @@
 //! Textes propres à Grignote Menu (absents de CodexBar) : (clé, anglais, français).
 pub static EXTRA: &[(&str, &str, &str)] = &[
     ("check_provider_status_subtitle", "Polls the Claude and Mistral status pages, surfacing incidents in the icon and menu.", "Interroge les pages d'état de Claude et de Mistral, et affiche les incidents dans l'icône et le menu."),
+    ("credentials_the secret store_title", "Credentials", "Identifiants"),
+    ("credentials_the secret store", "Secrets live in the secret store, never on this Mac: printf '%s' \"$VALUE\" | set-secret <host>/<stack> <KEY>", "Les secrets vivent dans the secret store, jamais sur ce Mac : printf '%s' \"$VALEUR\" | set-secret <hôte>/<stack> <CLÉ>"),
     ("quota_warning_global", "Global", "Global"),
     ("activity_spend_title", "Spend activity (30 days)", "Activité des dépenses (30 jours)"),
     ("7 days", "7 days", "7 jours"),
