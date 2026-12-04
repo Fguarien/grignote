@@ -175,7 +175,7 @@ impl Valeurs {
                 }
             }
         }
-        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs"] {
+        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux"] {
             if let Some(v) = mag.lire(cle) {
                 m.insert(cle.to_string(), v);
             }
@@ -255,6 +255,85 @@ pub fn seuils(v: &Valeurs) -> (Seuil, Seuil) {
     let s = v.bool("seuil_session_actif").then(|| (v.nombre("seuil_session_avert"), v.nombre("seuil_session_crit")));
     let h = v.bool("seuil_hebdo_actif").then(|| (v.nombre("seuil_hebdo_avert"), v.nombre("seuil_hebdo_crit")));
     (s, h)
+}
+
+// ───────────────────────────── seuils par fenêtre, couleur locale ─────────────────────────────
+
+/// Alertes de quota d'une fenêtre d'un fournisseur (volet de détail) : globales, propres, ou éteintes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Alerte {
+    Global,
+    /// (avertissement %, critique %) de part restante.
+    Perso(f64, f64),
+    Off,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Surcharge {
+    pub id: String,
+    pub fenetre: String,
+    pub mode: Alerte,
+}
+fn net(s: &str) -> String {
+    s.replace([',', '=', '|'], " ")
+}
+/// « id|Fenêtre=g » / « =o » / « =c:50:20 » → surcharges (les lignes illisibles sont ignorées).
+pub fn lire_surcharges(l: &[String]) -> Vec<Surcharge> {
+    l.iter()
+        .filter_map(|e| {
+            let (cle, val) = e.split_once('=')?;
+            let (id, fenetre) = cle.split_once('|')?;
+            let mode = match val {
+                "g" => Alerte::Global,
+                "o" => Alerte::Off,
+                v => {
+                    let mut it = v.strip_prefix("c:")?.split(':');
+                    let (a, c) = (it.next()?.parse::<f64>().ok()?, it.next()?.parse::<f64>().ok()?);
+                    if !(0.0..=100.0).contains(&a) || !(0.0..=100.0).contains(&c) || c >= a {
+                        return None;
+                    }
+                    Alerte::Perso(a, c)
+                }
+            };
+            Some(Surcharge { id: id.into(), fenetre: fenetre.into(), mode })
+        })
+        .collect()
+}
+/// Pose le mode d'une fenêtre dans la liste stockée (« Global » retire l'entrée).
+pub fn poser_surcharge(l: &mut Vec<String>, id: &str, fenetre: &str, mode: &Alerte) {
+    let cle = format!("{}|{}", net(id), net(fenetre));
+    l.retain(|e| e.split_once('=').map(|x| x.0) != Some(cle.as_str()));
+    match mode {
+        Alerte::Global => {}
+        Alerte::Off => l.push(format!("{cle}=o")),
+        Alerte::Perso(a, c) => l.push(format!("{cle}=c:{}:{}", a.round(), c.round())),
+    }
+}
+pub fn mode_fenetre(s: &[Surcharge], id: &str, fenetre: &str) -> Alerte {
+    s.iter().find(|x| x.id == id && x.fenetre == fenetre).map(|x| x.mode.clone()).unwrap_or(Alerte::Global)
+}
+/// Seuils effectifs d'une fenêtre : le propre si personnalisé, rien si éteint, sinon le global
+/// (session pour la 1re fenêtre, hebdomadaire pour les autres).
+pub fn seuil_fenetre(glob: (Seuil, Seuil), s: &[Surcharge], id: &str, fenetre: &str, i: usize) -> Seuil {
+    match mode_fenetre(s, id, fenetre) {
+        Alerte::Off => None,
+        Alerte::Perso(a, c) => Some((a, c)),
+        Alerte::Global => if i == 0 { glob.0 } else { glob.1 },
+    }
+}
+/// « #ab87ea » ou « AB87EA » → « #AB87EA » ; rien si ce n'est pas un hexadécimal à six chiffres.
+pub fn normaliser_hex(s: &str) -> Option<String> {
+    let h = s.trim().trim_start_matches('#');
+    (h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit())).then(|| format!("#{}", h.to_uppercase()))
+}
+/// Couleurs locales « id=#HEX ».
+pub fn lire_accents(l: &[String]) -> Vec<(String, String)> {
+    l.iter().filter_map(|e| e.split_once('=')).filter_map(|(i, h)| Some((i.to_string(), normaliser_hex(h)?))).collect()
+}
+pub fn poser_accent(l: &mut Vec<String>, id: &str, hex: Option<&str>) {
+    l.retain(|e| e.split_once('=').map(|x| x.0) != Some(id));
+    if let Some(h) = hex.and_then(normaliser_hex) {
+        l.push(format!("{id}={h}"));
+    }
 }
 
 // ───────────────────────────── bande de la barre ─────────────────────────────
@@ -441,6 +520,7 @@ pub const L_CODEXBAR: u16 = 8;
 pub const L_COPIER_JSON: u16 = 9;
 pub const L_EXPORTER_JSON: u16 = 10;
 pub const L_PARTAGER: u16 = 11;
+pub const L_ACTUALISER: u16 = 12;
 pub const L_JOURNAL: u16 = 13;
 pub const L_ESSAI_NOTIF: u16 = 14;
 pub const L_PROV_HAUT: u16 = 100; // + indice du fournisseur
@@ -485,6 +565,11 @@ pub struct Prov {
     pub compte: Option<String>,
     pub maj: String,
     pub lignes: Vec<(String, String)>,
+    /// Couleur d'accent effective (« #RRGGBB ») et si elle est propre à ce poste.
+    pub accent: String,
+    pub accent_perso: bool,
+    /// Fenêtres de quota (libellé, mode d'alerte) ; Session et Weekly si le fournisseur n'en rapporte pas.
+    pub fenetres: Vec<(String, Alerte)>,
 }
 impl Prov {
     pub fn actif(&self) -> bool {
@@ -522,6 +607,44 @@ pub struct Ctx<'a> {
 mod tests {
     use super::*;
     use crate::carte::{Budget, Fenetre};
+
+    #[test]
+    fn surcharges_persistance_et_heritage() {
+        let mut l: Vec<String> = vec![];
+        poser_surcharge(&mut l, "claude", "Session", &Alerte::Perso(60.0, 25.0));
+        poser_surcharge(&mut l, "claude", "Weekly", &Alerte::Off);
+        poser_surcharge(&mut l, "grok", "Session, x", &Alerte::Off);
+        assert_eq!(l.len(), 3);
+        let s = lire_surcharges(&l);
+        let glob: (Seuil, Seuil) = (Some((50.0, 20.0)), Some((40.0, 10.0)));
+        assert_eq!(seuil_fenetre(glob, &s, "claude", "Session", 0), Some((60.0, 25.0)));
+        assert_eq!(seuil_fenetre(glob, &s, "claude", "Weekly", 1), None, "éteint");
+        assert_eq!(seuil_fenetre(glob, &s, "grok", "Session", 0), Some((50.0, 20.0)), "autre fournisseur : global");
+        assert_eq!(seuil_fenetre(glob, &s, "mistral", "Monthly", 2), Some((40.0, 10.0)), "fenêtre ≥ 2 : hebdomadaire global");
+        assert_eq!(seuil_fenetre((None, None), &s, "mistral", "Session", 0), None, "global éteint : hérité éteint");
+        // Remettre « Global » retire l'entrée ; remplacer ne duplique pas.
+        poser_surcharge(&mut l, "claude", "Session", &Alerte::Perso(70.0, 30.0));
+        assert_eq!(l.iter().filter(|e| e.starts_with("claude|Session=")).count(), 1);
+        poser_surcharge(&mut l, "claude", "Session", &Alerte::Global);
+        assert!(!l.iter().any(|e| e.starts_with("claude|Session=")));
+        // Valeurs illisibles ou incohérentes (critique ≥ avertissement) ignorées.
+        assert!(lire_surcharges(&["a|b=c:20:50".to_string(), "a|b=c:x".to_string(), "a|b=zz".to_string(), "nimporte".to_string()]).is_empty());
+    }
+
+    #[test]
+    fn couleur_locale_hex() {
+        assert_eq!(normaliser_hex("#ab87ea").as_deref(), Some("#AB87EA"));
+        assert_eq!(normaliser_hex(" AB87EA ").as_deref(), Some("#AB87EA"));
+        assert_eq!(normaliser_hex("#12345"), None);
+        assert_eq!(normaliser_hex("#GG0000"), None);
+        let mut l = vec![];
+        poser_accent(&mut l, "claude", Some("#cc7c5e"));
+        poser_accent(&mut l, "grok", Some("nimporte"));
+        poser_accent(&mut l, "claude", Some("#112233"));
+        assert_eq!(lire_accents(&l), vec![("claude".to_string(), "#112233".to_string())]);
+        poser_accent(&mut l, "claude", None);
+        assert!(l.is_empty(), "retour à la couleur de l'API");
+    }
 
     fn magasin() -> HashMap<String, String> {
         HashMap::new()
@@ -699,7 +822,7 @@ mod tests {
     }
     #[test]
     fn ids_de_zones_distincts() {
-        let liens = [L_QUITTER, L_SERVEUR, L_AFFICHAGE, L_FOURNISSEURS, L_DEPOT, L_GITEA, L_ETAT, L_CODEXBAR, L_COPIER_JSON, L_EXPORTER_JSON, L_PARTAGER, L_JOURNAL, L_ESSAI_NOTIF];
+        let liens = [L_QUITTER, L_SERVEUR, L_AFFICHAGE, L_FOURNISSEURS, L_DEPOT, L_GITEA, L_ETAT, L_CODEXBAR, L_COPIER_JSON, L_EXPORTER_JSON, L_PARTAGER, L_ACTUALISER, L_JOURNAL, L_ESSAI_NOTIF];
         let set: std::collections::HashSet<_> = liens.iter().collect();
         assert_eq!(set.len(), liens.len());
         assert!(liens.iter().all(|l| *l < L_PROV_HAUT));

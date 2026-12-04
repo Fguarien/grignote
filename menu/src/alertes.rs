@@ -3,7 +3,7 @@
 //! Premier relevé d'une fenêtre : on enregistre, on ne notifie pas (pas de rafale au démarrage).
 //! Émission : `osascript` (`display notification`), dans `mac.rs`.
 use crate::carte::{duree, Donnees};
-use crate::reglages::{Lang, Valeurs};
+use crate::reglages::{Lang, Surcharge, Valeurs};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,12 +53,9 @@ pub fn erreur_d_identifiants(e: &str) -> bool {
     MOTS_IDENTIFIANTS.iter().any(|m| b.contains(m))
 }
 
-pub fn evenements(d: &Donnees, v: &Valeurs, now: i64, etat: &mut Etat, l: Lang) -> Vec<Notif> {
+pub fn evenements(d: &Donnees, v: &Valeurs, surcharges: &[Surcharge], now: i64, etat: &mut Etat, l: Lang) -> Vec<Notif> {
     let mut out = vec![];
-    let seuils = [
-        v.bool("seuil_session_actif").then(|| (v.nombre("seuil_session_avert"), v.nombre("seuil_session_crit"))),
-        v.bool("seuil_hebdo_actif").then(|| (v.nombre("seuil_hebdo_avert"), v.nombre("seuil_hebdo_crit"))),
-    ];
+    let glob = crate::reglages::seuils(v);
     for p in &d.fournisseurs {
         // Identifiants : une seule fois par apparition de l'erreur.
         let cle = format!("{}:err", p.id);
@@ -67,7 +64,7 @@ pub fn evenements(d: &Donnees, v: &Valeurs, now: i64, etat: &mut Etat, l: Lang) 
         if v.bool("notif_identifiants") && en_erreur && avant.as_deref() == Some("0") {
             out.push(Notif { titre: p.nom.clone(), texte: m("Reconnexion nécessaire.", "Sign-in needed again.", l) });
         }
-        for (i, w) in p.fenetres.iter().enumerate().take(2) {
+        for (i, w) in p.fenetres.iter().enumerate() {
             let restant = (100.0 - w.utilise).clamp(0.0, 100.0);
             let cle = format!("{}:{i}", p.id);
             let prec = etat.get(&cle).cloned();
@@ -83,9 +80,10 @@ pub fn evenements(d: &Donnees, v: &Valeurs, now: i64, etat: &mut Etat, l: Lang) 
                 }
                 None => (None, None, None, None),
             };
-            let (avert, crit) = seuils[i.min(1)].unwrap_or((0.0, 0.0));
-            let niv = if i < 2 { niveau(restant, avert, crit) } else { 0 };
-            let niv_effectif = if seuils[i.min(1)].is_none() && niv < 3 { 0 } else { niv };
+            let seuil = crate::reglages::seuil_fenetre(glob, surcharges, &p.id, &w.libelle, i);
+            let (avert, crit) = seuil.unwrap_or((0.0, 0.0));
+            let niv = niveau(restant, avert, crit);
+            let niv_effectif = if seuil.is_none() && niv < 3 { 0 } else { niv };
             let fen = nom_fenetre(i, l);
             if let Some(np) = niv_prec {
                 // Épuisé (session) et rétabli.
@@ -181,31 +179,48 @@ mod tests {
     fn premier_releve_ne_notifie_pas_puis_seuil_franchi() {
         let v = vals(&["notif_seuils"]);
         let mut e = Etat::new();
-        assert!(evenements(&donnees(10.0, 5000), &v, 1000, &mut e, Lang::Fr).is_empty(), "premier relevé : silence");
-        assert!(evenements(&donnees(20.0, 5000), &v, 1060, &mut e, Lang::Fr).is_empty());
-        let n = evenements(&donnees(55.0, 5000), &v, 1120, &mut e, Lang::Fr);
+        assert!(evenements(&donnees(10.0, 5000), &v, &[], 1000, &mut e, Lang::Fr).is_empty(), "premier relevé : silence");
+        assert!(evenements(&donnees(20.0, 5000), &v, &[], 1060, &mut e, Lang::Fr).is_empty());
+        let n = evenements(&donnees(55.0, 5000), &v, &[], 1120, &mut e, Lang::Fr);
         assert_eq!(n.len(), 1, "{n:?}");
         assert!(n[0].texte.contains("45 % restant") && n[0].texte.contains("avertissement"), "{n:?}");
-        assert!(evenements(&donnees(56.0, 5000), &v, 1180, &mut e, Lang::Fr).is_empty(), "pas de répétition au même niveau");
-        let n = evenements(&donnees(85.0, 5000), &v, 1240, &mut e, Lang::En);
+        assert!(evenements(&donnees(56.0, 5000), &v, &[], 1180, &mut e, Lang::Fr).is_empty(), "pas de répétition au même niveau");
+        let n = evenements(&donnees(85.0, 5000), &v, &[], 1240, &mut e, Lang::En);
         assert!(n[0].texte.contains("critical"), "{n:?}");
+    }
+    #[test]
+    fn seuils_propres_a_une_fenetre_et_heritage() {
+        use crate::reglages::{Alerte, Surcharge};
+        let v = vals(&["notif_seuils"]); // global : avertissement 50 %, critique 20 %
+        let perso = |m: Alerte| vec![Surcharge { id: "claude".into(), fenetre: "Session".into(), mode: m }];
+        let joue = |s: &[Surcharge], apres: f64| {
+            let mut e = Etat::new();
+            evenements(&donnees(10.0, 5000), &v, s, 1000, &mut e, Lang::Fr);
+            evenements(&donnees(apres, 5000), &v, s, 1060, &mut e, Lang::Fr)
+        };
+        // 65 % utilisé = 35 % restant : franchit 50 (global) mais pas un seuil propre à 30.
+        assert_eq!(joue(&[], 65.0).len(), 1, "hérite du global");
+        assert!(joue(&perso(Alerte::Perso(30.0, 10.0)), 65.0).is_empty(), "seuil propre plus bas : pas d'alerte");
+        assert_eq!(joue(&perso(Alerte::Perso(40.0, 10.0)), 65.0).len(), 1, "seuil propre à 40 : franchi");
+        assert!(joue(&perso(Alerte::Off), 65.0).is_empty(), "éteint pour cette fenêtre");
+        assert_eq!(joue(&perso(Alerte::Global), 65.0).len(), 1);
     }
     #[test]
     fn rien_si_reglage_eteint() {
         let v = vals(&[]);
         let mut e = Etat::new();
-        evenements(&donnees(10.0, 5000), &v, 1000, &mut e, Lang::Fr);
-        assert!(evenements(&donnees(99.0, 5000), &v, 1060, &mut e, Lang::Fr).is_empty());
+        evenements(&donnees(10.0, 5000), &v, &[], 1000, &mut e, Lang::Fr);
+        assert!(evenements(&donnees(99.0, 5000), &v, &[], 1060, &mut e, Lang::Fr).is_empty());
     }
     #[test]
     fn epuise_retabli_et_remise() {
         let v = vals(&["notif_epuise", "notif_remise"]);
         let mut e = Etat::new();
-        evenements(&donnees(50.0, 1100), &v, 1000, &mut e, Lang::Fr);
-        let n = evenements(&donnees(100.0, 1100), &v, 1060, &mut e, Lang::Fr);
+        evenements(&donnees(50.0, 1100), &v, &[], 1000, &mut e, Lang::Fr);
+        let n = evenements(&donnees(100.0, 1100), &v, &[], 1060, &mut e, Lang::Fr);
         assert_eq!(n.len(), 1);
         assert!(n[0].texte.contains("épuisé"));
-        let n = evenements(&donnees(2.0, 20000), &v, 1200, &mut e, Lang::Fr);
+        let n = evenements(&donnees(2.0, 20000), &v, &[], 1200, &mut e, Lang::Fr);
         let textes: Vec<&str> = n.iter().map(|x| x.texte.as_str()).collect();
         assert!(textes.iter().any(|t| t.contains("rétabli")) && textes.iter().any(|t| t.contains("réinitialisée")), "{textes:?}");
     }
@@ -214,10 +229,10 @@ mod tests {
         let v = vals(&["notif_identifiants"]);
         let mut e = Etat::new();
         let mut d = donnees(10.0, 5000);
-        evenements(&d, &v, 1000, &mut e, Lang::Fr);
+        evenements(&d, &v, &[], 1000, &mut e, Lang::Fr);
         d.fournisseurs[0].erreur = Some("Session expired, please sign in".into());
-        assert_eq!(evenements(&d, &v, 1060, &mut e, Lang::Fr).len(), 1);
-        assert!(evenements(&d, &v, 1120, &mut e, Lang::Fr).is_empty());
+        assert_eq!(evenements(&d, &v, &[], 1060, &mut e, Lang::Fr).len(), 1);
+        assert!(evenements(&d, &v, &[], 1120, &mut e, Lang::Fr).is_empty());
         assert!(erreur_d_identifiants("HTTP 401") && !erreur_d_identifiants("timeout"));
     }
     #[test]
@@ -226,10 +241,10 @@ mod tests {
         let mut e = Etat::new();
         let mut d = donnees(10.0, 5000);
         d.fournisseurs[0].credits = Some((1, vec![100_000]));
-        assert!(evenements(&d, &v, 0, &mut e, Lang::Fr).is_empty(), "plus d'un jour : rien");
-        assert_eq!(evenements(&d, &v, 100_000 - 80_000, &mut e, Lang::Fr).len(), 1, "à moins d'un jour");
-        assert!(evenements(&d, &v, 100_000 - 79_000, &mut e, Lang::Fr).is_empty(), "une fois");
-        assert_eq!(evenements(&d, &v, 100_000 - 3_000, &mut e, Lang::Fr).len(), 1, "à moins d'une heure");
+        assert!(evenements(&d, &v, &[], 0, &mut e, Lang::Fr).is_empty(), "plus d'un jour : rien");
+        assert_eq!(evenements(&d, &v, &[], 100_000 - 80_000, &mut e, Lang::Fr).len(), 1, "à moins d'un jour");
+        assert!(evenements(&d, &v, &[], 100_000 - 79_000, &mut e, Lang::Fr).is_empty(), "une fois");
+        assert_eq!(evenements(&d, &v, &[], 100_000 - 3_000, &mut e, Lang::Fr).len(), 1, "à moins d'une heure");
     }
     #[test]
     fn etat_aller_retour() {

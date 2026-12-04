@@ -93,6 +93,13 @@ pub enum Zone {
     /// Fournisseur de la barre latérale des Réglages.
     Prov(u8),
     Tri,
+    /// Détail fournisseur : mode d'alerte d'une fenêtre (fournisseur, fenêtre, 0 global / 1 propre / 2 éteint).
+    Alerte(u8, u8, u8),
+    /// Valeur d'un seuil propre (fournisseur, fenêtre, 0 avertissement / 1 critique).
+    AlerteVal(u8, u8, u8),
+    /// Pastille de couleur (NSColorPanel) et retour à la couleur de l'API.
+    Accent(u8),
+    AccentRaz(u8),
     /// Bouton de barre latérale : masque ou affiche la barre.
     BarreLaterale,
     Filtre,
@@ -425,7 +432,13 @@ pub struct Config {
     pub taux: f64,
     /// Barres « utilisé » au lieu de « restant ».
     pub rempl_utilise: bool,
-    pub marqueurs: Vec<f64>,
+    /// Marqueurs de seuil sur les barres (Menus › marqueurs d'avertissement).
+    pub marqueurs: bool,
+    /// Seuils globaux (session, hebdomadaire) et surcharges par fenêtre.
+    pub glob: (crate::reglages::Seuil, crate::reglages::Seuil),
+    pub surcharges: Vec<crate::reglages::Surcharge>,
+    /// Couleurs d'accent locales (id, « #RRGGBB »).
+    pub accents: Vec<(String, String)>,
     pub rythme: bool,
     /// Heure de remise à zéro (horloge) au lieu du compte à rebours.
     pub horloge: bool,
@@ -444,7 +457,7 @@ pub struct Config {
 }
 impl Default for Config {
     fn default() -> Self {
-        Config { usd: false, taux: 1.0, rempl_utilise: false, marqueurs: vec![], rythme: true, horloge: false, masquer_infos: false, credits: true, survol: true, compacte: false, cout: true, cout_sous_menu: true, cout_jours: 30, masques: vec![], ordre: vec![], cout_exclus: vec![], decalage: 0 }
+        Config { usd: false, taux: 1.0, rempl_utilise: false, marqueurs: false, glob: (None, None), surcharges: vec![], accents: vec![], rythme: true, horloge: false, masquer_infos: false, credits: true, survol: true, compacte: false, cout: true, cout_sous_menu: true, cout_jours: 30, masques: vec![], ordre: vec![], cout_exclus: vec![], decalage: 0 }
     }
 }
 static CONFIG: std::sync::RwLock<Option<Config>> = std::sync::RwLock::new(None);
@@ -580,7 +593,11 @@ pub fn couleur_marque(id: &str) -> Coul {
 
 /// Couleur d'accent : celle de l'API, sinon la couleur de marque CodexBar.
 pub fn teinte(p: &Fournisseur) -> Coul {
-    p.couleur.unwrap_or_else(|| couleur_marque(&p.id))
+    teinte_avec(p, &config())
+}
+/// Couleur locale (Réglages › fournisseur › Couleur d'accent), sinon `couleur` de l'API, sinon la marque.
+pub fn teinte_avec(p: &Fournisseur, cfg: &Config) -> Coul {
+    cfg.accents.iter().find(|(i, _)| *i == p.id).and_then(|(_, h)| hex_coul(h)).or(p.couleur).unwrap_or_else(|| couleur_marque(&p.id))
 }
 
 fn couleur_id(id: &str) -> Coul {
@@ -672,7 +689,7 @@ pub fn commutateur(v: &[&Fournisseur], sel: usize) -> Vue {
             let (piste, plein) = if choisi {
                 (ca(Base::Blanc, 0.3), c(Base::Blanc))
             } else {
-                (ca(Base::Tertiaire, 0.5), couleur_marque(&p.id))
+                (ca(Base::Tertiaire, 0.5), teinte(p))
             };
             out.ops.push(Op::Jauge { r: r(x + 6.0, y + 30.0, w - 12.0, 3.0), piste, plein, frac: restant.unwrap_or(0.0) / 100.0, contour: None, marques: vec![] });
         }
@@ -824,14 +841,38 @@ pub fn provs_reglages(d: Option<&Donnees>, cfg: &Config, now: i64) -> Vec<crate:
             compte: p.compte.clone(),
             maj: maj_relatif(now, p.maj.or(d.and_then(|d| d.maj))),
             lignes: lignes_fournisseur(p, now),
+            accent: hex_de(teinte_avec(p, cfg)),
+            accent_perso: cfg.accents.iter().any(|(i, _)| *i == p.id),
+            fenetres: fenetres_alerte(&p.fenetres.iter().map(|w| w.libelle.clone()).collect::<Vec<_>>(), &p.id, cfg),
         });
     }
     for (id, nom) in CATALOGUE {
         if !out.iter().any(|p| p.id == *id) {
-            out.push(crate::reglages::Prov { id: id.to_string(), nom: nom.to_string(), masque: cfg.masques.contains(&id.to_string()), ..Default::default() });
+            out.push(crate::reglages::Prov {
+                id: id.to_string(),
+                nom: nom.to_string(),
+                masque: cfg.masques.contains(&id.to_string()),
+                accent: hex_de(cfg.accents.iter().find(|(i, _)| i == id).and_then(|(_, h)| hex_coul(h)).unwrap_or_else(|| couleur_marque(id))),
+                accent_perso: cfg.accents.iter().any(|(i, _)| i == id),
+                fenetres: fenetres_alerte(&[], id, cfg),
+                ..Default::default()
+            });
         }
     }
     out
+}
+
+/// Fenêtres d'un fournisseur avec leur mode d'alerte ; Session et Weekly à défaut de données.
+fn fenetres_alerte(libelles: &[String], id: &str, cfg: &Config) -> Vec<(String, crate::reglages::Alerte)> {
+    let l: Vec<String> = if libelles.is_empty() { vec!["Session".into(), "Weekly".into()] } else { libelles.to_vec() };
+    l.into_iter().map(|w| { let m = crate::reglages::mode_fenetre(&cfg.surcharges, id, &w); (w, m) }).collect()
+}
+/// « #RRGGBB » d'une couleur (sRGB) ; gris si la couleur n'est pas un RGB.
+pub fn hex_de(c: Coul) -> String {
+    match c.base {
+        Base::Rgb(r, g, b) => format!("#{:02X}{:02X}{:02X}", (r * 255.0).round() as u8, (g * 255.0).round() as u8, (b * 255.0).round() as u8),
+        _ => "#808080".into(),
+    }
 }
 
 /// Dépenses des 30 derniers jours (€ par jour, du plus ancien au plus récent), sans les sources exclues.
@@ -974,7 +1015,7 @@ pub fn carte_avec(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool, c
         y = yt + 20.0;
         section = true;
     }
-    for w in &p.fenetres {
+    for (i, w) in p.fenetres.iter().enumerate() {
         let yt = y + 30.0 - if section && p.fenetres.first() != Some(w) { 1.0 } else { 0.0 };
         let restant = (100.0 - w.utilise).clamp(0.0, 100.0);
         let affiche = if cfg.rempl_utilise { w.utilise.clamp(0.0, 100.0) } else { restant };
@@ -1003,7 +1044,11 @@ pub fn carte_avec(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool, c
         });
         let sens = |pos_restant: f64| if cfg.rempl_utilise { 1.0 - pos_restant } else { pos_restant };
         let mut marques: Vec<f64> = w.attendu.filter(|_| cfg.rythme).map(|a| vec![sens((100.0 - a) / 100.0)]).unwrap_or_default();
-        marques.extend(cfg.marqueurs.iter().map(|m| sens(m / 100.0)));
+        if cfg.marqueurs {
+            if let Some((a, k)) = crate::reglages::seuil_fenetre(cfg.glob, &cfg.surcharges, &p.id, &w.libelle, i) {
+                marques.extend([a, k].iter().map(|m| sens(m / 100.0)));
+            }
+        }
         pl.ops.push(Op::Jauge { r: r(PAD, yt + 13.0, CONTENU, 6.0), piste: ca(Base::Tertiaire, 0.22), plein: tint, frac: affiche / 100.0, contour: None, marques });
         y = yt + 16.0;
         if let Some(t) = rt {
@@ -1677,7 +1722,7 @@ mod tests_reglages {
         assert!(!textes(&sans).iter().any(|t| t.contains("de déficit")), "texte de rythme masqué");
         let marques = |v: &Vue| v.ops.iter().find_map(|o| if let Op::Jauge { marques, .. } = o { Some(marques.clone()) } else { None }).unwrap();
         assert_eq!(marques(&sans), Vec::<f64>::new(), "repère de rythme masqué");
-        let avec = carte_avec(p, &d, NOW, false, &Config { rythme: false, marqueurs: vec![50.0, 20.0], ..Config::default() });
+        let avec = carte_avec(p, &d, NOW, false, &Config { rythme: false, marqueurs: true, glob: (Some((50.0, 20.0)), None), ..Config::default() });
         assert_eq!(marques(&avec), vec![0.5, 0.2], "marqueurs de seuil (part restante)");
         assert!(textes(&base).iter().any(|t| t.starts_with("Remise") && t.contains(" dans ")), "{:?}", textes(&base));
         let h = carte_avec(p, &d, NOW, false, &Config { horloge: true, decalage: 3600, ..Config::default() });
@@ -1759,6 +1804,28 @@ mod tests_reglages {
         let fort = icone_teinte(base.clone(), None, true);
         let (Op::Jauge { piste: p1, .. }, Op::Jauge { piste: p2, .. }) = (&base.ops[0], &fort.ops[0]) else { panic!() };
         assert!(p2.a > p1.a);
+    }
+    #[test]
+    fn couleur_locale_prime_sur_l_api_et_marqueurs_par_fenetre() {
+        let mut d = donnees();
+        d.fournisseurs[0].couleur = hex_coul("#3A6FE0");
+        let p = &d.fournisseurs[0];
+        assert_eq!(teinte_avec(p, &Config::default()), hex_coul("#3A6FE0").unwrap(), "défaut : couleur de l'API");
+        let cfg = Config { accents: vec![("claude".into(), "#AB87EA".into())], ..Config::default() };
+        assert_eq!(teinte_avec(p, &cfg), hex_coul("#AB87EA").unwrap());
+        assert_eq!(hex_de(teinte_avec(p, &cfg)), "#AB87EA");
+        let pr = provs_reglages(Some(&d), &cfg, NOW);
+        let cl = pr.iter().find(|x| x.id == "claude").unwrap();
+        assert!(cl.accent_perso && cl.accent == "#AB87EA");
+        assert!(!pr.iter().find(|x| x.id == "grok").unwrap().accent_perso);
+        // Marqueurs : seuils propres à la fenêtre, sinon globaux, rien si éteint.
+        let marques = |c: &Config| carte_avec(p, &d, NOW, false, c).ops.iter().find_map(|o| if let Op::Jauge { marques, .. } = o { Some(marques.clone()) } else { None }).unwrap();
+        let base = Config { rythme: false, marqueurs: true, glob: (Some((50.0, 20.0)), None), ..Config::default() };
+        assert_eq!(marques(&base), vec![0.5, 0.2]);
+        let perso = Config { surcharges: vec![crate::reglages::Surcharge { id: "claude".into(), fenetre: "Session".into(), mode: crate::reglages::Alerte::Perso(70.0, 30.0) }], ..base.clone() };
+        assert_eq!(marques(&perso), vec![0.7, 0.3]);
+        let off = Config { surcharges: vec![crate::reglages::Surcharge { id: "claude".into(), fenetre: "Session".into(), mode: crate::reglages::Alerte::Off }], ..base.clone() };
+        assert!(marques(&off).is_empty());
     }
     #[test]
     fn heure_locale_suit_le_decalage() {

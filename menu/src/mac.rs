@@ -38,6 +38,8 @@ struct Etat {
     hist_i: usize,
     recherche: String,
     barre_cachee: bool,
+    champ_hex: usize,
+    accent_id: String,
     defil: f64,
     defil_barre: f64,
     defil_max: f64,
@@ -51,7 +53,7 @@ struct Etat {
     en_cours: bool,
 }
 static ETAT: Mutex<Etat> =
-    Mutex::new(Etat { donnees: None, erreur: None, item: 0, menu: 0, ctl: 0, fenetre: 0, fenetre_vue: 0, it_corps: 0, v_corps: 0, it_cout: 0, v_cout: 0, it_refresh: 0, h_corps: 0.0, sonde: 0, volet: Volet::Reglage(0), hist: Vec::new(), hist_i: 0, recherche: String::new(), barre_cachee: false, defil: 0.0, defil_barre: 0.0, defil_max: 0.0, barre_max: 0.0, champ: 0, dernier_menu: 0, statuts: Vec::new(), it_statut: 0, dernier_statut: 0, dernier_releve: 0, en_cours: false });
+    Mutex::new(Etat { donnees: None, erreur: None, item: 0, menu: 0, ctl: 0, fenetre: 0, fenetre_vue: 0, it_corps: 0, v_corps: 0, it_cout: 0, v_cout: 0, it_refresh: 0, h_corps: 0.0, sonde: 0, volet: Volet::Reglage(0), hist: Vec::new(), hist_i: 0, recherche: String::new(), barre_cachee: false, champ_hex: 0, accent_id: String::new(), defil: 0.0, defil_barre: 0.0, defil_max: 0.0, barre_max: 0.0, champ: 0, dernier_menu: 0, statuts: Vec::new(), it_statut: 0, dernier_statut: 0, dernier_releve: 0, en_cours: false });
 
 pub fn maintenant() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
@@ -372,15 +374,14 @@ fn systeme_faible_conso() -> bool {
 fn appliquer_config() {
     let v = vals();
     let taux = ETAT.lock().unwrap().donnees.as_ref().map(|d| d.usd_par_eur).filter(|t| *t > 0.0).unwrap_or(1.0);
-    let (s, h) = reglages::seuils(&v);
-    let mut marqueurs: Vec<f64> = if v.bool("marqueurs_alerte") { [s, h].into_iter().flatten().flat_map(|(a, c)| [a, c]).collect() } else { vec![] };
-    marqueurs.sort_by(|a, b| a.total_cmp(b));
-    marqueurs.dedup();
     carte::poser_config(carte::Config {
         usd: v.texte("devise") == "usd",
         taux,
         rempl_utilise: v.texte("remplissage") == "utilise",
-        marqueurs,
+        marqueurs: v.bool("marqueurs_alerte"),
+        glob: reglages::seuils(&v),
+        surcharges: reglages::lire_surcharges(&v.liste("alertes_fenetres")),
+        accents: reglages::lire_accents(&v.liste("accents_locaux")),
         rythme: v.bool("afficher_rythme"),
         horloge: v.texte("heures_remise") == "heure",
         masquer_infos: v.bool("masquer_infos"),
@@ -499,6 +500,16 @@ fn ouvrir_reglages() {
     m1(champ, "setFont:", send!(Id, cls("NSFont"), "systemFontOfSize:", f64: 13.0));
     m1(champ, "setDelegate:", ctl);
     m1(vue, "addSubview:", champ);
+    // Champ hexadécimal de la couleur d'accent (volet fournisseur), posé par `placer_champ_hex`.
+    let hex = send!(Id, m0(cls("NSTextField"), "alloc"), "initWithFrame:", NSRect: rect(0.0, 0.0, 80.0, 20.0));
+    send!((), hex, "setBordered:", bool: false);
+    send!((), hex, "setDrawsBackground:", bool: false);
+    send!((), hex, "setFocusRingType:", isize: 1);
+    m1(hex, "setFont:", send!(Id, cls("NSFont"), "monospacedSystemFontOfSize:weight:", f64: 13.0, f64: 0.0));
+    m1(hex, "setDelegate:", ctl);
+    send!((), hex, "setHidden:", bool: true);
+    m1(vue, "addSubview:", hex);
+    ETAT.lock().unwrap().champ_hex = hex as usize;
     m0(f, "center");
     send!((), f, "makeKeyAndOrderFront:", Id: NIL);
     let mut s = ETAT.lock().unwrap();
@@ -511,8 +522,106 @@ fn ouvrir_reglages() {
 fn redessiner_reglages() {
     let v = ETAT.lock().unwrap().fenetre_vue as Id;
     if !v.is_null() {
-        dessin::remplacer(v, rendre_reglages(false).vue);
+        let r = rendre_reglages(false);
+        dessin::remplacer(v, r.vue);
+        placer_champ_hex(r.champ_hex);
     }
+}
+
+/// Champ hexadécimal natif de la couleur d'accent : posé sur son cadre dessiné, caché hors du volet fournisseur.
+fn placer_champ_hex(cadre: Option<carte::R>) {
+    let (champ, volet) = {
+        let s = ETAT.lock().unwrap();
+        (s.champ_hex as Id, s.volet)
+    };
+    if champ.is_null() {
+        return;
+    }
+    let (Some(q), Volet::Fournisseur(i)) = (cadre, volet) else {
+        send!((), champ, "setHidden:", bool: true);
+        return;
+    };
+    send!((), champ, "setFrame:", NSRect: rect(q.x + 6.0, q.y + 3.0, q.w - 12.0, 20.0));
+    send!((), champ, "setHidden:", bool: false);
+    if m0(champ, "currentEditor").is_null() {
+        if let Some(p) = provs().get(i as usize) {
+            send!((), champ, "setStringValue:", Id: nss(&p.accent));
+        }
+    }
+}
+
+/// Fin de saisie du champ hexadécimal : valide, applique, sinon rétablit la valeur affichée.
+extern "C" fn fin_edition(_: Id, _: Sel, notif: Id) {
+    let champ = m0(notif, "object");
+    if champ as usize != ETAT.lock().unwrap().champ_hex {
+        return;
+    }
+    let texte = to_string(m0(champ, "stringValue"));
+    let Volet::Fournisseur(i) = ETAT.lock().unwrap().volet else { return };
+    let Some(p) = provs().get(i as usize).map(|p| p.id.clone()) else { return };
+    match reglages::normaliser_hex(&texte) {
+        Some(h) => poser_accent(&p, Some(&h)),
+        None => redessiner_reglages(),
+    }
+}
+fn poser_accent(id: &str, hex: Option<&str>) {
+    let mut l = vals().liste("accents_locaux");
+    reglages::poser_accent(&mut l, id, hex);
+    liste_ecrire("accents_locaux", &l);
+}
+/// Pastille : ouvre le sélecteur de couleur du système, qui renvoie par `couleurChoisie:`.
+fn ouvrir_selecteur(id: &str, hex: &str) {
+    let ctl = ETAT.lock().unwrap().ctl as Id;
+    ETAT.lock().unwrap().accent_id = id.to_string();
+    let panel = m0(cls("NSColorPanel"), "sharedColorPanel");
+    if let Some(k) = carte::hex_coul(hex) {
+        if let carte::Base::Rgb(r, g, b) = k.base {
+            let col = send!(Id, cls("NSColor"), "colorWithSRGBRed:green:blue:alpha:", f64: r, f64: g, f64: b, f64: 1.0);
+            m1(panel, "setColor:", col);
+        }
+    }
+    m1(panel, "setTarget:", ctl);
+    let _ = send!(Id, panel, "setAction:", Sel: sel("couleurChoisie:"));
+    send!((), panel, "setContinuous:", bool: true);
+    send!((), panel, "setShowsAlpha:", bool: false);
+    send!((), panel, "makeKeyAndOrderFront:", Id: NIL);
+}
+extern "C" fn couleur_choisie(_: Id, _: Sel, sender: Id) {
+    let col = m0(sender, "color");
+    let srgb = m1(col, "colorUsingColorSpace:", m0(cls("NSColorSpace"), "sRGBColorSpace"));
+    if srgb.is_null() {
+        return;
+    }
+    let (r, g, b) = (send!(f64, srgb, "redComponent"), send!(f64, srgb, "greenComponent"), send!(f64, srgb, "blueComponent"));
+    let hex = carte::hex_de(carte::c(carte::Base::Rgb(r, g, b)));
+    let id = ETAT.lock().unwrap().accent_id.clone();
+    if !id.is_empty() {
+        poser_accent(&id, Some(&hex));
+    }
+}
+/// `p:fenêtre:0|1:valeur` : seuil propre d'une fenêtre (menu local des valeurs).
+fn poser_alerte_val(arg: &str) {
+    let parts: Vec<&str> = arg.split(':').collect();
+    let [p, w, quel, val] = parts[..] else { return };
+    let (Ok(p), Ok(w), Ok(quel), Ok(val)) = (p.parse::<usize>(), w.parse::<usize>(), quel.parse::<u8>(), val.parse::<f64>()) else { return };
+    let ps = provs();
+    let Some(prov) = ps.get(p) else { return };
+    let Some((nom, mode)) = prov.fenetres.get(w) else { return };
+    let (mut a, mut k) = if let reglages::Alerte::Perso(a, k) = mode { (*a, *k) } else { (50.0, 20.0) };
+    if quel == 0 {
+        a = val;
+        if k >= a {
+            k = (a - 5.0).max(5.0);
+        }
+    } else {
+        k = val;
+        if k >= a {
+            a = (k + 5.0).min(95.0);
+        }
+    }
+    let mut l = vals().liste("alertes_fenetres");
+    reglages::poser_surcharge(&mut l, &prov.id, nom, &reglages::Alerte::Perso(a, k));
+    liste_ecrire("alertes_fenetres", &l);
 }
 
 /// Choix du volet (historique : retour / avance), défilement remis en haut.
@@ -541,7 +650,7 @@ fn naviguer(delta: i8) {
 fn defiler(x: f64, dy: f64) {
     {
         let mut s = ETAT.lock().unwrap();
-        if x < reglages::BARRE {
+        if x < reglages::BARRE && !s.barre_cachee {
             s.defil_barre = (s.defil_barre + dy).clamp(0.0, s.barre_max);
         } else {
             s.defil = (s.defil + dy).clamp(0.0, s.defil_max);
@@ -552,6 +661,9 @@ fn defiler(x: f64, dy: f64) {
 
 extern "C" fn recherche_changee(_: Id, _: Sel, notif: Id) {
     let champ = m0(notif, "object");
+    if champ as usize == ETAT.lock().unwrap().champ_hex {
+        return;
+    }
     let texte = to_string(m0(champ, "stringValue"));
     {
         let mut s = ETAT.lock().unwrap();
@@ -563,7 +675,11 @@ extern "C" fn recherche_changee(_: Id, _: Sel, notif: Id) {
 
 /// Écrit une valeur d'état hors catalogue (liste, tri…) ou du catalogue ; effets compris.
 fn poser(cle: &str, valeur: &str) {
-    const LIBRES: [&str; 7] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus"];
+    if cle == "alerte_val" {
+        poser_alerte_val(valeur);
+        return;
+    }
+    const LIBRES: [&str; 9] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus", "alertes_fenetres", "accents_locaux"];
     if LIBRES.contains(&cle) {
         Defauts.ecrire(cle, valeur);
     } else if !reglages::ecrire(&mut Defauts, cle, valeur) {
@@ -657,7 +773,7 @@ fn notifier(n: &alertes::Notif, son: bool, alerte: bool) {
 fn emettre_alertes(d: &carte::Donnees) {
     let v = vals();
     let mut etat = alertes::deserialiser(&Defauts.lire("alertes_etat").unwrap_or_default());
-    let evts = alertes::evenements(d, &v, maintenant(), &mut etat, v.langue(systeme_fr()));
+    let evts = alertes::evenements(d, &v, &reglages::lire_surcharges(&v.liste("alertes_fenetres")), maintenant(), &mut etat, v.langue(systeme_fr()));
     Defauts.ecrire("alertes_etat", &alertes::serialiser(&etat));
     for n in &evts {
         notifier(n, v.bool("notif_son"), v.bool("notif_texte"));
@@ -799,6 +915,43 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
             redessiner_reglages();
             return;
         }
+        Zone::Alerte(p, w, mode) => {
+            let ps = provs();
+            if let Some((prov, (nom, _))) = ps.get(p as usize).and_then(|x| x.fenetres.get(w as usize).map(|f| (x, f))) {
+                let (ga, gh) = reglages::seuils(&v);
+                let init = reglages::seuil_fenetre((ga, gh), &[], &prov.id, nom, w as usize).unwrap_or((50.0, 20.0));
+                let m = match mode {
+                    0 => reglages::Alerte::Global,
+                    1 => reglages::Alerte::Perso(init.0, init.1),
+                    _ => reglages::Alerte::Off,
+                };
+                let mut l = v.liste("alertes_fenetres");
+                reglages::poser_surcharge(&mut l, &prov.id, nom, &m);
+                liste_ecrire("alertes_fenetres", &l);
+            }
+            return;
+        }
+        Zone::AlerteVal(p, w, quel) => {
+            let ps = provs();
+            if let Some(reglages::Alerte::Perso(a, k)) = ps.get(p as usize).and_then(|x| x.fenetres.get(w as usize)).map(|f| f.1.clone()) {
+                let actuel = if quel == 0 { a } else { k };
+                let items: Vec<(String, String, bool)> = (1..=19).map(|n| n as f64 * 5.0).map(|n| (format!("{n} %"), format!("alerte_val={p}:{w}:{quel}:{n}"), (n - actuel).abs() < 0.5)).collect();
+                menu_local(vue, carte::r(zone.x - 100.0, zone.y, zone.w, zone.h), &items);
+            }
+            return;
+        }
+        Zone::Accent(p) => {
+            if let Some(prov) = provs().get(p as usize) {
+                ouvrir_selecteur(&prov.id, &prov.accent);
+            }
+            return;
+        }
+        Zone::AccentRaz(p) => {
+            if let Some(prov) = provs().get(p as usize) {
+                poser_accent(&prov.id.clone(), None);
+            }
+            return;
+        }
         Zone::Tri => {
             poser("tri_alpha", if v.bool("tri_alpha") { "0" } else { "1" });
             return;
@@ -823,7 +976,8 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
                 reglages::L_DEPOT => ouvrir_url(URL_GRIGNOTE),
                 reglages::L_GITEA => ouvrir_url("https://github.com/Fguarien/grignote"),
                 reglages::L_ETAT => ouvrir_url(URL_ETAT),
-                reglages::L_CODEXBAR => ouvrir_url("https://github.com/steipete/CodexBar"),
+                reglages::L_CODEXBAR => ouvrir_url("https://github.com/Fguarien/CodexBar"),
+                reglages::L_ACTUALISER => rafraichir(),
                 reglages::L_COPIER_JSON => {
                     if let Some(j) = json_depenses() {
                         copier_texte(&j);
@@ -1030,6 +1184,8 @@ pub fn run() {
             ("sondeSouris:", t(sonde_souris as *const c_void), "v@:@"),
             ("choisirOption:", t(choisir_option as *const c_void), "v@:@"),
             ("controlTextDidChange:", t(recherche_changee as *const c_void), "v@:@"),
+            ("controlTextDidEndEditing:", t(fin_edition as *const c_void), "v@:@"),
+            ("couleurChoisie:", t(couleur_choisie as *const c_void), "v@:@"),
         ]);
         let ctl = m0(m0(classe, "alloc"), "init");
         let bar = m0(cls("NSStatusBar"), "systemStatusBar");
@@ -1246,7 +1402,8 @@ pub fn capture(args: &[String]) -> Result<(), String> {
             let mut m = std::collections::HashMap::new();
             reglages::ecrire(&mut m, "barre_style", "icone_pct");
             let v = { let _ = v; Valeurs::charge(&m) };
-            let ps = carte::provs_reglages(Some(&d), &carte::Config::default(), now);
+            let cfg_cap = carte::Config { accents: vec![("claude".into(), "#AB87EA".into())], surcharges: vec![reglages::Surcharge { id: "claude".into(), fenetre: "Weekly".into(), mode: reglages::Alerte::Perso(60.0, 25.0) }], ..carte::Config::default() };
+            let ps = carte::provs_reglages(Some(&d), &cfg_cap, now);
             let sources: Vec<(String, String)> = carte::tous(&d).iter().filter(|p| p.aujourdhui + p.j30 > 0.0).map(|p| (p.id.clone(), p.nom.clone())).collect();
             let jours = carte::jours_depenses(&d, &[]);
             let cx = reglages::Ctx { lang: reglages::Lang::Fr, v: &v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "claude, grok : relevé il y a 2 min", version: env!("CARGO_PKG_VERSION"), build: env!("CARGO_PKG_VERSION"), peut_reculer: true, peut_avancer: false, barre_visible: true, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
@@ -1255,6 +1412,7 @@ pub fn capture(args: &[String]) -> Result<(), String> {
         let mut cas: Vec<(String, Volet, &str, f64)> = (0..reglages::VOLETS.len()).map(|i| (format!("reglages-{i}"), Volet::Reglage(i as u8), "", 0.0)).collect();
         cas.push(("reglages-3-bas".to_string(), Volet::Reglage(3), "", 600.0));
         cas.push(("reglages-fournisseur".into(), Volet::Fournisseur(0), "", 0.0));
+        cas.push(("reglages-fournisseur-bas".into(), Volet::Fournisseur(3), "", 2000.0));
         cas.push(("reglages-recherche".into(), Volet::Reglage(0), "cl", 0.0));
         for (nom_cas, volet, rech, defil) in cas {
             for sombre in [false, true] {
