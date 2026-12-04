@@ -30,12 +30,13 @@ struct Etat {
     v_cout: usize,
     it_refresh: usize,
     h_corps: f64,
+    sonde: usize,
     volet: usize,
     dernier_releve: i64,
     en_cours: bool,
 }
 static ETAT: Mutex<Etat> =
-    Mutex::new(Etat { donnees: None, erreur: None, item: 0, menu: 0, ctl: 0, fenetre: 0, fenetre_vue: 0, it_corps: 0, v_corps: 0, it_cout: 0, v_cout: 0, it_refresh: 0, h_corps: 0.0, volet: 0, dernier_releve: 0, en_cours: false });
+    Mutex::new(Etat { donnees: None, erreur: None, item: 0, menu: 0, ctl: 0, fenetre: 0, fenetre_vue: 0, it_corps: 0, v_corps: 0, it_cout: 0, v_cout: 0, it_refresh: 0, h_corps: 0.0, sonde: 0, volet: 0, dernier_releve: 0, en_cours: false });
 
 pub fn maintenant() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
@@ -394,7 +395,31 @@ extern "C" fn etat(_: Id, _: Sel, _: Id) {
 extern "C" fn reglages_action(_: Id, _: Sel, _: Id) {
     ouvrir_reglages();
 }
+extern "C" fn sonde_souris(_: Id, _: Sel, _: Id) {
+    let v = ETAT.lock().unwrap().v_corps as Id;
+    if !v.is_null() {
+        dessin::survol_ecran(v);
+    }
+}
+extern "C" fn menu_ferme(_: Id, _: Sel, _: Id) {
+    let t = std::mem::take(&mut ETAT.lock().unwrap().sonde);
+    if t != 0 {
+        m0(t as Id, "invalidate");
+    }
+    crate::relais::journal("menu fermé : sonde arrêtée");
+}
 extern "C" fn menu_va_s_ouvrir(_: Id, _: Sel, _: Id) {
+    // Sonde de repli : minuterie en modes COMMUNS (le menu suit en mode de suivi d'événements,
+    // où une minuterie du mode par défaut ne tourne pas).
+    let ctl = ETAT.lock().unwrap().ctl as Id;
+    let t = send!(Id, cls("NSTimer"), "timerWithTimeInterval:target:selector:userInfo:repeats:", f64: 0.03, Id: ctl, Sel: sel("sondeSouris:"), Id: NIL, bool: true);
+    let boucle = m0(cls("NSRunLoop"), "currentRunLoop");
+    send!((), boucle, "addTimer:forMode:", Id: t, Id: nss("kCFRunLoopCommonModes"));
+    let ancien = std::mem::replace(&mut ETAT.lock().unwrap().sonde, t as usize);
+    if ancien != 0 {
+        m0(ancien as Id, "invalidate");
+    }
+    crate::relais::journal("menu ouvert : sonde souris armée");
     let p = prefs();
     if p.apercu {
         send!((), defaults(), "setObject:forKey:", Id: nss("apercu"), Id: nss("fournisseur"));
@@ -456,6 +481,8 @@ pub fn run() {
             ("apropos:", t(apropos as *const c_void), "v@:@"),
             ("quitter:", t(quitter as *const c_void), "v@:@"),
             ("menuWillOpen:", t(menu_va_s_ouvrir as *const c_void), "v@:@"),
+            ("menuDidClose:", t(menu_ferme as *const c_void), "v@:@"),
+            ("sondeSouris:", t(sonde_souris as *const c_void), "v@:@"),
         ]);
         let ctl = m0(m0(classe, "alloc"), "init");
         let bar = m0(cls("NSStatusBar"), "systemStatusBar");
@@ -480,6 +507,18 @@ pub fn run() {
                     std::thread::sleep(std::time::Duration::from_millis(150));
                 }
                 on_main(Box::new(|| clic_zone(Zone::Apercu)));
+                // Ouvre le menu par programme puis le referme : vérifie les rappels d'ouverture et la
+                // sonde en modes communs (journal), sans souris.
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                on_main(Box::new(|| {
+                    let b = m0(ETAT.lock().unwrap().item as Id, "button");
+                    m1(b, "performClick:", NIL);
+                }));
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                on_main(Box::new(|| {
+                    let mn = ETAT.lock().unwrap().menu as Id;
+                    m0(mn, "cancelTracking");
+                }));
                 crate::relais::journal("autotest : terminé");
             });
         }
