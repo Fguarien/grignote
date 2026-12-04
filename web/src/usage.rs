@@ -73,7 +73,7 @@ fn en_echec(f: &Value) -> bool {
         && f.get("solde").is_none_or(|x| x.is_null())
 }
 
-pub fn construire(cartes: &[Value], aujourdhui: &str) -> Value {
+pub fn construire(cartes: &[Value], aujourdhui: &str, fuseau: &str) -> Value {
     let Some(auj) = ordinal(aujourdhui) else { return Value::Null };
     let debut_mois = ordinal(&format!("{}-01", &aujourdhui[..7])).unwrap_or(auj);
     // Premier jour relevé de toutes les cartes, borné à la conservation.
@@ -228,11 +228,13 @@ pub fn construire(cartes: &[Value], aujourdhui: &str) -> Value {
     let mut fen_h = Map::new();
     let mut sol_h = Map::new();
     let mut err_h: Vec<Value> = Vec::new();
+    let mut cred_h = Map::new();
     for f in cartes {
         let id = f.get("id").and_then(|x| x.as_str()).unwrap_or("");
         let hs = f.get("historique").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[]);
         let mut fs = Vec::new();
         let mut ss = Vec::new();
+        let mut cs = Vec::new();
         let (mut nb, mut dernier): (i64, Option<(&str, &str)>) = (0, None);
         for h in hs {
             let jour = h.get("jour").and_then(|x| x.as_str()).unwrap_or("");
@@ -245,6 +247,9 @@ pub fn construire(cartes: &[Value], aujourdhui: &str) -> Value {
             if let Some(s) = h.get("solde").filter(|s| s.get("montant").is_some_and(|m| m.is_number())) {
                 ss.push(json!({ "jour": jour, "montant": s["montant"], "devise": s.get("devise") }));
             }
+            for c in h.get("credits").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[]) {
+                cs.push(json!({ "jour": jour, "service": c.get("service"), "credits": c.get("credits"), "unite": c.get("unite").cloned().unwrap_or(json!("USD")) }));
+            }
             if let Some(m) = h.get("erreur").and_then(|x| x.as_str()) {
                 nb += 1;
                 dernier = Some((jour, m));
@@ -252,6 +257,9 @@ pub fn construire(cartes: &[Value], aujourdhui: &str) -> Value {
         }
         if !fs.is_empty() {
             fen_h.insert(id.into(), json!({ "jours": fs, "points": [] }));
+        }
+        if !cs.is_empty() {
+            cred_h.insert(id.into(), json!(cs));
         }
         if !ss.is_empty() {
             sol_h.insert(id.into(), json!(ss));
@@ -267,17 +275,17 @@ pub fn construire(cartes: &[Value], aujourdhui: &str) -> Value {
     let echecs: Vec<Value> = cartes.iter().filter(|f| en_echec(f)).map(|f| json!({
         "id": f.get("id"), "nom": f.get("nom"), "erreur": f.get("erreur") })).collect();
 
-    json!({ "fuseau": "Europe/Brussels", "conservation_jours": CONSERVATION_JOURS, "aujourdhui": aujourdhui,
+    json!({ "fuseau": fuseau, "fuseau_donnees": crate::fuseau::DEFAUT, "conservation_jours": CONSERVATION_JOURS, "aujourdhui": aujourdhui,
         "periodes": Value::Object(sortie_periodes), "jours": jours,
         "heatmap": { "sur": CONSERVATION_JOURS, "jours_releves": releves.len(), "total_jetons": total_jetons, "jours": hm_jours },
         "echecs_releve": { "nombre": echecs.len(), "liste": echecs, "par_fournisseur": err_h },
-        "fenetres_historique": Value::Object(fen_h), "soldes_historique": Value::Object(sol_h) })
+        "fenetres_historique": Value::Object(fen_h), "soldes_historique": Value::Object(sol_h), "credits_jour": Value::Object(cred_h), "live": {} })
 }
 
 /// Fenêtres vues par le poste (historique serveur, `poste-historique.jsonl`) : ajoute à `fenetres_historique[id]`
 /// `points` (résolution d'origine, 48 dernières heures) et complète `jours` (dernier point de chaque jour Bruxelles
 /// et de chaque fenêtre) pour les jours que le relevé n'a pas couverts. Les cartes masquées sont ignorées.
-pub fn fusionner_fenetres_poste(usage: &mut Value, points: &[Value], ids_visibles: &[String], maintenant: i64) {
+pub fn fusionner_fenetres_poste(usage: &mut Value, points: &[Value], ids_visibles: &[String], maintenant: i64, fuseau: &str) {
     let Some(fh) = usage.get_mut("fenetres_historique").and_then(|x| x.as_object_mut()) else { return };
     let mut par_id: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
     for p in points {
@@ -294,7 +302,7 @@ pub fn fusionner_fenetres_poste(usage: &mut Value, points: &[Value], ids_visible
         let mut dernier: BTreeMap<(String, String), (i64, f64)> = BTreeMap::new();
         for p in &pts {
             let (Some(t), Some(l), Some(u)) = (p["t"].as_i64(), p["libelle"].as_str(), p["utilise_pct"].as_f64()) else { continue };
-            let k = (crate::poste::jour_bruxelles(t), l.to_string());
+            let k = (crate::fuseau::jour_local(t, fuseau).unwrap_or_default(), l.to_string());
             if dernier.get(&k).is_none_or(|d| d.0 <= t) {
                 dernier.insert(k, (t, u));
             }
@@ -313,6 +321,23 @@ pub fn fusionner_fenetres_poste(usage: &mut Value, points: &[Value], ids_visible
         liste.sort_by(|a, b| a["jour"].as_str().cmp(&b["jour"].as_str()));
         entree["jours"] = json!(liste);
     }
+}
+
+/// Courbe live (jetons/minute, 60 min) écrite par the collector : `usage.live[id]`, cartes visibles seulement,
+/// sinon vide. Un fichier de plus de 5 min est ignoré (relevé arrêté) : mieux vaut pas de courbe qu'une courbe figée.
+pub fn fusionner_live(usage: &mut Value, live: &Value, ids_visibles: &[String], maintenant: i64) {
+    let maj = live.get("maj").and_then(|x| x.as_i64()).unwrap_or(0);
+    if maintenant - maj > 300 || maj - maintenant > 300 {
+        return;
+    }
+    let mut sortie = Map::new();
+    for (id, pts) in live.get("fournisseurs").and_then(|x| x.as_object()).into_iter().flatten() {
+        if id == "litellm" || ids_visibles.iter().any(|v| v == id) {
+            sortie.insert(id.clone(), pts.clone());
+        }
+    }
+    usage["live"] = Value::Object(sortie);
+    usage["live_maj"] = json!(maj);
 }
 
 #[cfg(test)]
@@ -344,7 +369,7 @@ mod tests {
                 { "jour": "2026-10-01", "eur": 5.0, "jetons": 10 } ])),
             carte("b", json!([{ "jour": "2026-12-03", "eur": 0.5 }])),
         ];
-        let u = construire(&cartes, "2026-12-04");
+        let u = construire(&cartes, "2026-12-04", "Europe/Brussels");
         // 7 j = 27 nov. .. 3 déc. : le 4 déc. (aujourd'hui) n'en fait pas partie.
         let p7 = &u["periodes"]["7j"];
         assert_eq!(p7["total_eur"], 2.5);
@@ -385,12 +410,55 @@ mod tests {
             json!({ "t": t0 - 600, "id": "claude", "libelle": "Weekly", "utilise_pct": 50.0 }),
             json!({ "t": t0, "id": "claude", "libelle": "Weekly", "utilise_pct": 51.0 }),
             json!({ "t": t0, "id": "cache", "libelle": "Weekly", "utilise_pct": 1.0 })];
-        fusionner_fenetres_poste(&mut u, &pts, &["claude".to_string()], t0);
+        fusionner_fenetres_poste(&mut u, &pts, &["claude".to_string()], t0, "Europe/Brussels");
         let c = &u["fenetres_historique"]["claude"];
         assert_eq!(c["points"].as_array().unwrap().len(), 2, "48 h seulement");
         assert_eq!(c["jours"].as_array().unwrap().len(), 2);
         assert_eq!(c["jours"][1]["fenetres"][0]["utilise_pct"], 51.0, "dernier point du jour");
         assert!(u["fenetres_historique"].get("cache").is_none(), "carte non visible ignorée");
+    }
+
+    #[test]
+    fn live_filtre_les_cartes_masquees_et_ignore_un_fichier_perime() {
+        let live = json!({ "maj": 1000, "fournisseurs": { "hetzner": [{ "t": 940, "jetons": 5 }], "ovh": [{ "t": 940, "jetons": 9 }] } });
+        let mut u = json!({ "live": {} });
+        fusionner_live(&mut u, &live, &["hetzner".to_string()], 1030);
+        assert_eq!(u["live"]["hetzner"][0]["jetons"], 5);
+        assert!(u["live"].get("ovh").is_none(), "masquée");
+        assert_eq!(u["live_maj"], 1000);
+        let mut v = json!({ "live": {} });
+        fusionner_live(&mut v, &live, &["hetzner".to_string()], 1000 + 301);
+        assert!(v["live"].as_object().unwrap().is_empty(), "fichier périmé ignoré");
+        assert!(v.get("live_maj").is_none());
+    }
+
+    #[test]
+    fn fuseau_los_angeles_decale_aujourd_hui_et_les_periodes() {
+        let cartes = vec![carte("a", json!([{ "jour": "2026-12-04", "eur": 1.0 }, { "jour": "2026-12-03", "eur": 2.0 }]))];
+        // Bruxelles est déjà le 5 ; Los Angeles est encore le 4 : la période 7j de LA finit le 3, celle de Bruxelles le 4.
+        let bru = construire(&cartes, "2026-12-05", "Europe/Brussels");
+        let la = construire(&cartes, "2026-12-04", "America/Los_Angeles");
+        assert_eq!(bru["periodes"]["7j"]["fin"], "2026-12-04");
+        assert_eq!(bru["periodes"]["7j"]["total_eur"], 3.0);
+        assert_eq!(la["periodes"]["7j"]["fin"], "2026-12-03");
+        assert_eq!(la["periodes"]["7j"]["total_eur"], 2.0);
+        assert_eq!(la["fuseau"], "America/Los_Angeles");
+        assert_eq!(la["fuseau_donnees"], "Europe/Brussels");
+        assert_eq!(la["aujourdhui"], "2026-12-04");
+    }
+
+    #[test]
+    fn credits_jour_par_service() {
+        let c = carte("openrouter", json!([
+            { "jour": "2026-12-03", "credits": [{ "service": "litellm-proxy", "credits": 0.62 }] },
+            { "jour": "2026-12-02" }]));
+        let u = construire(&[c], "2026-12-04", "Europe/Brussels");
+        let cj = &u["credits_jour"]["openrouter"];
+        assert_eq!(cj.as_array().unwrap().len(), 1);
+        assert_eq!(cj[0]["service"], "litellm-proxy");
+        assert_eq!(cj[0]["credits"], 0.62);
+        assert_eq!(cj[0]["unite"], "USD");
+        assert!(u["credits_jour"].get("perplexity").is_none(), "aucune source journalière");
     }
 
     #[test]
@@ -400,7 +468,7 @@ mod tests {
         let mut ok = carte("d", json!([]));
         ok["erreur"] = json!("x");
         ok["solde"] = json!({ "texte": "1 $" });
-        let u = construire(&[ko, ok, carte("e", json!([]))], "2026-12-04");
+        let u = construire(&[ko, ok, carte("e", json!([]))], "2026-12-04", "Europe/Brussels");
         assert_eq!(u["echecs_releve"]["nombre"], 1);
         assert_eq!(u["echecs_releve"]["liste"][0]["id"], "c");
         assert_eq!(u["echecs_releve"]["par_fournisseur"][0]["en_cours"], true);
@@ -411,7 +479,7 @@ mod tests {
         let c = carte("m", json!([
             { "jour": "2026-12-02", "fenetres": [{ "libelle": "W", "utilise_pct": 10.0 }], "solde": { "montant": 5.0, "devise": "USD" } },
             { "jour": "2026-12-03", "erreur": "boom", "solde": { "montant": 4.0, "devise": "USD" } }]));
-        let u = construire(&[c], "2026-12-04");
+        let u = construire(&[c], "2026-12-04", "Europe/Brussels");
         assert_eq!(u["fenetres_historique"]["m"]["jours"][0]["fenetres"][0]["utilise_pct"], 10.0);
         assert_eq!(u["soldes_historique"]["m"].as_array().unwrap().len(), 2);
         let e = &u["echecs_releve"]["par_fournisseur"][0];

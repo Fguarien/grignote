@@ -354,17 +354,9 @@ pub fn historique_lire(chemin: &Path) -> Vec<Value> {
     std::fs::read_to_string(chemin).map(|s| s.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|v| v["t"].is_i64()).collect()).unwrap_or_default()
 }
 
-/// Jour calendaire Europe/Brussels (heure d'été UE : dernier dimanche de mars 01:00 UTC → dernier dimanche d'octobre 01:00 UTC).
+/// Jour calendaire Europe/Brussels de l'instant `t` (epoch s).
 pub fn jour_bruxelles(t: i64) -> String {
-    let dernier_dimanche = |annee: i64, mois: i64| -> i64 {
-        let fin = crate::usage::ordinal(&format!("{annee:04}-{mois:02}-31")).unwrap_or(0);
-        fin - (fin + 4).rem_euclid(7) // 1970-01-01 = jeudi : (z+4)%7 = 0 pour un dimanche
-    };
-    let annee: i64 = crate::usage::jour_texte(t.div_euclid(86400))[..4].parse().unwrap_or(1970);
-    let debut = dernier_dimanche(annee, 3) * 86400 + 3600;
-    let fin = dernier_dimanche(annee, 10) * 86400 + 3600;
-    let decalage = if t >= debut && t < fin { 7200 } else { 3600 };
-    crate::usage::jour_texte((t + decalage).div_euclid(86400))
+    crate::fuseau::jour_local(t, crate::fuseau::DEFAUT).unwrap_or_default()
 }
 
 #[cfg(test)]
