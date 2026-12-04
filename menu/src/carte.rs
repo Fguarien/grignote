@@ -535,20 +535,31 @@ pub fn nom_onglet(p: &Fournisseur) -> String {
 /// Grille d'onglets : « Aperçu » (indice 0), puis un onglet par fournisseur, 4 par rangée,
 /// onglet choisi en bleu accent arrondi, jauge colorée sous les autres. `sel` : 0 = Aperçu,
 /// i + 1 = fournisseur i.
+pub const PLAQUE_RAYON: f64 = 6.0;
+
+/// Plaque d'une cellule de la grille (CodexBar : le bouton de 58 pt de large, centré dans sa colonne).
+/// UN seul calcul pour la plaque de sélection (bleue) ET celle du survol (grise) : même rectangle,
+/// seule la couleur change.
+pub fn rect_plaque(cellule: R) -> R {
+    let w = 58.0_f64.min(cellule.w - 2.0);
+    R { x: cellule.x + (cellule.w - w) / 2.0, y: cellule.y, w, h: cellule.h }
+}
+
 pub fn commutateur(v: &[&Fournisseur], sel: usize) -> Vue {
     let n = v.len() + 1;
     let rangees = n.div_ceil(COLONNES);
     let mut out = Vue::default();
     let marge = 8.0;
     let pas = (LARGEUR - 2.0 * marge) / COLONNES as f64;
-    let w = 58.0_f64.min(pas - 2.0);
     for i in 0..n {
         let (rg, col) = (i / COLONNES, i % COLONNES);
-        let x = marge + col as f64 * pas + (pas - w) / 2.0;
         let y = 5.0 + rg as f64 * 39.0;
+        let cellule = r(marge + col as f64 * pas, y, pas, 35.0);
+        let plaque = rect_plaque(cellule);
+        let (x, w) = (plaque.x, plaque.w);
         let choisi = i == sel;
         if choisi {
-            out.ops.push(Op::Rect { r: r(x, y, w, 35.0), rayon: 6.0, coul: c(Base::Accent) });
+            out.ops.push(Op::Rect { r: plaque, rayon: PLAQUE_RAYON, coul: c(Base::Accent) });
         }
         let texte = if choisi { c(Base::Blanc) } else { c(Base::Secondaire) };
         let (icone, nom, p) = if i == 0 {
@@ -568,7 +579,7 @@ pub fn commutateur(v: &[&Fournisseur], sel: usize) -> Vue {
             out.ops.push(Op::Jauge { r: r(x + 6.0, y + 30.0, w - 12.0, 3.0), piste, plein, frac: restant.unwrap_or(0.0) / 100.0, contour: None, marques: vec![] });
         }
         let zone = if i == 0 { Zone::Apercu } else { Zone::Fournisseur(i - 1) };
-        out.zones.push((r(marge + col as f64 * pas, y, pas, 35.0), zone));
+        out.zones.push((cellule, zone));
     }
     out.h = 5.0 + rangees as f64 * 35.0 + (rangees - 1) as f64 * 4.0 + 7.0;
     out.ops.push(Op::Ligne { x1: PAD, x2: LARGEUR - PAD, y: out.h - 0.5, coul: c(Base::Separateur) });
@@ -1259,6 +1270,23 @@ mod tests {
         // La hauteur totale est la somme des parties.
         let somme = commutateur(&vis, 1).h + carte(vis[0], &d, 0, false).h;
         assert!((b.h - somme).abs() < 0.01);
+    }
+
+    #[test]
+    fn plaque_survol_egale_plaque_selection() {
+        let d = analyser(&exemple());
+        let vis = visibles(&d);
+        for sel in 0..=vis.len() {
+            let v = commutateur(&vis, sel);
+            let bleue = v.ops.iter().find_map(|o| match o { Op::Rect { r, coul, .. } if coul.base == Base::Accent => Some(*r), _ => None }).unwrap();
+            let (cellule, _) = v.zones[sel];
+            // Le survol dessine rect_plaque(cellule) : identique à la plaque de sélection.
+            assert_eq!(rect_plaque(cellule), bleue, "cellule {sel}");
+        }
+        for w in [40.0, 60.0, 69.5, 80.0] {
+            let p = rect_plaque(r(8.0, 5.0, w, 35.0));
+            assert!(p.w <= 58.0 && p.w <= w - 2.0 && (p.x + p.w / 2.0 - (8.0 + w / 2.0)).abs() < 1e-9 && p.h == 35.0);
+        }
     }
 
     #[test]

@@ -569,6 +569,16 @@ pub fn capture(args: &[String]) -> Result<(), String> {
                 println!("{f}");
             }
         }
+        // Grille seule avec sélection (Aperçu) et survol forcé sur la cellule voisine : les deux
+        // plaques doivent avoir exactement le même rectangle.
+        for sombre in [false, true] {
+            let vue = dessin::empiler(vec![carte::commutateur(&vis, 0)], carte::LARGEUR, fond(sombre));
+            let enfant = send!(Id, m0(vue, "subviews"), "objectAtIndex:", usize: 0);
+            dessin::forcer_survol(enfant, 1);
+            let f = format!("{dossier}/survol-{}.png", nom(sombre));
+            dessin::png(vue, sombre, &f)?;
+            println!("{f}");
+        }
         // Sous-menu d'historique (Aperçu et fournisseur le plus dépensier).
         for sombre in [false, true] {
             let p = carte::plus_depensier(&vis);

@@ -222,7 +222,7 @@ extern "C" fn dessiner_vue(this: Id, _: Sel, _dirty: NSRect) {
         // en clair, labelColor à 6 % en sombre ; la cellule sélectionnée (fond bleu) passe par-dessus.
         let sombre = est_sombre();
         let coul = if sombre { crate::carte::ca(crate::carte::Base::Label, 0.06) } else { crate::carte::ca(crate::carte::Base::Rgb(0.0, 0.0, 0.0), 0.095) };
-        dessiner_ops(&[Op::Rect { r: z, rayon: 6.0, coul }], true, vue.h);
+        dessiner_ops(&[Op::Rect { r: z, rayon: crate::carte::PLAQUE_RAYON, coul }], true, vue.h);
     }
     dessiner_ops(&vue.ops, true, vue.h);
     if let Some(t) = CLIC_T.lock().unwrap().take() {
@@ -282,7 +282,7 @@ pub fn survol_ecran(v: Id) {
     let p = send!(NSPoint, v, "convertPoint:fromView:", NSPoint: fen, Id: NIL);
     let z = {
         let g = VUES.lock().unwrap();
-        g.as_ref().and_then(|m| m.get(&(v as usize))).and_then(|c| c.vue.zones.iter().find(|(r, z)| zone_survolable(z) && r.contient(p.x, p.y)).map(|(r, _)| *r))
+        g.as_ref().and_then(|m| m.get(&(v as usize))).and_then(|c| c.vue.zones.iter().find(|(r, z)| zone_survolable(z) && r.contient(p.x, p.y)).map(|(r, z)| rect_survol(*r, z)))
     };
     if !PREMIER_SONDAGE.swap(true, std::sync::atomic::Ordering::Relaxed) {
         crate::relais::journal("premier sondage de la souris (repli) : actif");
@@ -291,6 +291,12 @@ pub fn survol_ecran(v: Id) {
 }
 static PREMIER_SONDAGE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static PREMIER_EVENEMENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Rectangle de survol d'une zone : la plaque des cellules d'onglet (même rectangle que la
+/// sélection), la zone entière pour les lignes.
+fn rect_survol(r: crate::carte::R, z: &Zone) -> crate::carte::R {
+    if matches!(z, Zone::Fournisseur(_) | Zone::Apercu) { crate::carte::rect_plaque(r) } else { r }
+}
 
 fn zone_survolable(z: &Zone) -> bool {
     matches!(z, Zone::Fournisseur(_) | Zone::Apercu | Zone::Partager | Zone::Tableau)
@@ -301,7 +307,7 @@ fn pointe(this: Id, ev: Id) -> Option<crate::carte::R> {
     let c = g.as_ref()?.get(&(this as usize))?;
     let loc = send!(NSPoint, ev, "locationInWindow");
     let p = send!(NSPoint, this, "convertPoint:fromView:", NSPoint: loc, Id: NIL);
-    c.vue.zones.iter().find(|(r, z)| zone_survolable(z) && r.contient(p.x, p.y)).map(|(r, _)| *r)
+    c.vue.zones.iter().find(|(r, z)| zone_survolable(z) && r.contient(p.x, p.y)).map(|(r, z)| rect_survol(*r, z))
 }
 
 fn regler_survol(this: Id, z: Option<crate::carte::R>) {
@@ -393,6 +399,17 @@ pub fn remplacer(v: Id, vue: Vue) {
         send!((), v, "setFrame:", NSRect: rect(f.x, f.y, f.w, h));
     }
     send!((), v, "setNeedsDisplay:", bool: true);
+}
+
+/// Capture : force le survol de la zone `i` de la vue `v` (comme si la souris y était).
+pub fn forcer_survol(v: Id, indice_zone: usize) {
+    let z = {
+        let g = VUES.lock().unwrap();
+        g.as_ref().and_then(|m| m.get(&(v as usize))).and_then(|c| c.vue.zones.get(indice_zone).map(|(r, z)| rect_survol(*r, z)))
+    };
+    if let Some(c) = VUES.lock().unwrap().as_mut().and_then(|m| m.get_mut(&(v as usize))) {
+        c.survol = z;
+    }
 }
 
 /// Vue parente (capture) : empile des vues enfants de haut en bas.
