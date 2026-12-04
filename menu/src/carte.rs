@@ -92,6 +92,8 @@ pub enum Zone {
     Cond(u8, u8),
     /// « Use all-providers layout » : retire la disposition propre du fournisseur choisi.
     BandeToutes,
+    /// Menu des fuseaux des statistiques.
+    Fuseau,
     /// Retour (-1) / avance (+1) de l'historique des volets.
     Nav(i8),
     /// Fournisseur de la barre latérale des Réglages.
@@ -268,6 +270,12 @@ pub struct Depenses {
     pub jours_modeles: Vec<(String, Vec<DepModele>)>,
 }
 
+/// (jour, service, crédits, unité), (jour, montant, devise), (jour, [(libellé, % utilisé)]), (libellé, t, % utilisé).
+pub type CreditJour = (String, String, f64, String);
+pub type Solde = (String, f64, String);
+pub type FenetresJour = (String, Vec<(String, f64)>);
+pub type PointFenetre = (String, i64, f64);
+
 /// Objet `usage` de /api/barre.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Usage {
@@ -281,7 +289,18 @@ pub struct Usage {
     /// Fournisseurs en échec de relevé : (id, nom, message).
     pub echecs: Vec<(String, String, String)>,
     pub fuseau: String,
+    /// Fuseau des séries quotidiennes (`jours[]`, `par_modele`) : reste Europe/Brussels même si `?fuseau=` change les bornes.
+    pub fuseau_donnees: String,
     pub aujourdhui: String,
+    /// Jetons par minute sur la dernière heure, par fournisseur : (id, [(t epoch s, jetons)]). Vide si périmé (> 5 min).
+    pub live: Vec<(String, Vec<(i64, f64)>)>,
+    /// Consommation de crédits par jour : (id, [(jour, service, crédits, unité)]) — openrouter seulement côté API.
+    pub credits_jour: Vec<(String, Vec<CreditJour>)>,
+    /// Soldes (id, [(jour, montant, devise)]) et utilisation des fenêtres par jour (id, [(jour, [(libellé, % utilisé)])]).
+    pub soldes: Vec<(String, Vec<Solde>)>,
+    pub fenetres_jours: Vec<(String, Vec<FenetresJour>)>,
+    /// Points d'utilisation des fenêtres (id, [(libellé, t epoch s, % utilisé)]).
+    pub fenetres_points: Vec<(String, Vec<PointFenetre>)>,
 }
 /// Un fournisseur dans la ventilation des dépenses.
 #[derive(Clone, Debug, PartialEq)]
@@ -444,7 +463,13 @@ fn usage(u: &Value) -> Option<Usage> {
         heat_sur: heat["sur"].as_u64().unwrap_or(0) as usize,
         echecs: u["echecs_releve"]["liste"].as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["id"])?, texte(&x["nom"]).unwrap_or_default(), texte(&x["erreur"]).unwrap_or_default()))).collect(),
         fuseau: texte(&u["fuseau"]).unwrap_or_default(),
+        fuseau_donnees: texte(&u["fuseau_donnees"]).unwrap_or_default(),
         aujourdhui: texte(&u["aujourdhui"]).unwrap_or_default(),
+        live: u["live"].as_object().into_iter().flatten().map(|(id, pts)| (id.clone(), pts.as_array().into_iter().flatten().filter_map(|p| Some((p["t"].as_i64()?, f(&p["jetons"]).unwrap_or(0.0)))).collect())).collect(),
+        credits_jour: u["credits_jour"].as_object().into_iter().flatten().map(|(id, l)| (id.clone(), l.as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["jour"])?, texte(&x["service"]).unwrap_or_default(), f(&x["credits"])?, texte(&x["unite"]).unwrap_or_default()))).collect())).collect(),
+        soldes: u["soldes_historique"].as_object().into_iter().flatten().map(|(id, l)| (id.clone(), l.as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["jour"])?, f(&x["montant"])?, texte(&x["devise"]).unwrap_or_default()))).collect())).collect(),
+        fenetres_jours: u["fenetres_historique"].as_object().into_iter().flatten().map(|(id, h)| (id.clone(), h["jours"].as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["jour"])?, x["fenetres"].as_array().into_iter().flatten().filter_map(|w| Some((texte(&w["libelle"])?, f(&w["utilise_pct"])?))).collect()))).collect())).collect(),
+        fenetres_points: u["fenetres_historique"].as_object().into_iter().flatten().map(|(id, h)| (id.clone(), h["points"].as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["libelle"])?, x["t"].as_i64()?, f(&x["utilise_pct"])?))).collect())).collect(),
     })
 }
 

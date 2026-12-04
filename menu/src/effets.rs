@@ -83,6 +83,24 @@ pub fn action_lien(id: u16) -> Option<ActionLien> {
     }
 }
 
+/// Fuseau par défaut des statistiques et fuseaux admis par `/api/barre?fuseau=` (réponse 400 `pris_en_charge`).
+pub const FUSEAU_DEFAUT: &str = "Europe/Brussels";
+pub const FUSEAUX: &[&str] = &["UTC", "Etc/UTC", "GMT", "Europe/Brussels", "Europe/Paris", "Europe/Berlin", "Europe/Amsterdam", "Europe/Madrid", "Europe/Rome", "Europe/Zurich", "Europe/Vienna", "Europe/Luxembourg", "Europe/Stockholm", "Europe/Oslo", "Europe/Copenhagen", "Europe/Warsaw", "Europe/Prague", "Europe/London", "Europe/Dublin", "Europe/Lisbon", "Europe/Athens", "Europe/Helsinki", "Europe/Kyiv", "Europe/Moscow", "Europe/Istanbul", "America/New_York", "America/Toronto", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Vancouver", "America/Phoenix", "America/Sao_Paulo", "America/Argentina/Buenos_Aires", "America/Mexico_City", "Asia/Tokyo", "Asia/Seoul", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "Asia/Kolkata", "Asia/Dubai", "Asia/Bangkok", "Australia/Sydney", "Australia/Melbourne", "Australia/Brisbane", "Pacific/Auckland", "Africa/Johannesburg", "Africa/Cairo"];
+/// Fuseau du Mac d'après la cible de `/etc/localtime` (« …/zoneinfo/Europe/Paris ») ; `None` s'il n'est pas admis par l'API.
+pub fn fuseau_systeme(cible: &str) -> Option<String> {
+    let z = cible.trim().rsplit_once("zoneinfo/")?.1;
+    FUSEAUX.contains(&z).then(|| z.to_string())
+}
+/// Fuseau demandé : celui du réglage s'il est admis, sinon le défaut.
+pub fn fuseau_choisi(reglage: &str) -> String {
+    if FUSEAUX.contains(&reglage) { reglage.to_string() } else { FUSEAU_DEFAUT.to_string() }
+}
+/// URL de `/api/barre` : `?fuseau=` seulement pour un fuseau admis différent du défaut.
+pub fn url_barre(base: &str, reglage: &str) -> String {
+    let f = fuseau_choisi(reglage);
+    if f == FUSEAU_DEFAUT { format!("{base}/api/barre") } else { format!("{base}/api/barre?fuseau={f}") }
+}
+
 /// Une zone réagit-elle au survol ? (réglage « survol_cartes » et zones qui s'allument.)
 pub fn survolable(survol: bool, z: &crate::carte::Zone) -> bool {
     use crate::carte::Zone;
@@ -194,6 +212,21 @@ mod tests {
         assert_eq!(action_lien(crate::reglages::L_QUITTER), Some(ActionLien::Quitter));
         assert_eq!(action_lien(crate::reglages::L_ACTUALISER), Some(ActionLien::Actualiser));
         assert_eq!(action_lien(crate::reglages::L_SERVEUR), None);
+    }
+    #[test]
+    fn fuseau_des_statistiques() {
+        assert_eq!(fuseau_systeme("/var/db/timezone/zoneinfo/Europe/Paris").as_deref(), Some("Europe/Paris"));
+        assert_eq!(fuseau_systeme("/usr/share/zoneinfo/America/Argentina/Buenos_Aires\n").as_deref(), Some("America/Argentina/Buenos_Aires"));
+        assert_eq!(fuseau_systeme("/var/db/timezone/zoneinfo/Antarctica/Troll"), None, "fuseau hors liste de l'API : pas de bouton qui provoquerait un 400");
+        assert_eq!(fuseau_systeme("n'importe quoi"), None);
+        assert_eq!(fuseau_choisi("Asia/Tokyo"), "Asia/Tokyo");
+        assert_eq!(fuseau_choisi("Nope/Zone"), FUSEAU_DEFAUT);
+        assert_eq!(fuseau_choisi(""), FUSEAU_DEFAUT);
+        assert_eq!(url_barre("https://g", ""), "https://g/api/barre", "défaut : pas de paramètre");
+        assert_eq!(url_barre("https://g", "Europe/Brussels"), "https://g/api/barre");
+        assert_eq!(url_barre("https://g", "America/New_York"), "https://g/api/barre?fuseau=America/New_York");
+        assert_eq!(url_barre("https://g", "x; rm -rf"), "https://g/api/barre", "valeur inconnue : repli, jamais injectée dans l'URL");
+        assert!(FUSEAUX.contains(&FUSEAU_DEFAUT) && FUSEAUX.len() == 49);
     }
     #[test]
     fn survol_coupe_ou_allume() {

@@ -193,7 +193,7 @@ impl Valeurs {
                 }
             }
         }
-        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition", "bandes_fournisseur", "ordre_precedent"] {
+        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition", "bandes_fournisseur", "ordre_precedent", "fuseau_stats"] {
             if let Some(v) = mag.lire(cle) {
                 m.insert(cle.to_string(), v);
             }
@@ -653,6 +653,7 @@ pub const L_COPIER_JSON: u16 = 9;
 pub const L_EXPORTER_JSON: u16 = 10;
 pub const L_PARTAGER: u16 = 11;
 pub const L_ACTUALISER: u16 = 12;
+pub const L_FUSEAU_MAC: u16 = 15;
 pub const L_JOURNAL: u16 = 13;
 pub const L_ESSAI_NOTIF: u16 = 14;
 pub const L_PROV_HAUT: u16 = 100; // + indice du fournisseur

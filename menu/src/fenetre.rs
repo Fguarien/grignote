@@ -274,14 +274,35 @@ impl<'a> Colonne<'a> {
         self.y += 20.0;
         self.segments("depenses_periode", x0, self.y, w / 5.0, 13.0);
         self.y += 40.0;
-        if let Some(fz) = self.cx.usage.map(|u| u.fuseau.clone()).filter(|f| !f.is_empty()) {
+        {
+            // Fuseau des statistiques : menu (24 h admises par l'API) et bouton « fuseau du Mac ».
+            let choisi = crate::effets::fuseau_choisi(&self.cx.v.texte("fuseau_stats"));
+            let affiche = self.cx.usage.map(|u| u.fuseau.clone()).filter(|f| !f.is_empty()).unwrap_or_else(|| choisi.clone());
             self.ops.push(tx(x0 + 2.0, self.y + 4.0, self.t("Statistics time zone"), 11.0, 0.0, c(Base::Secondaire), Align::G));
-            self.ops.push(tx(x0 + 2.0, self.y + 22.0, fz, 13.0, 0.3, c(Base::Label), Align::G));
+            let menu = r(x0 + 2.0, self.y + 12.0, 210.0, 24.0);
+            self.ops.push(Op::Rect { r: menu, rayon: 6.0, coul: ca(Base::Label, 0.1) });
+            self.ops.push(tx(menu.x + 10.0, menu.y + 12.0, affiche.clone(), 13.0, 0.3, c(Base::Label), Align::G));
+            self.ops.push(Op::Icone { r: r(menu.x + 188.0, menu.y + 6.0, 12.0, 12.0), nom: "sf:chevron.up.chevron.down".into(), coul: c(Base::Secondaire) });
+            self.zones.push((menu, Zone::Fuseau));
+            let rl = self.t("Use Mac's current time zone");
+            let bw = 24.0 + rl.chars().count() as f64 * 6.6;
+            let b = r(menu.x + 222.0, menu.y, bw, 24.0);
+            self.ops.push(Op::Rect { r: b, rayon: 6.0, coul: ca(Base::Label, 0.1) });
+            self.ops.push(tx(b.x + bw / 2.0, b.y + 12.0, rl, 12.0, 0.0, c(Base::Label), Align::C));
+            self.zones.push((b, Zone::Lien(L_FUSEAU_MAC)));
+            self.y += 44.0;
             for l in couper(&self.t("Daily usage uses a fixed time zone. Changing it may move usage to a different day."), w - 4.0, 11.0) {
+                self.ops.push(tx(x0 + 2.0, self.y + 4.0, l, 11.0, 0.0, c(Base::Secondaire), Align::G));
                 self.y += 15.0;
-                self.ops.push(tx(x0 + 2.0, self.y + 24.0, l, 11.0, 0.0, c(Base::Secondaire), Align::G));
             }
-            self.y += 46.0;
+            if let Some(fd) = self.cx.usage.map(|u| u.fuseau_donnees.clone()).filter(|f| !f.is_empty() && *f != choisi) {
+                let note = self.t("stats_fixed_zone_note").replace("%@", &fd);
+                for l in couper(&note, w - 4.0, 11.0) {
+                    self.ops.push(tx(x0 + 2.0, self.y + 4.0, l, 11.0, 0.0, c(Base::Rouge), Align::G));
+                    self.y += 15.0;
+                }
+            }
+            self.y += 12.0;
         }
         let exclus = self.cx.v.liste("cout_exclus");
         if !self.cx.v.bool("cout_suivi") {
@@ -1763,6 +1784,25 @@ mod tests {
         assert!(!zs.contains(&Zone::BandeToutes), "portée « tous » : pas de bouton");
     }
     #[test]
+    fn note_du_fuseau_des_donnees_quotidiennes() {
+        use serde_json::json;
+        let per = |debut: &str| json!({"debut": debut, "fin": "2026-12-04", "eur": 5.0, "total_eur": 5.0, "jetons": 300, "requetes": 12, "couverture": {"jours": 2, "sur": 2},
+            "abonnements": {"avec_depense": 1, "total": 2}, "tarification": {"tarifes": 1, "estimes": 0, "non_tarifes": 0, "non_mesures": 0},
+            "jetons_detail": {"entree": 200, "sortie": 100, "cache_lu": 0, "cache_ecrit": 0, "raisonnement": 0}, "par_fournisseur": [], "par_modele": []});
+        let d = crate::carte::analyser(&json!({"usage": {"aujourdhui": "2026-12-04", "fuseau": "America/New_York", "fuseau_donnees": "Europe/Brussels",
+            "periodes": {"7j": per("2026-11-28"), "30j": per("2026-11-04"), "90j": per("2026-09-06"), "mois": per("2026-12-01"), "tout": per("2026-01-01")},
+            "jours": [], "heatmap": {"jours": [], "jours_releves": 0, "sur": 365, "total_jetons": 0}, "echecs_releve": {"liste": [], "nombre": 0, "par_fournisseur": []}}}));
+        assert_eq!(d.usage.as_ref().unwrap().fuseau_donnees, "Europe/Brussels");
+        let t = crate::tableau::tableau(&d, "30j", &[]).unwrap();
+        let ps = provs();
+        let m: std::collections::HashMap<String, String> = [("fuseau_stats".to_string(), "America/New_York".to_string())].into();
+        let v = Valeurs::charge(&m);
+        let r = rendre(&Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Reglage(V_USAGE), usage: d.usage.as_ref(), recherche: "", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: Some(&t), jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: true });
+        let tx = textes(&r);
+        assert!(tx.iter().any(|x| x == "America/New_York"), "fuseau choisi affiché");
+        assert!(tx.iter().any(|x| x.contains("stay in Europe/Brussels") || x.contains("Daily bars")), "note : les barres restent à l'heure de Bruxelles : {tx:?}");
+    }
+    #[test]
     fn tableau_de_bord_avec_l_objet_usage() {
         use serde_json::json;
         let p = |debut: &str| json!({"debut": debut, "fin": "2026-12-04", "eur": 5.0, "total_eur": 5.0, "jetons": 300, "requetes": 12, "couverture": {"jours": 2, "sur": 2},
@@ -1794,7 +1834,10 @@ mod tests {
             sans.extend(textes(&r));
             rects_sans += r.vue.ops.iter().filter(|o| matches!(o, Op::Rect { rayon, .. } if *rayon == 2.0)).count();
         }
-        assert!(avec.iter().any(|x| x == "Europe/Brussels") && !sans.iter().any(|x| x == "Europe/Brussels"), "fuseau seulement avec usage");
+        assert!(avec.iter().any(|x| x == "Europe/Brussels"), "fuseau de l'API affiché");
+        assert!(zones.contains(&Zone::Fuseau) && zones.contains(&Zone::Lien(L_FUSEAU_MAC)), "menu des fuseaux et bouton « fuseau du Mac »");
+        assert!(!avec.iter().any(|x| x.contains("stay in")), "pas de note quand le fuseau des données est celui choisi");
+        let _ = &sans;
         assert!(avec.iter().any(|x| x.contains("Statistics time zone")));
         assert!(avec.iter().any(|x| x == "Requests"), "colonne Requêtes");
         assert!(avec.iter().any(|x| x == "200" || x.contains("200")), "jetons du jour");

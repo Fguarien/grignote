@@ -63,10 +63,15 @@ pub fn maintenant() -> i64 {
 /// `curl` sur l'API de Grignote (le Mac est la seule machine admise par le filtre Caddy).
 pub fn telecharger() -> Result<Donnees, String> {
     let url = std::env::var("GRIGNOTE_URL").unwrap_or_else(|_| URL_GRIGNOTE.into());
-    let o = std::process::Command::new("curl")
-        .args(["-sS", "-f", "-m", "20", &format!("{url}/api/barre")])
-        .output()
-        .map_err(|e| format!("curl : {e}"))?;
+    let fuseau = vals().texte("fuseau_stats");
+    let appel = |u: &str| std::process::Command::new("curl").args(["-sS", "-f", "-m", "20", u]).output().map_err(|e| format!("curl : {e}"));
+    let mut o = appel(&crate::effets::url_barre(&url, &fuseau))?;
+    if !o.status.success() && crate::effets::fuseau_choisi(&fuseau) != crate::effets::FUSEAU_DEFAUT {
+        // 400 (fuseau refusé) ou panne : retour au fuseau par défaut, réglage remis à zéro.
+        crate::relais::journal(&format!("fuseau {fuseau} refusé : retour à {}", crate::effets::FUSEAU_DEFAUT));
+        Defauts.ecrire("fuseau_stats", "");
+        o = appel(&crate::effets::url_barre(&url, ""))?;
+    }
     if !o.status.success() {
         let e = String::from_utf8_lossy(&o.stderr).trim().to_string();
         return Err(if e.is_empty() { "Grignote injoignable".into() } else { e });
@@ -676,7 +681,7 @@ fn poser(cle: &str, valeur: &str) {
         apres_changement("ordre_local");
         return;
     }
-    const LIBRES: [&str; 15] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition", "bandes_fournisseur", "ordre_precedent"];
+    const LIBRES: [&str; 16] = ["barre_fournisseur", "tri_alpha", "seulement_actifs", "ordre_local", "masques_locaux", "barre_bande", "cout_exclus", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre", "conditionnels", "cond_edition", "bandes_fournisseur", "ordre_precedent", "fuseau_stats"];
     if LIBRES.contains(&cle) {
         Defauts.ecrire(cle, valeur);
     } else if !reglages::ecrire(&mut Defauts, cle, valeur) {
@@ -700,6 +705,9 @@ fn apres_changement(cle: &str) {
     }
     if cle == "statut_fournisseurs" {
         statut_maj();
+    }
+    if cle == "fuseau_stats" {
+        rafraichir();
     }
     on_main(Box::new(|| {
         reconstruire();
@@ -1038,6 +1046,12 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
             }
             return;
         }
+        Zone::Fuseau => {
+            let actuel = crate::effets::fuseau_choisi(&v.texte("fuseau_stats"));
+            let items: Vec<(String, String, bool)> = crate::effets::FUSEAUX.iter().map(|z| (z.to_string(), format!("fuseau_stats={z}"), *z == actuel)).collect();
+            menu_local(vue, carte::r(zone.x - 40.0, zone.y, zone.w, zone.h), &items);
+            return;
+        }
         Zone::Tri => {
             poser("tri_alpha", if v.bool("tri_alpha") { "0" } else { "1" });
             return;
@@ -1070,6 +1084,13 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
                 reglages::L_JOURNAL => {
                     if let Ok(h) = std::env::var("HOME") {
                         let _ = std::process::Command::new("open").arg(format!("{h}/Library/Logs/grignote-menu.log")).output();
+                    }
+                }
+                reglages::L_FUSEAU_MAC => {
+                    let cible = std::fs::read_link("/etc/localtime").map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+                    match crate::effets::fuseau_systeme(&cible) {
+                        Some(z) => poser("fuseau_stats", &z),
+                        None => crate::relais::journal(&format!("fuseau du Mac non pris en charge par l'API : {cible}")),
                     }
                 }
                 reglages::L_ESSAI_NOTIF => {
