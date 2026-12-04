@@ -4,8 +4,8 @@
 //! webpki-roots). Une requête = une connexion, délai PAR OPÉRATION, réponses Content-Length,
 //! chunked ou lues jusqu'à la fermeture.
 //!
-//! Serveur : une requête par connexion (`Connection: close`), corps borné à 16 Kio (l'appli
-//! v1 ne reçoit que le formulaire de la porte de secours), en-têtes de sécurité posés à
+//! Serveur : une requête par connexion (`Connection: close`), corps borné à 64 Kio (formulaire de la
+//! porte de secours, document des paramètres), en-têtes de sécurité posés à
 //! chaque réponse.
 
 use std::io::{Read, Write};
@@ -14,7 +14,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 const MAX_CORPS: usize = 8 * 1024 * 1024;
-pub const MAX_CORPS_REQUETE: usize = 16 * 1024;
+pub const MAX_CORPS_REQUETE: usize = 64 * 1024;
 
 pub struct Reponse {
     pub statut: u16,

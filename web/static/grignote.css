@@ -51,3 +51,83 @@ main { padding: 0 1rem 2rem; max-width: 1280px; margin: 0 auto; }
   .g-grille { grid-template-columns: 1fr; }
   .g-titre small { display: none; }
 }
+
+/* ── Navigation Tableau / Paramètres ── */
+.g-vues { display: flex; gap: .2rem; padding: .5rem 1rem 0; max-width: 1280px; margin: 0 auto; }
+.g-vue { padding: .4rem .9rem; border-radius: 8px 8px 0 0; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; font-weight: 600; }
+.g-vue:hover { color: var(--fg); }
+.g-vue.actif { color: var(--accent); border-bottom-color: var(--accent-vivid); }
+.g-periodes[hidden] { display: none; }
+
+/* ── Carte cliquable, pastille sans icône ── */
+.g-cliquable { cursor: pointer; transition: border-color .12s, transform .12s; }
+.g-cliquable:hover { border-color: var(--accent-vivid); }
+.g-cliquable:focus-visible { outline: 2px solid var(--accent-vivid); outline-offset: 2px; }
+.g-pastille { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none;
+  border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.g-pastille-grande { width: 40px; height: 40px; font-size: 1.2rem; }
+
+/* ── Fiche détail ── */
+.g-fiche { width: min(720px, calc(100vw - 1.2rem)); max-height: calc(100vh - 2rem); padding: 0; border: 1px solid var(--line);
+  border-radius: 16px; background: var(--bg); color: var(--fg); overflow: auto; }
+.g-fiche::backdrop { background: rgba(0, 0, 0, .45); }
+.g-f-corps { padding: 1rem 1.2rem 1.4rem; display: flex; flex-direction: column; gap: 1rem; }
+.g-f-tete { display: flex; align-items: center; gap: .8rem; position: sticky; top: 0; background: var(--bg); padding: .2rem 0 .6rem; border-bottom: 1px solid var(--line); z-index: 1; }
+.g-f-tete img { width: 40px; height: 40px; object-fit: contain; border-radius: 8px; background: #fff; padding: 3px; }
+.g-f-nom { min-width: 0; margin-right: auto; }
+.g-f-nom h2 { margin: 0; font-size: 1.3rem; }
+.g-f-fermer { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 999px; width: 2.2rem; height: 2.2rem; font-size: 1.3rem; line-height: 1; cursor: pointer; }
+.g-f-sec { display: flex; flex-direction: column; gap: .45rem; }
+.g-f-sec h3 { margin: 0; font-size: .82rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.g-f-ligne { display: flex; justify-content: space-between; gap: 1rem; font-size: .9rem; }
+.g-f-ligne b { font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.g-f-statut, .g-f-err { margin: 0; }
+.g-f-table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.g-f-table th, .g-f-table td { padding: .3rem .4rem; border-bottom: 1px solid var(--line-soft); text-align: left; font-weight: 400; }
+.g-f-table thead th { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; }
+.g-f-table th[scope="row"] { font-weight: 600; }
+.g-f-table .num { text-align: right; }
+.g-f-graph { width: 100%; height: auto; }
+.g-f-graph rect { fill: var(--accent-vivid); }
+.g-f-graph rect:hover { fill: var(--accent); }
+.g-f-base { stroke: var(--line); stroke-width: 1; }
+.g-f-axe { fill: var(--muted); font-size: 10px; }
+
+/* ── Paramètres ── */
+.g-p { display: flex; flex-direction: column; gap: 1.6rem; padding-top: 1rem; padding-bottom: 5rem; }
+.g-p-sec h2 { margin: 0 0 .2rem; font-size: 1.15rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+.g-p-sec > p { margin: .4rem 0 .8rem; }
+.g-p-liste { display: flex; flex-direction: column; gap: .5rem; margin-bottom: .8rem; }
+.g-p-compte, .g-p-sep, .g-p-regle { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .65rem .8rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .9rem; }
+.g-p-compte.masque { opacity: .7; }
+.g-p-compte.supprime { opacity: .5; }
+.g-p-compte.supprime .g-p-nom input { text-decoration: line-through; }
+.g-p-compte-tete { display: flex; align-items: center; gap: .6rem; flex: 1 1 260px; min-width: 0; }
+.g-p-compte-tete img { border-radius: 6px; background: #fff; padding: 2px; object-fit: contain; }
+.g-p-nom { display: flex; flex-direction: column; gap: .15rem; min-width: 0; flex: 1; }
+.g-p-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.g-p-champ { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .35rem .55rem; min-width: 0; }
+.g-p-champ:focus-visible { outline: 2px solid var(--accent-vivid); outline-offset: 1px; }
+input[type="number"].g-p-champ { width: 7rem; }
+.g-p-case { display: inline-flex; align-items: center; gap: .35rem; font-size: .88rem; cursor: pointer; }
+.g-p-btn { padding: .3rem .7rem; }
+.g-p-cle { flex: 1 1 100%; font-size: .82rem; }
+.g-p-cle summary { cursor: pointer; color: var(--muted); }
+.g-p-code { display: block; margin: .3rem 0; padding: .4rem .6rem; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 6px;
+  font-size: .78rem; overflow-x: auto; white-space: pre; user-select: all; }
+.g-p-ajout { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .8rem; border: 1px dashed var(--line); border-radius: 12px; }
+.g-p-ajout h3 { flex: 1 1 100%; margin: 0; font-size: .95rem; }
+.g-p-ajout small { flex: 1 1 100%; }
+.g-p-sep-champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .4rem; flex: 1 1 420px; }
+.g-p-puces { display: flex; flex-wrap: wrap; gap: .3rem; flex: 1 1 100%; }
+.g-puce { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: .1rem .6rem; font-size: .78rem; }
+.g-puce.masque { opacity: .6; font-style: italic; }
+.g-p-ok { margin: 0; color: var(--ok, #2f7d4f); font-weight: 600; }
+.g-p-barre { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: .6rem;
+  padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); z-index: 6; }
+@media (max-width: 520px) {
+  .g-f-ligne { flex-direction: column; gap: 0; }
+  .g-f-ligne b { text-align: left; }
+}
+.g-f-table tbody th { text-transform: none; letter-spacing: 0; font-size: inherit; }

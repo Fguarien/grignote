@@ -23,9 +23,13 @@ services:
       OIDC_SESSION_MAX_AGE: "28800"
       OIDC_APP_NAME: grignote
       GRIGNOTE_VUE: /data/vue.json
+      GRIGNOTE_PARAMS: /params/parametres.json
       PORT: "8080"
     volumes:
       - ./data:/data:ro
+      # Seul volume inscriptible : paramètres (comptes, séparations, conservation, alertes).
+      # Lu aussi par the collector (conservation, comptes ajoutés). Propriétaire uid 1000.
+      - ./params:/params
     networks:
       - infrastructure_network
     mem_limit: 48m
