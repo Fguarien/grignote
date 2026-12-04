@@ -56,7 +56,7 @@ pub static TEXTES: &[(&str, &str, &str)] = &[
     ("acknowledgements_codexbar", "Design after CodexBar (Peter Steinberger, MIT)", "Design d'après CodexBar (Peter Steinberger, MIT)"),
     ("always_merged", "Always merged", "Toujours fusionnée"),
     ("built_format", "Built %@", "Construit %@"),
-    ("check_provider_status_subtitle", "Polls OpenAI/Claude status pages and Google Workspace for Gemini/Antigravity, surfacing incidents in the icon and menu.", "Interroge les pages d'état OpenAI/Claude et Google Workspace pour Gemini/Antigravity, et affiche les incidents dans l'icône et le menu."),
+    ("check_provider_status_subtitle", "Polls the Claude and Mistral status pages, surfacing incidents in the icon and menu.", "Interroge les pages d'état de Claude et de Mistral, et affiche les incidents dans l'icône et le menu."),
     ("check_provider_status_title", "Check provider status", "Vérifier l'état des fournisseurs"),
     ("codex_reset_credit_expiry_notifications_subtitle", "Adds reminders on usage refresh 1 day and 1 hour before expiry.", "Ajoute des rappels à l’actualisation de l’utilisation, 1 jour et 1 heure avant l’expiration."),
     ("codex_reset_credit_expiry_notifications_title", "Codex reset credit expiry", "Expiration des crédits de réinitialisation Codex"),

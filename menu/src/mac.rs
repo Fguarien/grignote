@@ -37,6 +37,7 @@ struct Etat {
     hist: Vec<Volet>,
     hist_i: usize,
     recherche: String,
+    barre_cachee: bool,
     defil: f64,
     defil_barre: f64,
     defil_max: f64,
@@ -50,7 +51,7 @@ struct Etat {
     en_cours: bool,
 }
 static ETAT: Mutex<Etat> =
-    Mutex::new(Etat { donnees: None, erreur: None, item: 0, menu: 0, ctl: 0, fenetre: 0, fenetre_vue: 0, it_corps: 0, v_corps: 0, it_cout: 0, v_cout: 0, it_refresh: 0, h_corps: 0.0, sonde: 0, volet: Volet::Reglage(0), hist: Vec::new(), hist_i: 0, recherche: String::new(), defil: 0.0, defil_barre: 0.0, defil_max: 0.0, barre_max: 0.0, champ: 0, dernier_menu: 0, statuts: Vec::new(), it_statut: 0, dernier_statut: 0, dernier_releve: 0, en_cours: false });
+    Mutex::new(Etat { donnees: None, erreur: None, item: 0, menu: 0, ctl: 0, fenetre: 0, fenetre_vue: 0, it_corps: 0, v_corps: 0, it_cout: 0, v_cout: 0, it_refresh: 0, h_corps: 0.0, sonde: 0, volet: Volet::Reglage(0), hist: Vec::new(), hist_i: 0, recherche: String::new(), barre_cachee: false, defil: 0.0, defil_barre: 0.0, defil_max: 0.0, barre_max: 0.0, champ: 0, dernier_menu: 0, statuts: Vec::new(), it_statut: 0, dernier_statut: 0, dernier_releve: 0, en_cours: false });
 
 pub fn maintenant() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
@@ -407,9 +408,9 @@ fn provs() -> Vec<reglages::Prov> {
 fn rendre_reglages(dessiner_recherche: bool) -> fenetre::Rendu {
     let v = vals();
     let ps = provs();
-    let (volet, rech, defil, defil_barre, reculer, avancer) = {
+    let (volet, rech, defil, defil_barre, reculer, avancer, bvis) = {
         let s = ETAT.lock().unwrap();
-        (s.volet, s.recherche.clone(), s.defil, s.defil_barre, s.hist_i > 0, s.hist_i + 1 < s.hist.len())
+        (s.volet, s.recherche.clone(), s.defil, s.defil_barre, s.hist_i > 0, s.hist_i + 1 < s.hist.len(), !s.barre_cachee)
     };
     let relais = crate::relais::DERNIER.lock().unwrap().clone();
     let (jours, sources, jeton) = {
@@ -437,6 +438,7 @@ fn rendre_reglages(dessiner_recherche: bool) -> fenetre::Rendu {
         build: env!("CARGO_PKG_VERSION"),
         peut_reculer: reculer,
         peut_avancer: avancer,
+        barre_visible: bvis,
         jours: &jours,
         jeton_apercu: &jeton,
         sources: &sources,
@@ -502,6 +504,7 @@ fn ouvrir_reglages() {
     s.fenetre = f as usize;
     s.fenetre_vue = vue as usize;
     s.champ = champ as usize;
+    send!((), champ, "setHidden:", bool: s.barre_cachee);
 }
 
 fn redessiner_reglages() {
@@ -780,6 +783,19 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
                 reglages::bande_ajouter(&mut bande, j.0);
             }
             liste_ecrire("barre_bande", &bande);
+            return;
+        }
+        Zone::BarreLaterale => {
+            let cachee = {
+                let mut s = ETAT.lock().unwrap();
+                s.barre_cachee = !s.barre_cachee;
+                s.barre_cachee
+            };
+            let champ = ETAT.lock().unwrap().champ as Id;
+            if !champ.is_null() {
+                send!((), champ, "setHidden:", bool: cachee);
+            }
+            redessiner_reglages();
             return;
         }
         Zone::Tri => {
@@ -1096,7 +1112,7 @@ fn autotest_reglages() {
     poser("langue", "en");
     let (l_en, pied_en) = (lang(), pied("Réglages…", lang()));
     poser("langue", "fr");
-    j("langue EN puis FR", l_en == reglages::Lang::En && pied_en == "Settings…" && lang() == reglages::Lang::Fr && reglages::t("tab_general", lang()) == "Général", format!("{pied_en}"));
+    j("langue EN puis FR", l_en == reglages::Lang::En && pied_en == "Settings…" && lang() == reglages::Lang::Fr && reglages::t("tab_general", lang()) == "Général", pied_en.to_string());
     // Intervalle et faible consommation.
     poser("intervalle_min", "manuel");
     let manuel = reglages::intervalle_effectif(&vals().texte("intervalle_min"), "off", false, None, 0);
@@ -1137,7 +1153,7 @@ fn autotest_reglages() {
     let d1 = ETAT.lock().unwrap().defil;
     j("navigation arrière + défilement", v_retour == Volet::Reglage(3) && d1 > 0.0 && d1 <= max, format!("{v_retour:?} défil {d1:.0}/{max:.0}"));
     ETAT.lock().unwrap().recherche = "notif".into();
-    let (volets, _) = fenetre::filtrer(&reglages::Ctx { lang: lang(), v: &vals(), provs: &provs(), volet: Volet::Reglage(0), recherche: "notif", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "", build: "", peut_reculer: false, peut_avancer: false, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: false });
+    let (volets, _) = fenetre::filtrer(&reglages::Ctx { lang: lang(), v: &vals(), provs: &provs(), volet: Volet::Reglage(0), recherche: "notif", defil: 0.0, defil_barre: 0.0, demarrage: false, relais: "", version: "", build: "", peut_reculer: false, peut_avancer: false, barre_visible: true, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: false });
     ETAT.lock().unwrap().recherche.clear();
     j("recherche filtre les volets", volets == vec![2], format!("{volets:?}"));
     // Remplissage utilisé, survol, masquage des infos : effet sur le contenu du menu.
@@ -1232,7 +1248,7 @@ pub fn capture(args: &[String]) -> Result<(), String> {
             let ps = carte::provs_reglages(Some(&d), &carte::Config::default(), now);
             let sources: Vec<(String, String)> = carte::tous(&d).iter().filter(|p| p.aujourdhui + p.j30 > 0.0).map(|p| (p.id.clone(), p.nom.clone())).collect();
             let jours = carte::jours_depenses(&d, &[]);
-            let cx = reglages::Ctx { lang: reglages::Lang::Fr, v: &v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "claude, grok : relevé il y a 2 min", version: env!("CARGO_PKG_VERSION"), build: env!("CARGO_PKG_VERSION"), peut_reculer: true, peut_avancer: false, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
+            let cx = reglages::Ctx { lang: reglages::Lang::Fr, v: &v, provs: &ps, volet, recherche, defil, defil_barre: 0.0, demarrage: true, relais: "claude, grok : relevé il y a 2 min", version: env!("CARGO_PKG_VERSION"), build: env!("CARGO_PKG_VERSION"), peut_reculer: true, peut_avancer: false, barre_visible: true, jours: &jours, jeton_apercu: "◼ 24%", sources: &sources, dessiner_recherche: true };
             fenetre::rendre(&cx).vue
         };
         let mut cas: Vec<(String, Volet, &str, f64)> = (0..reglages::VOLETS.len()).map(|i| (format!("reglages-{i}"), Volet::Reglage(i as u8), "", 0.0)).collect();

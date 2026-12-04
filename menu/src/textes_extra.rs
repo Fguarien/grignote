@@ -1,5 +1,6 @@
 //! Textes propres à Grignote Menu (absents de CodexBar) : (clé, anglais, français).
 pub static EXTRA: &[(&str, &str, &str)] = &[
+    ("check_provider_status_subtitle", "Polls the Claude and Mistral status pages, surfacing incidents in the icon and menu.", "Interroge les pages d'état de Claude et de Mistral, et affiche les incidents dans l'icône et le menu."),
     ("7 days", "7 days", "7 jours"),
     ("14 days", "14 days", "14 jours"),
     ("30 days", "30 days", "30 jours"),

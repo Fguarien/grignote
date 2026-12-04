@@ -506,6 +506,8 @@ pub struct Ctx<'a> {
     pub build: &'a str,
     pub peut_reculer: bool,
     pub peut_avancer: bool,
+    /// Barre latérale affichée (bouton de l'en-tête).
+    pub barre_visible: bool,
     /// Dépenses des 30 derniers jours (€ par jour, du plus ancien au plus récent).
     pub jours: &'a [f64],
     pub jeton_apercu: &'a str,

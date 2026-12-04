@@ -93,6 +93,8 @@ pub enum Zone {
     /// Fournisseur de la barre latérale des Réglages.
     Prov(u8),
     Tri,
+    /// Bouton de barre latérale : masque ou affiche la barre.
+    BarreLaterale,
     Filtre,
 }
 
