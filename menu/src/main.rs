@@ -1,0 +1,55 @@
+//! grignote-menu : Grignote dans la barre des menus du Mac, remplaçant de CodexBar.
+//!
+//! - sans argument : l'app (macOS) — total du mois dans la barre, menu par période ;
+//! - `apercu [période]` : le menu en texte, à partir de `grignote-barre` (ou d'un JSON sur stdin
+//!   avec `-`), pour vérifier sans écran ;
+//! - `bundle <dossier> [--barre <chemin>] [--install]` : assemble/installe `Grignote Menu.app`.
+mod bundle;
+mod modele;
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "macos")]
+mod objc;
+
+use std::io::Read;
+
+fn apercu(args: &[String]) -> Result<(), String> {
+    let periode = args.iter().find(|a| *a != "-").map(String::as_str).unwrap_or("mois");
+    let brut = if args.iter().any(|a| a == "-") {
+        let mut s = String::new();
+        std::io::stdin().read_to_string(&mut s).map_err(|e| e.to_string())?;
+        s
+    } else {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let barre = std::env::var("GRIGNOTE_BARRE").unwrap_or_else(|_| exe.with_file_name("grignote-barre").to_string_lossy().into_owned());
+        let o = std::process::Command::new(&barre).output().map_err(|e| format!("{barre} : {e}"))?;
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    };
+    let v: serde_json::Value = serde_json::from_str(&brut).map_err(|e| format!("JSON illisible : {e}"))?;
+    println!("{}", modele::texte(&modele::modele(&v, periode)));
+    Ok(())
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let r = match args.first().map(String::as_str) {
+        Some("apercu") => apercu(&args[1..]),
+        Some("bundle") => bundle::bundle(&args[1..]),
+        Some(x) => Err(format!("commande inconnue : {x} (apercu, bundle, ou rien pour l'app)")),
+        None => {
+            #[cfg(target_os = "macos")]
+            {
+                mac::run();
+                Ok(())
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                Err("l'app n'existe que sous macOS (apercu fonctionne partout)".to_string())
+            }
+        }
+    };
+    if let Err(e) = r {
+        eprintln!("grignote-menu : {e}");
+        std::process::exit(1);
+    }
+}
