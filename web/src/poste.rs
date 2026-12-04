@@ -228,7 +228,8 @@ fn appliquer_entree(f: &mut Value, e: &Value, creee: bool, maj: &Value, source: 
         o["genre"] = json!("poste");
         o
     }).collect()).unwrap_or_default();
-    let muette = f.get("fenetres").and_then(|x| x.as_array()).is_none_or(|a| a.is_empty()) && f.get("etat").is_none_or(|x| x.is_null());
+    let muette = f.get("fenetres").and_then(|x| x.as_array()).is_none_or(|a| a.is_empty()) && f.get("etat").is_none_or(|x| x.is_null())
+        && f.get("solde").is_none_or(|x| x.is_null()); // une carte qui a un solde (ex. crédit API) n'est pas « en erreur »
     if !ws.is_empty() {
         f["fenetres"] = json!(ws);
         f["erreur"] = Value::Null;
@@ -276,6 +277,19 @@ mod tests {
                          {"libelle": "Weekly", "utilise_pct": 32.0, "remise": "2026-12-06T08:00:00Z", "duree_min": 10080}],
             "credits_remise": {"disponibles": 3, "delais": ["2026-12-10T00:00:00Z"]}, "renouvellement": "2027-01-01T00:00:00Z"}]})
             .to_string().into_bytes()
+    }
+
+    #[test]
+    fn une_carte_avec_solde_n_est_pas_mise_en_erreur_par_le_poste() {
+        let mut f = json!({"id": "perplexity", "fenetres": [], "etat": null, "erreur": null,
+            "solde": {"texte": "Crédit API : 9,74 $", "montant": 9.74, "devise": "USD"}});
+        let e = json!({"id": "perplexity", "fenetres": [], "erreur": "Chrome cookie access needs Keychain permission"});
+        appliquer_entree(&mut f, &e, false, &json!(MAJ), &json!("mac-pro"));
+        assert!(f["erreur"].is_null());
+        assert_eq!(f["solde"]["montant"], 9.74);
+        let mut g = json!({"id": "x", "fenetres": [], "etat": null, "erreur": null});
+        appliquer_entree(&mut g, &e, false, &json!(MAJ), &json!("mac-pro"));
+        assert!(g["erreur"].is_string());
     }
 
     #[test]

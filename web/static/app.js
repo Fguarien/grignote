@@ -57,7 +57,7 @@
   var CONSOLES_WEB = ['mistral', 'claudeplatform', 'perplexity', 'kimi', 'typesafe'];
   var ERREUR_SESSION = /session|cookie|not logged|log ?in|sign in|expired|unauthori[sz]ed|credential/i;
   // Libellés écrits en français par le collecteur (the collector) : traduits en EN à l'affichage.
-  var LIB_EN = [[/Crédits API · cycle depuis le/, 'API credits · cycle since'], [/Cloud : /, 'Cloud: '], [/€\/mois au tarif courant/, '€/month at current rate'],
+  var LIB_EN = [[/Crédit API : (\d+),(\d+) \$/, 'API credit: $$$1.$2'], [/Crédits API · cycle depuis le/, 'API credits · cycle since'], [/Cloud : /, 'Cloud: '], [/€\/mois au tarif courant/, '€/month at current rate'],
     [/ · palier /, ' · tier '], [/dépassés le/, 'exceeded on'], [/^Crédits$/, 'Credits'], [/\bmois\b/g, 'month'], [/\bCrédits\b/g, 'Credits']];
   // Ligne « Last 30 days $x » du relais /usage : dépense Extra usage facturée par la source, dans SA devise ($).
   function lib(s) {
@@ -219,7 +219,7 @@
     var l2 = el('div', 'cb-line2');
     var sous;
     if (rafraichit) sous = el('span', 'cb-note', T('cb.refreshing'));
-    else if (f.erreur && !(f.fenetres || []).length) { sous = el('span', 'cb-note cb-err', erreurLisible(f.erreur)); sous.title = sansCB(f.erreur); }
+    else if (f.erreur && !(f.fenetres || []).length && !f.solde) { sous = el('span', 'cb-note cb-err', erreurLisible(f.erreur)); sous.title = sansCB(f.erreur); }
     else {
       var maj = f.maj || (vue && vue.maj);
       sous = el('span', 'cb-note', maj ? T('cb.updated', { t: ilYa(maj) }) : T('cb.updated_never'));
@@ -416,6 +416,12 @@
     p.appendChild(ligneMenu('quit', T('auth.logout'), '⌘Q', function () { location.href = '/auth/logout'; }));
     return p;
   }
+  // Remerciements : notre fork du projet dont le design est repris (la licence MIT l'exige, le texte ne change pas).
+  function lienRemerciements() {
+    var a = el('a', 'cb-link', T('cb.ack')); a.href = 'https://github.com/Fguarien/CodexBar';
+    a.target = '_blank'; a.rel = 'noopener noreferrer';
+    return a;
+  }
   function apropos() {
     var d = document.getElementById('cb-apropos');
     if (!d) {
@@ -428,7 +434,7 @@
     d.appendChild(el('h2', null, 'Grignote'));
     d.appendChild(el('p', 'cb-note', T('cb.version', { v: (vue && vue.version_app) || '' })));
     d.appendChild(el('p', null, T('cb.about.text')));
-    d.appendChild(el('p', 'cb-note', T('cb.mit')));
+    var pm = el('p', 'cb-note', T('cb.mit') + ' '); pm.appendChild(lienRemerciements()); d.appendChild(pm);
     var f = el('button', 'cb-btn', T('cb.close')); f.onclick = function () { d.close(); };
     d.appendChild(f);
     if (d.showModal) d.showModal(); else d.setAttribute('open', '');
@@ -773,7 +779,7 @@
     note.appendChild(el('p', null, T('cb.updated', { t: new Date(vue.maj).toLocaleString(loc(), { timeZone: 'Europe/Brussels', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) })));
     if (vue.taux) note.appendChild(el('p', null, T('cb.rate', { d: vue.taux.date, t: vue.taux.usd_par_eur })));
     note.appendChild(el('p', null, T('cb.note')));
-    note.appendChild(el('p', null, T('cb.mit')));
+    var pm = el('p', null, T('cb.mit') + ' '); pm.appendChild(lienRemerciements()); note.appendChild(pm);
     det.appendChild(note);
     grille.appendChild(det);
     racine.appendChild(grille);
@@ -828,7 +834,7 @@
     else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); charger(true); }
   });
 
-  window.Grignote = { erreurLisible: erreurLisible, sansCB: sansCB, mobile: mobile, el: el, eur: eur, nombre: nombre, langue: langue, T: T, icone: icone, glyphe: glyphe, couleur: couleur,
+  window.Grignote = { lienRemerciements: lienRemerciements, erreurLisible: erreurLisible, sansCB: sansCB, mobile: mobile, el: el, eur: eur, nombre: nombre, langue: langue, T: T, icone: icone, glyphe: glyphe, couleur: couleur,
     recharger: charger, tous: tous };
   window.addEventListener('hashchange', surRoute);
   if (window.onLang) window.onLang(function () { rendre(); });
