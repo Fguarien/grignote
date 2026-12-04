@@ -391,7 +391,13 @@ mod tests {
         let get = json!({"parametres": p.to_json(), "catalogue": crate::parametres::catalogue(&v, &p), "avertissement": null,
             "vue_maj": v.get("maj"), "periodes": v.get("periodes")});
         std::fs::write(format!("{s}.parametres"), serde_json::to_vec(&get).unwrap()).unwrap();
-        enrichir(&mut v, iso_en_secondes(&std::env::var("GRIGNOTE_MAINTENANT").unwrap_or("2026-12-04T11:00:00Z".into())).unwrap());
+        let mut now = iso_en_secondes(&std::env::var("GRIGNOTE_MAINTENANT").unwrap_or("2026-12-04T11:00:00Z".into())).unwrap();
+        // Dépôt du poste (recette) : fusionné comme /api/vue, à une minute après son `maj`.
+        if let Some(p) = std::env::var("GRIGNOTE_POSTE").ok().and_then(|f| crate::poste::lire(std::path::Path::new(&f))) {
+            now = p.get("maj").and_then(|x| x.as_str()).and_then(iso_en_secondes).unwrap_or(now) + 60;
+            crate::poste::fusionner(&mut v, &p, now);
+        }
+        enrichir(&mut v, now);
         std::fs::write(s, serde_json::to_vec(&v).unwrap()).unwrap();
     }
 }

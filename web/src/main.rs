@@ -94,11 +94,14 @@ fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
 
 /// Vue effective : paramètres appliqués, relais du poste fusionné (s'il est frais), rythme calculé.
 fn vue_effective(etat: &Etat, v: &serde_json::Value) -> serde_json::Value {
-    let mut eff = parametres::appliquer(v, &lire_params(etat).0);
+    // Le relais se fusionne AVANT les paramètres : une carte qu'il crée est ensuite classée, nommée,
+    // masquée ou supprimée comme toutes les autres.
     let now = maintenant();
+    let mut brute = v.clone();
     if let Some(p) = poste::lire(&etat.poste) {
-        poste::fusionner(&mut eff, &p, now);
+        poste::fusionner(&mut brute, &p, now);
     }
+    let mut eff = parametres::appliquer(&brute, &lire_params(etat).0);
     codexbar::enrichir(&mut eff, now);
     eff
 }
@@ -176,7 +179,7 @@ fn resume_barre(v: &serde_json::Value) -> Vec<serde_json::Value> {
                 "conso": conso, "facture": f.get("facture").cloned().unwrap_or(serde_json::Value::Null),
                 "facture_services": f.get("facture_services").cloned().unwrap_or(serde_json::Value::Null),
                 "erreur": f.get("erreur").cloned().unwrap_or(serde_json::Value::Null)});
-            for k in ["compte", "plan", "maj", "couleur", "jetons", "renouvellement", "credits_remise", "jours_couverts", "tarification", "icone"] {
+            for k in ["compte", "plan", "maj", "couleur", "jetons", "renouvellement", "credits_remise", "jours_couverts", "tarification", "icone", "cout", "lignes", "source"] {
                 if let Some(x) = f.get(k).filter(|x| !x.is_null()) {
                     o[k] = x.clone();
                 }
