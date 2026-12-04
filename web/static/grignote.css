@@ -280,4 +280,5 @@ button { font-family: inherit; }
 
 .cb-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 4px; }
 .cb-kv-v { display: flex; gap: 6px; align-items: baseline; }
+.cb-solde { margin-top: 2px; }
 .cb-src { margin: 4px 0 0; font-size: 10px; opacity: .7; }
