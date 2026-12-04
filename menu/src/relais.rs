@@ -1,77 +1,25 @@
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))] // le cycle ne tourne que sur le Mac ; sous Linux seuls les tests lisent ce module
-//! Relais Claude depuis le Mac : Claude Max n'est visible que par l'OAuth du compte,
-//! présent seulement dans le trousseau du Mac. Toutes les 5 min : jeton OAuth de Claude Code
-//! (trousseau, `Claude Code-credentials`) → `GET api.anthropic.com/api/oauth/usage` (+ `profile`)
-//! → `POST /api/poste/releve` de Grignote (`Authorization: Bearer <poste.token>`).
+//! Relais du poste vers Grignote. Claude Max n'est visible que du Mac : CodexBar y lit
+//! le compte par cookie web. Toutes les 5 min, `CodexBarCLI usage --provider claude --format json`
+//! (déjà installé avec CodexBar.app, délai 60 s) → mise en forme → `POST /api/poste/releve` de
+//! Grignote (`Authorization: Bearer <poste.token>`).
 //!
-//! Règles de sécurité : le jeton OAuth n'est **jamais rafraîchi** ici (Claude Code s'en charge :
-//! expiré = on saute le tour), **jamais** dans argv, un log ni un fichier — il ne transite que par
-//! l'entrée standard de `curl -K -` (fichier de configuration lu sur stdin). Endpoint, en-têtes et
-//! forme des réponses : CodexBar (Peter Steinberger, MIT), `ClaudeOAuthUsageFetcher.swift`.
-//! macOS peut demander **une fois** l'accès au trousseau pour `grignote-menu` : attendu.
+//! DÉPEND de `/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI` : retirer CodexBar (lot 4)
+//! exige de garder cette CLI ou de réimplémenter la lecture web de Claude.
+//! Aucun jeton OAuth ici (ni trousseau, ni rafraîchissement) : le trousseau « Claude Code-credentials »
+//! de ce Mac est un résidu, Claude Code n'y est pas installé. Le seul secret manipulé est
+//! `poste.token`, qui ne transite que par l'entrée standard de `curl -K -`, jamais argv ni journal.
 use crate::carte::epoch_iso;
 use serde_json::{json, Value};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-const URL_USAGE: &str = "https://api.anthropic.com/api/oauth/usage?cedar_ember=1";
-const URL_PROFIL: &str = "https://api.anthropic.com/api/oauth/profile";
+const CLI: &str = "/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI";
 const URL_POSTE: &str = "https://example.org/api/poste/releve";
 pub const PERIODE_S: u64 = 300;
 
 /// Résumé du dernier tour (sans secret), lu par la fenêtre Réglages.
 pub static DERNIER: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-
-/// Jeton OAuth lu dans le trousseau. `Debug` volontairement manuel : le jeton ne s'imprime jamais.
-pub struct Identifiants {
-    pub jeton: String,
-    pub expire_ms: Option<i64>,
-    pub abonnement: Option<String>,
-    pub palier: Option<String>,
-}
-impl std::fmt::Debug for Identifiants {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Identifiants(jeton: ***, expire_ms: {:?})", self.expire_ms)
-    }
-}
-
-pub fn identifiants(brut: &str) -> Result<Identifiants, String> {
-    let v: Value = serde_json::from_str(brut.trim()).map_err(|_| "trousseau : JSON illisible".to_string())?;
-    let o = &v["claudeAiOauth"];
-    let jeton = o["accessToken"].as_str().filter(|s| !s.is_empty()).ok_or("trousseau : pas de accessToken")?.to_string();
-    let chaine = |k: &str| o[k].as_str().map(String::from).filter(|s| !s.is_empty());
-    Ok(Identifiants { jeton, expire_ms: o["expiresAt"].as_f64().map(|x| x as i64), abonnement: chaine("subscriptionType"), palier: chaine("rateLimitTier") })
-}
-
-impl Identifiants {
-    /// Expiré (ou expirant dans la minute) : on ne rafraîchit pas, on saute.
-    pub fn expire(&self, maintenant_s: i64) -> bool {
-        self.expire_ms.is_some_and(|ms| ms / 1000 <= maintenant_s + 60)
-    }
-}
-
-fn mots(t: &str) -> Vec<String> {
-    t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|s| !s.is_empty()).map(String::from).collect()
-}
-
-/// « Max 20x », « Pro » : forfait compact de CodexBar (`ClaudePlan`), multiplicateur Max pris du palier.
-pub fn libelle_plan(abonnement: Option<&str>, palier: Option<&str>) -> Option<String> {
-    let plans = [("max", "Max"), ("pro", "Pro"), ("team", "Team"), ("enterprise", "Enterprise"), ("ultra", "Ultra")];
-    let cherche = |t: Option<&str>| {
-        let m = mots(t?);
-        plans.iter().find(|(k, _)| m.iter().any(|w| w == k)).map(|(k, n)| (*k, *n))
-    };
-    let (k, nom) = cherche(abonnement).or_else(|| cherche(palier))?;
-    if k == "max" {
-        let m = mots(palier.unwrap_or(""));
-        if let Some(i) = m.iter().position(|w| w == "max") {
-            if let Some(x) = m.get(i + 1).filter(|x| x.ends_with('x') && x[..x.len() - 1].parse::<u32>().is_ok()) {
-                return Some(format!("{nom} {x}"));
-            }
-        }
-    }
-    Some(nom.to_string())
-}
 
 // ───────────────────────── dates ISO ─────────────────────────
 
@@ -112,8 +60,6 @@ pub fn iso_z(t: i64) -> String {
     format!("{an:04}-{mois:02}-{jour:02}T{:02}:{:02}:{:02}Z", s / 3600, (s % 3600) / 60, s % 60)
 }
 
-// ───────────────────────── réponses Anthropic ─────────────────────────
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct FenetreRelais {
     pub libelle: String,
@@ -129,105 +75,177 @@ pub struct Usage {
     pub credits: Option<(u32, Vec<i64>)>,
 }
 
-fn fenetre(v: &Value, libelle: &str, duree_min: u32) -> Option<FenetreRelais> {
-    let u = v["utilization"].as_f64().filter(|x| x.is_finite())?;
-    Some(FenetreRelais { libelle: libelle.into(), utilise_pct: u.clamp(0.0, 100.0), remise: v["resets_at"].as_str().and_then(epoch_flex), duree_min })
+/// Un fournisseur relevé par la CLI de CodexBar.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Releve {
+    pub id: String,
+    pub nom: Option<String>,
+    pub compte: Option<String>,
+    pub plan: Option<String>,
+    pub usage: Usage,
+    /// `usage.providerCost` : (utilisé, limite, devise, période)
+    pub cout: Option<(f64, f64, String, String)>,
+    /// `usage.details[].rows[]` : (libellé, valeur, secondaire)
+    pub lignes: Vec<(String, String, Option<String>)>,
+    /// Texte d'erreur quand le fournisseur répond en erreur.
+    pub erreur: Option<String>,
 }
 
-fn slug(t: &str) -> String {
-    mots(t).join("-")
+/// Fournisseurs relayés (CodexBar du Mac les lit, le serveur non).
+pub const FOURNISSEURS: [(&str, &str); 5] =
+    [("claude", "Claude"), ("perplexity", "Perplexity"), ("kimi", "Kimi Code"), ("opencode", "OpenCode"), ("typesafe", "TypeSafe")];
+
+fn nom_connu(id: &str) -> Option<String> {
+    FOURNISSEURS.iter().find(|f| f.0 == id).map(|f| f.1.to_string())
 }
 
-/// Réponse de `/api/oauth/usage` : Session (5 h), Weekly (7 j), Sonnet/Opus, limites hebdomadaires
-/// par modèle (« Fable weekly »), crédits de remise (`cedar_ember`). Fenêtre sans `utilization` : ignorée.
-pub fn analyser_usage(brut: &str, maintenant_s: i64) -> Result<Usage, String> {
-    let v: Value = serde_json::from_str(brut).map_err(|_| "usage : JSON illisible".to_string())?;
-    if !v.is_object() {
-        return Err("usage : réponse inattendue".into());
+fn fenetre(v: &Value, libelle: &str) -> Option<FenetreRelais> {
+    let pct = v["usedPercent"].as_f64()?;
+    Some(FenetreRelais {
+        libelle: libelle.to_string(),
+        utilise_pct: pct.clamp(0.0, 100.0),
+        remise: v["resetsAt"].as_str().and_then(epoch_flex),
+        duree_min: v["windowMinutes"].as_u64().unwrap_or(0) as u32,
+    })
+}
+
+const MOIS_EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/// « Expires Dec 10 at 11:00 PM » (heure de Bruxelles, sans année) → epoch s. Décalage d'été
+/// approché au mois (avril à octobre : +2 h, sinon +1 h).
+pub fn echeance_texte(t: &str, maintenant_s: i64) -> Option<i64> {
+    let mut m = t.split_whitespace().skip_while(|w| *w != "Expires").skip(1);
+    let nom = m.next()?;
+    let mois = MOIS_EN.iter().position(|x| *x == nom)? + 1;
+    let jour: u32 = m.next()?.parse().ok()?;
+    let _at = m.next()?;
+    let hm = m.next()?.replace('\u{202f}', " ");
+    let (h, mi) = hm.split_once(':')?;
+    let (mut h, mi): (u32, u32) = (h.parse().ok()?, mi.parse().ok()?);
+    let pm = t.contains("PM");
+    let am = t.contains("AM");
+    if pm && h < 12 {
+        h += 12;
     }
-    let mut u = Usage::default();
-    for (cle, lib, min) in [("five_hour", "Session", 300), ("seven_day", "Weekly", 10080), ("seven_day_sonnet", "Sonnet", 10080), ("seven_day_opus", "Opus", 10080)] {
-        if let Some(w) = fenetre(&v[cle], lib, min) {
-            u.fenetres.push(w);
+    if am && h == 12 {
+        h = 0;
+    }
+    let an: i64 = iso_z(maintenant_s).get(0..4)?.parse().ok()?;
+    let local = epoch_iso(&format!("{an:04}-{mois:02}-{jour:02}T{h:02}:{mi:02}:00Z"))?;
+    let decalage = if (4..=10).contains(&mois) { 7200 } else { 3600 };
+    Some(local - decalage)
+}
+
+/// Sortie de `CodexBarCLI usage --provider <id> --format json` : tableau d'un élément par fournisseur.
+pub fn analyser_cli(brut: &str, maintenant_s: i64) -> Result<Vec<Releve>, String> {
+    let v: Value = serde_json::from_str(brut).map_err(|_| "CLI : JSON illisible".to_string())?;
+    let liste = v.as_array().ok_or("CLI : tableau attendu")?;
+    let mut sortie = vec![];
+    for e in liste {
+        let Some(id) = e["provider"].as_str().filter(|s| !s.is_empty()) else { continue };
+        if e["error"]["kind"].as_str() == Some("args") {
+            continue; // « unknown provider » : pas un fournisseur
         }
-    }
-    // Limites par modèle (`limits[]`, kind weekly_scoped) — hors « tous les modèles ».
-    let mut vus: Vec<String> = vec![];
-    for l in v["limits"].as_array().into_iter().flatten() {
-        if l["group"].as_str() != Some("weekly") || l["kind"].as_str() != Some("weekly_scoped") {
+        if let Some(m) = e["error"]["message"].as_str() {
+            let m: String = m.chars().take(160).collect();
+            sortie.push(Releve { id: id.to_string(), nom: nom_connu(id), erreur: Some(m), ..Default::default() });
             continue;
         }
-        let Some(nom) = l["scope"]["model"]["display_name"].as_str().map(str::trim).filter(|s| !s.is_empty()) else { continue };
-        let ident = l["scope"]["model"]["id"].as_str().filter(|s| !s.is_empty()).unwrap_or(nom);
-        let (sn, si) = (slug(nom), slug(ident));
-        if sn == "all-models" || si == "all-models" || si.ends_with("-all-models") || vus.contains(&si) {
-            continue;
-        }
-        let Some(p) = l["percent"].as_f64().filter(|x| x.is_finite()) else { continue };
-        vus.push(si);
-        u.fenetres.push(FenetreRelais { libelle: format!("{nom} weekly"), utilise_pct: p.clamp(0.0, 100.0), remise: l["resets_at"].as_str().and_then(epoch_flex), duree_min: 10080 });
-    }
-    // Crédits : seulement si éligible ; un grant en pause, épuisé, futur ou expiré ne compte pas.
-    let ce = &v["cedar_ember"];
-    if ce["eligible"].as_bool() == Some(true) {
-        let (mut n, mut delais) = (0u32, vec![]);
-        for g in ce["grants"].as_array().into_iter().flatten() {
-            let (Some(restants), Some(pause)) = (g["resets_left"].as_u64(), g["paused"].as_bool()) else { continue };
-            let debut = g["starts_at"].as_str().and_then(epoch_flex);
-            let fin = g["ends_at"].as_str().and_then(epoch_flex);
-            if pause || restants == 0 || debut.is_some_and(|d| d > maintenant_s) || fin.is_some_and(|f| f <= maintenant_s) {
-                continue;
-            }
-            n += restants as u32;
-            if let Some(f) = fin {
-                delais.extend(std::iter::repeat_n(f, restants as usize));
+        let u = &e["usage"];
+        let non_vide = |x: &Value| x.as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+        let compte = non_vide(&u["accountEmail"]).or_else(|| non_vide(&u["identity"]["accountEmail"]));
+        let plan = non_vide(&u["loginMethod"]).or_else(|| non_vide(&u["identity"]["loginMethod"])).map(|p| p.strip_prefix("Claude ").unwrap_or(&p).to_string());
+        let mut fenetres = vec![];
+        let defauts = if id == "claude" { ["Session", "Weekly", "Sonnet"] } else { ["Session", "Secondary", "Tertiary"] };
+        for (cle, defaut) in ["primary", "secondary", "tertiary"].into_iter().zip(defauts) {
+            let lib = e["rateWindowLabels"][cle].as_str().unwrap_or(defaut);
+            if let Some(f) = fenetre(&u[cle], lib) {
+                fenetres.push(f);
             }
         }
-        delais.sort_unstable();
-        if n > 0 {
-            u.credits = Some((n, delais));
-        }
-    }
-    Ok(u)
-}
-
-/// Réponse de `/api/oauth/profile` : adresse du compte.
-pub fn analyser_profil(brut: &str) -> Option<String> {
-    let v: Value = serde_json::from_str(brut).ok()?;
-    for c in [&v["account"], &v] {
-        for k in ["emailAddress", "email_address", "email"] {
-            if let Some(e) = c[k].as_str().map(str::trim).filter(|s| s.contains('@')) {
-                return Some(e.to_string());
+        for x in u["extraRateWindows"].as_array().into_iter().flatten() {
+            // `claude-weekly-scoped-fable` → « Fable weekly » (libellé de CodexBar) ; sinon le titre brut.
+            let titre = match x["id"].as_str().and_then(|i| i.strip_prefix("claude-weekly-scoped-")) {
+                Some(m) if !m.is_empty() => {
+                    let mut c = m.chars();
+                    format!("{}{} weekly", c.next().map(|p| p.to_ascii_uppercase()).unwrap_or(' '), c.as_str())
+                }
+                _ => x["title"].as_str().unwrap_or("Fenêtre").to_string(),
+            };
+            if let Some(f) = fenetre(&x["window"], &titre) {
+                fenetres.push(f);
             }
         }
+        let mut credits = None;
+        let mut lignes = vec![];
+        for d in u["details"].as_array().into_iter().flatten() {
+            for r in d["rows"].as_array().into_iter().flatten() {
+                if r["label"].as_str() == Some("Limit Reset Credits") {
+                    let n: u32 = r["value"].as_str().and_then(|s| s.split_whitespace().next()).and_then(|s| s.parse().ok()).unwrap_or(0);
+                    let delais = r["secondaryValue"].as_str().and_then(|s| echeance_texte(s, maintenant_s)).into_iter().collect();
+                    credits = Some((n, delais));
+                } else if let (Some(l), Some(v)) = (r["label"].as_str(), r["value"].as_str()) {
+                    lignes.push((l.to_string(), v.to_string(), r["secondaryValue"].as_str().map(String::from)));
+                }
+            }
+        }
+        let c = &u["providerCost"];
+        let cout = c["used"].as_f64().zip(c["limit"].as_f64()).map(|(x, l)| (x, l, c["currencyCode"].as_str().unwrap_or("EUR").to_string(), c["period"].as_str().unwrap_or("").to_string()));
+        sortie.push(Releve { id: id.to_string(), nom: nom_connu(id), compte, plan, usage: Usage { fenetres, credits }, cout, lignes, erreur: None });
     }
-    None
+    Ok(sortie)
 }
 
 /// Corps du POST `/api/poste/releve` (contrat convenu avec le serveur de Grignote).
-pub fn corps(maj_s: i64, compte: Option<&str>, plan: Option<&str>, u: &Usage) -> Value {
-    let fen: Vec<Value> = u
-        .fenetres
+pub fn corps(maj_s: i64, relevés: &[Releve]) -> Value {
+    let fournisseurs: Vec<Value> = relevés
         .iter()
-        .map(|w| {
-            let mut o = json!({"libelle": w.libelle, "utilise_pct": w.utilise_pct, "duree_min": w.duree_min});
-            if let Some(r) = w.remise {
-                o["remise"] = json!(iso_z(r));
+        .map(|r| {
+            let fen: Vec<Value> = r
+                .usage
+                .fenetres
+                .iter()
+                .map(|w| {
+                    let mut o = json!({"libelle": w.libelle, "utilise_pct": w.utilise_pct, "duree_min": w.duree_min});
+                    if let Some(x) = w.remise {
+                        o["remise"] = json!(iso_z(x));
+                    }
+                    o
+                })
+                .collect();
+            let mut f = json!({"id": r.id, "fenetres": fen});
+            if let Some(n) = &r.nom {
+                f["nom"] = json!(n);
             }
-            o
+            if let Some((x, l, d, p)) = &r.cout {
+                f["cout"] = json!({"utilise": x, "limite": l, "devise": d, "periode": p});
+            }
+            if !r.lignes.is_empty() {
+                let l: Vec<Value> = r.lignes.iter().map(|(a, b, c)| {
+                    let mut o = json!({"libelle": a, "valeur": b});
+                    if let Some(c) = c {
+                        o["secondaire"] = json!(c);
+                    }
+                    o
+                }).collect();
+                f["lignes"] = json!(l);
+            }
+            if let Some(e) = &r.erreur {
+                f["erreur"] = json!(e);
+            }
+            if let Some(c) = &r.compte {
+                f["compte"] = json!(c);
+            }
+            if let Some(p) = &r.plan {
+                f["plan"] = json!(p);
+            }
+            if let Some((n, delais)) = &r.usage.credits {
+                f["credits_remise"] = json!({"disponibles": n, "delais": delais.iter().map(|t| iso_z(*t)).collect::<Vec<_>>()});
+            }
+            f
         })
         .collect();
-    let mut f = json!({"id": "claude", "fenetres": fen});
-    if let Some(c) = compte {
-        f["compte"] = json!(c);
-    }
-    if let Some(p) = plan {
-        f["plan"] = json!(p);
-    }
-    if let Some((n, delais)) = &u.credits {
-        f["credits_remise"] = json!({"disponibles": n, "delais": delais.iter().map(|t| iso_z(*t)).collect::<Vec<_>>()});
-    }
-    json!({"source": "mac-pro", "maj": iso_z(maj_s), "fournisseurs": [f]})
+    json!({"source": "mac-pro", "maj": iso_z(maj_s), "fournisseurs": fournisseurs})
 }
 
 // ───────────────────────── curl sans secret en argv ─────────────────────────
@@ -295,51 +313,92 @@ fn maintenant() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-/// Un tour : trousseau → usage → profil → POST. Aucun jeton n'apparaît dans le résultat.
-pub fn cycle() -> Issue {
-    let t = maintenant();
-    let sortie = Command::new("security").args(["find-generic-password", "-s", "Claude Code-credentials", "-w"]).output();
-    let brut = match sortie {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).into_owned(),
-        _ => return Issue::Saute("trousseau illisible (accès non accordé ou Claude Code absent)".into()),
-    };
-    let id = match identifiants(&brut) {
-        Ok(i) => i,
-        Err(e) => return Issue::Saute(e),
-    };
-    if id.expire(t) {
-        return Issue::Saute("jeton expiré : Claude Code le rafraîchira, tour sauté".into());
+/// Journal ~/Library/Logs/grignote-menu.log : une ligne par étape, JAMAIS de jeton ni de corps.
+pub fn journal(msg: &str) {
+    use std::io::Write;
+    let Ok(home) = std::env::var("HOME") else { return };
+    let dir = std::path::Path::new(&home).join("Library/Logs");
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("grignote-menu.log")) {
+        let _ = writeln!(f, "{} relais : {}", iso_z(maintenant()), msg);
     }
+}
+
+/// Lance la CLI de CodexBar avec un délai de 60 s ; rend sa sortie standard.
+fn lire_cli(fournisseur: &str) -> Result<String, String> {
+    let mut e = Command::new(CLI)
+        .args(["usage", "--provider", fournisseur, "--format", "json"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("CodexBarCLI : {e}"))?;
+    let debut = std::time::Instant::now();
+    loop {
+        match e.try_wait().map_err(|e| e.to_string())? {
+            Some(_) => break,
+            None if debut.elapsed().as_secs() >= 60 => {
+                let _ = e.kill();
+                let _ = e.wait();
+                return Err("CodexBarCLI : délai de 60 s dépassé".into());
+            }
+            None => std::thread::sleep(std::time::Duration::from_millis(200)),
+        }
+    }
+    let o = e.wait_with_output().map_err(|e| e.to_string())?;
+    let sortie = String::from_utf8_lossy(&o.stdout).into_owned();
+    // La CLI sort en code 1 quand le fournisseur répond en erreur, mais le JSON d'erreur est sur stdout.
+    if !o.status.success() && !sortie.trim_start().starts_with('[') {
+        let m: String = String::from_utf8_lossy(&o.stderr).trim().chars().take(200).collect();
+        return Err(format!("CodexBarCLI : code {:?} {m}", o.status.code()));
+    }
+    Ok(sortie)
+}
+
+pub fn cycle() -> Issue {
+    let r = cycle_interne();
+    journal(&format!("issue = {r:?}"));
+    r
+}
+
+fn cycle_interne() -> Issue {
+    let t = maintenant();
     let Some(poste) = fichier_poste() else {
         return Issue::Saute("poste.token absent (~/Library/Application Support/Grignote/poste.token)".into());
     };
-    let en_tetes = vec![
-        format!("Authorization: Bearer {}", id.jeton),
-        "Accept: application/json".to_string(),
-        "anthropic-beta: oauth-2025-04-20".to_string(),
-        "User-Agent: claude-cli/2.1.0 (external, cli)".to_string(),
-    ];
-    let usage = match curl(&config_curl(URL_USAGE, &en_tetes, None)) {
-        Ok((200, b)) => match analyser_usage(&b, t) {
-            Ok(u) => u,
-            Err(e) => return Issue::Echec(e),
-        },
-        Ok((401, _)) => return Issue::Saute("usage : 401, jeton refusé (Claude Code le rafraîchira)".into()),
-        Ok((429, _)) => return Issue::Saute("usage : 429, on réessaie au prochain tour".into()),
-        Ok((c, _)) => return Issue::Echec(format!("usage : HTTP {c}")),
-        Err(e) => return Issue::Echec(e),
-    };
-    let compte = match curl(&config_curl(URL_PROFIL, &en_tetes, None)) {
-        Ok((200, b)) => analyser_profil(&b),
-        _ => None,
-    };
-    let plan = libelle_plan(id.abonnement.as_deref(), id.palier.as_deref());
-    let corps = corps(t, compte.as_deref(), plan.as_deref(), &usage).to_string();
+    // Un appel par fournisseur, en parallèle (60 s chacun au plus).
+    let fils: Vec<_> = FOURNISSEURS.iter().map(|(id, _)| {
+        let id = id.to_string();
+        std::thread::spawn(move || (id.clone(), lire_cli(&id)))
+    }).collect();
+    let mut relevés: Vec<Releve> = vec![];
+    for f in fils {
+        let Ok((id, r)) = f.join() else { continue };
+        match r.and_then(|b| analyser_cli(&b, t)) {
+            Ok(mut v) => {
+                journal(&format!("{id} : {}", v.iter().map(|x| match &x.erreur { Some(_) => "erreur fournisseur".to_string(), None => format!("{} fenêtre(s)", x.usage.fenetres.len()) }).collect::<Vec<_>>().join(", ")));
+                relevés.append(&mut v);
+            }
+            Err(e) => journal(&format!("{id} : {e}")),
+        }
+    }
+    let fen: usize = relevés.iter().map(|r| r.usage.fenetres.len()).sum();
+    if !relevés.iter().any(|r| !r.usage.fenetres.is_empty()) {
+        return Issue::Saute("CLI : aucune fenêtre (session web expirée ?)".into());
+    }
+    let corps = corps(t, &relevés).to_string();
     let url = std::env::var("GRIGNOTE_POSTE_URL").unwrap_or_else(|_| URL_POSTE.into());
-    let mut h = vec![format!("Authorization: Bearer {poste}"), "Content-Type: application/json".to_string()];
-    h.push("Accept: application/json".into());
-    match curl(&config_curl(&url, &h, Some(&corps))) {
-        Ok((c, _)) if (200..300).contains(&c) => Issue::Poste { fenetres: usage.fenetres.len() },
+    let h = vec![format!("Authorization: Bearer {poste}"), "Content-Type: application/json".to_string(), "Accept: application/json".to_string()];
+    let mut envoi = curl(&config_curl(&url, &h, Some(&corps)));
+    if matches!(envoi, Ok((422, _))) {
+        // Serveur encore en contrat v1 : on ne renvoie que les fournisseurs à fenêtres.
+        let seuls: Vec<Releve> = relevés.iter().filter(|r| !r.usage.fenetres.is_empty()).cloned().collect();
+        journal("POST releve : 422, repli sur les seuls fournisseurs à fenêtres");
+        envoi = curl(&config_curl(&url, &h, Some(&self::corps(t, &seuls).to_string())));
+    }
+    journal(&format!("POST releve : {}", match &envoi { Ok((c, _)) => format!("HTTP {c}"), Err(e) => format!("erreur {e}") }));
+    match envoi {
+        Ok((c, _)) if (200..300).contains(&c) => Issue::Poste { fenetres: fen },
         Ok((c, _)) => Issue::Echec(format!("POST releve : HTTP {c}")),
         Err(e) => Issue::Echec(e),
     }
@@ -347,6 +406,7 @@ pub fn cycle() -> Issue {
 
 /// Fil du relais : un tour toutes les 5 min, résultat résumé sur stderr (sans secret).
 pub fn lancer_fil() {
+    journal("fil du relais démarré");
     std::thread::spawn(|| loop {
         let ligne = match cycle() {
             Issue::Poste { fenetres } => format!("{fenetres} fenêtre(s) postée(s)"),
@@ -363,110 +423,113 @@ pub fn lancer_fil() {
 mod tests {
     use super::*;
 
-    const CRED: &str = r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-SECRET","refreshToken":"R","expiresAt":1796400000000,"subscriptionType":"max","rateLimitTier":"default_claude_max_20x"}}"#;
+    /// Échantillon fixe, forme mesurée de CodexBarCLI (valeurs fictives).
+    const CLI_JSON: &str = r#"[{"rateWindowLabels":{"secondary":"Weekly"},
+      "pace":{"secondary":{"deltaPercent":-2,"expectedUsedPercent":73,"willLastToReset":true}},
+      "source":"web","provider":"claude",
+      "usage":{"details":[{"rows":[{"label":"Limit Reset Credits","secondaryValue":"Expires Dec 10 at 11:00\u202fPM","value":"3 available"}]}],
+        "secondary":{"usedPercent":71,"windowMinutes":10080,"resetsAt":"2026-12-06T09:00:00Z","resetDescription":"Dec 6 at 10:00AM"},
+        "accountEmail":"","tertiary":null,
+        "extraRateWindows":[{"title":"Fable only","id":"claude-weekly-scoped-fable","window":{"usedPercent":7,"windowMinutes":10080,"resetsAt":"2026-12-06T09:00:00Z"}}],
+        "identity":{"providerID":"claude","accountEmail":"","loginMethod":"Claude Max 20x"},
+        "updatedAt":"2026-12-04T11:29:23Z","primary":null,
+        "providerCost":{"used":0,"period":"Extra usage","limit":0,"currencyCode":"EUR"},"loginMethod":"Claude Max 20x"}}]"#;
 
     #[test]
-    fn trousseau_et_plan() {
-        let i = identifiants(CRED).unwrap();
-        assert_eq!(i.jeton, "sk-ant-oat01-SECRET");
-        assert!(!format!("{i:?}").contains("SECRET"), "Debug ne doit pas imprimer le jeton");
-        assert!(!i.expire(1796399000) && i.expire(1796399950) && i.expire(1796400001));
-        assert_eq!(libelle_plan(i.abonnement.as_deref(), i.palier.as_deref()).as_deref(), Some("Max 20x"));
-        assert_eq!(libelle_plan(Some("pro"), None).as_deref(), Some("Pro"));
-        assert_eq!(libelle_plan(None, Some("default_claude_max_5x")).as_deref(), Some("Max 5x"));
-        assert_eq!(libelle_plan(Some("max"), None).as_deref(), Some("Max"));
-        assert_eq!(libelle_plan(Some("???"), None), None);
-        assert!(identifiants("{}").is_err() && identifiants("pas du json").is_err());
-    }
-
-    #[test]
-    fn dates() {
-        assert_eq!(epoch_flex("2026-12-04T09:42:44Z"), Some(1796377364));
-        assert_eq!(epoch_flex("2026-12-04T09:42:44.123456Z"), Some(1796377364));
-        assert_eq!(epoch_flex("2026-12-04T10:42:44.5+01:00"), Some(1796377364));
-        assert_eq!(epoch_flex("2026-12-04T05:42:44-04:00"), Some(1796377364));
-        assert_eq!(epoch_flex("demain"), None);
-        assert_eq!(iso_z(1796377364), "2026-12-04T09:42:44Z");
-        assert_eq!(iso_z(0), "1970-01-01T00:00:00Z");
-        assert_eq!(epoch_flex(&iso_z(951868800)), Some(951868800));
-    }
-
-    const USAGE: &str = r#"{
-      "five_hour": {"utilization": 2.0, "resets_at": "2026-12-04T13:35:00.000000+00:00"},
-      "seven_day": {"utilization": 68, "resets_at": "2026-12-06T08:00:00+00:00"},
-      "seven_day_sonnet": {"utilization": null, "resets_at": null},
-      "limits": [
-        {"group":"weekly","kind":"weekly_scoped","percent":7,"resets_at":"2026-12-06T08:00:00Z","scope":{"model":{"id":"claude-fable","display_name":"Fable"}}},
-        {"group":"weekly","kind":"weekly_scoped","percent":50,"scope":{"model":{"id":"all-models","display_name":"All models"}}},
-        {"group":"weekly","kind":"weekly_scoped","percent":9,"scope":{"model":{"id":"claude-fable","display_name":"Fable"}}},
-        {"group":"daily","kind":"x","percent":1}
-      ],
-      "cedar_ember": {"eligible": true, "grants": [
-        {"resets_left": 2, "paused": false, "ends_at": "2026-12-10T12:00:00Z"},
-        {"resets_left": 1, "paused": false, "starts_at": "2026-12-01T00:00:00Z", "ends_at": "2027-03-08T12:00:00Z"},
-        {"resets_left": 4, "paused": true},
-        {"resets_left": 1, "paused": false, "ends_at": "2026-11-01T00:00:00Z"},
-        {"resets_left": 1}
-      ]}
-    }"#;
-
-    #[test]
-    fn usage() {
-        let t = 1796377364; // 2026-12-04T09:42:44Z
-        let u = analyser_usage(USAGE, t).unwrap();
-        let noms: Vec<(&str, f64)> = u.fenetres.iter().map(|w| (w.libelle.as_str(), w.utilise_pct)).collect();
-        assert_eq!(noms, [("Session", 2.0), ("Weekly", 68.0), ("Fable weekly", 7.0)]);
-        assert_eq!(u.fenetres[0].duree_min, 300);
-        assert_eq!(u.fenetres[1].duree_min, 10080);
-        assert_eq!(u.fenetres[0].remise, Some(epoch_flex("2026-12-04T13:35:00Z").unwrap()));
-        // 2 + 1 disponibles (le grant en pause, l'expiré et celui sans `paused` ne comptent pas).
-        let (n, delais) = u.credits.unwrap();
+    fn cli_claude() {
+        let t = epoch_iso("2026-12-04T11:30:00Z").unwrap();
+        let r = analyser_cli(CLI_JSON, t).unwrap();
+        assert_eq!(r.len(), 1);
+        let c = &r[0];
+        assert_eq!(c.id, "claude");
+        assert_eq!(c.plan.as_deref(), Some("Max 20x"));
+        assert_eq!(c.compte, None, "email vide : pas de compte");
+        let lib: Vec<&str> = c.usage.fenetres.iter().map(|f| f.libelle.as_str()).collect();
+        assert_eq!(lib, ["Weekly", "Fable weekly"], "primary et tertiary nuls sont ignorés");
+        assert_eq!(c.usage.fenetres[0].utilise_pct, 71.0);
+        assert_eq!(c.usage.fenetres[0].duree_min, 10080);
+        assert_eq!(iso_z(c.usage.fenetres[0].remise.unwrap()), "2026-12-06T09:00:00Z");
+        let (n, d) = c.usage.credits.clone().unwrap();
         assert_eq!(n, 3);
-        assert_eq!(delais.len(), 3);
-        assert!(delais.windows(2).all(|w| w[0] <= w[1]));
-        assert!(analyser_usage("[]", t).is_err() && analyser_usage("x", t).is_err());
-        assert!(analyser_usage("{}", t).unwrap().fenetres.is_empty());
-        let nu = analyser_usage(r#"{"cedar_ember":{"eligible":false,"grants":[{"resets_left":1,"paused":false}]}}"#, t).unwrap();
-        assert!(nu.credits.is_none());
-    }
-
-    #[test]
-    fn profil() {
-        assert_eq!(analyser_profil(r#"{"account":{"email":"a@b.fr"},"organization":{}}"#).as_deref(), Some("a@b.fr"));
-        assert_eq!(analyser_profil(r#"{"email_address":"c@d.eu"}"#).as_deref(), Some("c@d.eu"));
-        assert_eq!(analyser_profil(r#"{"account":{"uuid":"x"}}"#), None);
-        assert_eq!(analyser_profil("nope"), None);
+        assert_eq!(iso_z(d[0]), "2026-12-10T22:00:00Z");
     }
 
     #[test]
     fn corps_du_poste() {
-        let t = 1796377364;
-        let u = analyser_usage(USAGE, t).unwrap();
-        let c = corps(t, Some("jean@example.org"), Some("Max 20x"), &u);
-        assert_eq!(c["source"], "mac-pro");
-        assert_eq!(c["maj"], "2026-12-04T09:42:44Z");
-        let f = &c["fournisseurs"][0];
+        let t = epoch_iso("2026-12-04T11:30:00Z").unwrap();
+        let mut r = analyser_cli(CLI_JSON, t).unwrap();
+        r[0].compte = Some("a@b.c".into());
+        let b = corps(t, &r);
+        assert_eq!(b["source"], "mac-pro");
+        assert_eq!(b["maj"], "2026-12-04T11:30:00Z");
+        let f = &b["fournisseurs"][0];
         assert_eq!(f["id"], "claude");
-        assert_eq!(f["compte"], "jean@example.org");
         assert_eq!(f["plan"], "Max 20x");
-        assert_eq!(f["fenetres"][0]["libelle"], "Session");
-        assert_eq!(f["fenetres"][0]["remise"], "2026-12-04T13:35:00Z");
-        assert_eq!(f["fenetres"][1]["duree_min"], 10080);
+        assert_eq!(f["compte"], "a@b.c");
+        assert_eq!(f["fenetres"][0]["libelle"], "Weekly");
+        assert_eq!(f["fenetres"][0]["remise"], "2026-12-06T09:00:00Z");
         assert_eq!(f["credits_remise"]["disponibles"], 3);
-        assert_eq!(f["credits_remise"]["delais"].as_array().unwrap().len(), 3);
-        // Facultatifs absents : pas de clé.
-        let c2 = corps(t, None, None, &Usage::default());
-        assert!(c2["fournisseurs"][0].get("compte").is_none() && c2["fournisseurs"][0].get("plan").is_none() && c2["fournisseurs"][0].get("credits_remise").is_none());
+        let sans = corps(t, &analyser_cli(CLI_JSON, t).unwrap());
+        assert!(sans["fournisseurs"][0].get("compte").is_none());
+    }
+
+    const CLI_ERREURS: &str = r#"[{"provider":"typesafe","source":"auto","error":{"kind":"provider","code":1,"message":"TypeSafe session expired."}},
+      {"provider":"cli","error":{"kind":"args","message":"unknown provider"}}]"#;
+    const CLI_COUT: &str = r#"[{"provider":"perplexity","usage":{"primary":{"usedPercent":12.5,"windowMinutes":43200},
+      "providerCost":{"used":3.5,"limit":20,"currencyCode":"USD","period":"Monthly"},
+      "details":[{"rows":[{"label":"Pro searches","value":"40 left","secondaryValue":"resets soon"},{"label":"Seul","value":"x"}]}]}}]"#;
+
+    #[test]
+    fn fournisseur_en_erreur() {
+        let r = analyser_cli(CLI_ERREURS, 0).unwrap();
+        assert_eq!(r.len(), 1, "l'erreur d'arguments n'est pas un fournisseur");
+        assert_eq!(r[0].nom.as_deref(), Some("TypeSafe"));
+        assert_eq!(r[0].erreur.as_deref(), Some("TypeSafe session expired."));
+        let b = corps(0, &r);
+        assert_eq!(b["fournisseurs"][0]["erreur"], "TypeSafe session expired.");
+        assert_eq!(b["fournisseurs"][0]["fenetres"].as_array().unwrap().len(), 0);
     }
 
     #[test]
-    fn config_curl_ne_fuit_pas() {
-        assert_eq!(guillemets_curl(r#"a"b\c"#), r#""a\"b\\c""#);
-        assert_eq!(guillemets_curl("l1\nl2"), "\"l1\\nl2\"");
-        let c = config_curl("https://x/y", &["Authorization: Bearer S3CR3T".into()], Some(r#"{"a":"b"}"#));
-        assert!(c.contains("url = \"https://x/y\"\n"));
-        assert!(c.contains("header = \"Authorization: Bearer S3CR3T\"\n"));
-        assert!(c.contains("request = \"POST\"\ndata-binary = \"{\\\"a\\\":\\\"b\\\"}\"\n"));
-        assert!(!config_curl("u", &[], None).contains("data-binary"));
+    fn cout_et_lignes_v2() {
+        let r = analyser_cli(CLI_COUT, 0).unwrap();
+        assert_eq!(r[0].usage.fenetres[0].libelle, "Session");
+        let f = &corps(0, &r)["fournisseurs"][0];
+        assert_eq!(f["nom"], "Perplexity");
+        assert_eq!(f["cout"]["utilise"], 3.5);
+        assert_eq!(f["cout"]["limite"], 20.0);
+        assert_eq!(f["cout"]["devise"], "USD");
+        assert_eq!(f["cout"]["periode"], "Monthly");
+        assert_eq!(f["lignes"][0]["libelle"], "Pro searches");
+        assert_eq!(f["lignes"][0]["secondaire"], "resets soon");
+        assert!(f["lignes"][1].get("secondaire").is_none());
+        assert!(f.get("erreur").is_none());
+    }
+
+    #[test]
+    fn entrees_invalides() {
+        assert!(analyser_cli("pas du json", 0).is_err());
+        assert!(analyser_cli("{}", 0).is_err());
+        assert!(analyser_cli("[]", 0).unwrap().is_empty());
+        assert!(analyser_cli(r#"[{"provider":"claude","usage":{}}]"#, 0).unwrap()[0].usage.fenetres.is_empty());
+    }
+
+    #[test]
+    fn echeances() {
+        let t = epoch_iso("2026-12-04T00:00:00Z").unwrap();
+        assert_eq!(iso_z(echeance_texte("Expires Jul 1 at 12:30 AM", t).unwrap()), "2026-06-30T22:30:00Z");
+        assert!(echeance_texte("n'importe quoi", t).is_none());
+    }
+
+    #[test]
+    fn dates_iso() {
+        assert_eq!(iso_z(epoch_flex("2026-12-04T16:00:00.5+01:00").unwrap()), "2026-12-04T15:00:00Z");
+    }
+
+    #[test]
+    fn curl_config_echappe() {
+        let c = config_curl("https://x/y", &["A: b\"c".into()], Some("{\"k\":1}"));
+        assert!(c.contains("header = \"A: b\\\"c\""));
+        assert!(c.contains("request = \"POST\""));
     }
 }

@@ -455,7 +455,7 @@ fn couleur_id(id: &str) -> Coul {
 /// Nom d'icône : fournisseur à SVG embarqué, sinon symbole SF.
 pub fn nom_icone(id: &str) -> String {
     match id {
-        "claude" | "claudeplatform" | "grok" | "gemini" | "openrouter" | "deepseek" | "mistral" | "xai" | "elevenlabs" | "huggingface" | "hetzner" | "ovh" | "infomaniak" => id.into(),
+        "claude" | "claudeplatform" | "grok" | "gemini" | "openrouter" | "deepseek" | "mistral" | "xai" | "elevenlabs" | "huggingface" | "hetzner" | "ovh" | "infomaniak" | "zai" | "litellm" | "perplexity" | "opencode" | "typesafe" | "kimi" => id.into(),
         "moonshot" => "kimi".into(),
         _ => "sf:circle.grid.2x2".into(),
     }
@@ -759,11 +759,11 @@ pub fn cout(p: &Fournisseur) -> Vue {
     let mut ops = vec![];
     let yt = 25.0;
     ops.push(texte_op(PAD, yt, "Coût", 13.0, 0.3, c(Base::Label), Align::G));
-    let aj = match p.jetons_jour {
+    let aj = match p.jetons_jour.filter(|j| *j > 0.0) {
         Some(j) => format!("Aujourd'hui : {} · {} jetons", eur(p.aujourdhui), jetons(j)),
         None => format!("Aujourd'hui : {}", eur(p.aujourdhui)),
     };
-    let t30 = match p.jetons_30j {
+    let t30 = match p.jetons_30j.filter(|j| *j > 0.0) {
         Some(j) => format!("30 derniers jours : {} · {} jetons", eur(p.j30), jetons(j)),
         None => format!("30 derniers jours : {}", eur(p.j30)),
     };
