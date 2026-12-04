@@ -247,6 +247,31 @@ mod tests {
         assert_eq!(evenements(&d, &v, &[], 100_000 - 3_000, &mut e, Lang::Fr).len(), 1, "à moins d'une heure");
     }
     #[test]
+    fn rythme_notifie_au_passage_a_ne_tient_pas() {
+        let mut d = donnees(10.0, 5000);
+        for actif in [false, true] {
+            let v = vals(if actif { &["notif_rythme"] } else { &[] });
+            let mut e = Etat::new();
+            evenements(&d, &v, &[], 1000, &mut e, Lang::Fr);
+            d.fournisseurs[0].fenetres[0].tient = Some(false);
+            let n = evenements(&d, &v, &[], 1060, &mut e, Lang::Fr);
+            assert_eq!(n.iter().filter(|x| x.texte.contains("Rythme")).count(), usize::from(actif), "notif_rythme={actif}");
+            d.fournisseurs[0].fenetres[0].tient = Some(true);
+        }
+    }
+    #[test]
+    fn avant_remise_hebdo_une_fois_par_echeance() {
+        let mut d = donnees(5.0, 100_000);
+        d.fournisseurs[0].fenetres.push(Fenetre { libelle: "Weekly".into(), utilise: 5.0, remise: Some(100_000), duree_s: None, attendu: None, ecart: None, tient: Some(true), epuise_s: None });
+        let now = 100_000 - 3_600;
+        let mut e = Etat::new();
+        assert!(evenements(&d, &vals(&[]), &[], now, &mut e, Lang::Fr).is_empty(), "réglage éteint");
+        let v = vals(&["notif_avant_remise"]);
+        let mut e = Etat::new();
+        assert_eq!(evenements(&d, &v, &[], now, &mut e, Lang::Fr).iter().filter(|x| x.texte.contains("hebdomadaire")).count(), 1);
+        assert!(evenements(&d, &v, &[], now + 60, &mut e, Lang::Fr).iter().all(|x| !x.texte.contains("hebdomadaire")), "une seule fois");
+    }
+    #[test]
     fn etat_aller_retour() {
         let mut e = Etat::new();
         e.insert("claude:0".into(), "1|5000|1|0".into());

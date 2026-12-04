@@ -16,6 +16,19 @@ fn tx(x: f64, y: f64, s: impl Into<String>, taille: f64, poids: f64, coul: Coul,
 }
 
 /// Coupe `s` en lignes de `largeur` pt au plus (police `taille`, ≈ 0,5 × taille par caractère).
+/// Échelle « ronde » d'un axe de dépenses : (maximum, graduations en fraction de 0 à 1), 0 en premier.
+pub fn echelle(max: f64) -> (f64, Vec<f64>) {
+    if max <= 0.0 {
+        return (1.0, vec![0.0, 0.5, 1.0]);
+    }
+    let brut = max / 2.0;
+    let p = 10f64.powf(brut.log10().floor());
+    let pas = [1.0, 2.0, 5.0, 10.0].iter().map(|m| m * p).find(|x| *x >= brut).unwrap_or(10.0 * p);
+    let n = (max / pas).ceil().max(1.0) as usize;
+    let haut = pas * n as f64;
+    (haut, (0..=n).map(|i| i as f64 / n as f64).collect())
+}
+
 pub fn couper(s: &str, largeur: f64, taille: f64) -> Vec<String> {
     let max = ((largeur / (taille * 0.52)).floor() as usize).max(8);
     let mut lignes: Vec<String> = vec![];
@@ -391,24 +404,33 @@ impl<'a> Colonne<'a> {
         self.y += 24.0;
         let rec = self.t("Recorded spend");
         let somme: f64 = t.jours.iter().map(|j| j.total).sum();
+        let largeur_texte = |s: &str| s.chars().count() as f64 * 5.8;
+        let haut = self.t("Highest recorded spend");
+        let valeur_haut = t.max_jour().map(|(j, v)| format!("{} · {}", date_courte(j, fr), crate::carte::eur(v)));
+        let besoin = largeur_texte(&rec) + 70.0 + valeur_haut.as_ref().map(|v| largeur_texte(&haut) + largeur_texte(v) + 22.0).unwrap_or(0.0);
         self.ops.push(tx(x0 + 14.0, self.y + 4.0, rec.clone(), 11.0, 0.0, c(Base::Secondaire), Align::G));
-        self.ops.push(tx(x0 + 14.0 + rec.chars().count() as f64 * 5.8 + 10.0, self.y + 4.0, crate::carte::eur(somme), 13.0, 0.5, c(Base::Label), Align::G));
-        if let Some((j, v)) = t.max_jour() {
-            self.y += 20.0;
-            self.ops.push(tx(x0 + 14.0, self.y + 4.0, self.t("Highest recorded spend"), 11.0, 0.0, c(Base::Secondaire), Align::G));
-            let l = self.t("Highest recorded spend");
-            self.ops.push(tx(x0 + 14.0 + l.chars().count() as f64 * 5.8 + 10.0, self.y + 4.0, format!("{} · {}", date_courte(j, fr), crate::carte::eur(v)), 12.0, 0.4, c(Base::Label), Align::G));
+        self.ops.push(tx(x0 + 14.0 + largeur_texte(&rec) + 10.0, self.y + 4.0, crate::carte::eur(somme), 13.0, 0.5, c(Base::Label), Align::G));
+        if let Some(v) = valeur_haut {
+            if besoin <= w - 28.0 {
+                // Même ligne : libellé à gauche de la valeur, calé à droite.
+                self.ops.push(tx(x0 + w - 14.0 - largeur_texte(&v) - 10.0, self.y + 4.0, haut, 11.0, 0.0, c(Base::Secondaire), Align::D));
+                self.ops.push(tx(x0 + w - 14.0, self.y + 4.0, v, 12.0, 0.4, c(Base::Label), Align::D));
+            } else {
+                self.y += 20.0;
+                self.ops.push(tx(x0 + 14.0, self.y + 4.0, haut.clone(), 11.0, 0.0, c(Base::Secondaire), Align::G));
+                self.ops.push(tx(x0 + 14.0 + largeur_texte(&haut) + 10.0, self.y + 4.0, v, 12.0, 0.4, c(Base::Label), Align::G));
+            }
         }
         self.y += 24.0;
         // Graphique.
         let (gx, gh) = (x0 + 64.0, 140.0);
         let gw = w - 64.0 - 16.0;
         let gy = self.y;
-        let max = t.jours.iter().map(|j| j.total).fold(0.0, f64::max).max(0.01);
-        for (n, frac) in [1.0, 0.5, 0.0].iter().enumerate() {
+        let (max, graduations) = echelle(t.jours.iter().map(|j| j.total).fold(0.0, f64::max));
+        for (n, frac) in graduations.iter().enumerate() {
             let ligne_y = gy + gh * (1.0 - frac);
             self.ops.push(Op::Ligne { x1: gx, x2: gx + gw, y: ligne_y, coul: ca(Base::Label, 0.07) });
-            let lbl = if n == 2 { crate::carte::eur(0.0) } else { crate::carte::eur(max * frac) };
+            let lbl = if n == 0 { crate::carte::eur(0.0) } else { crate::carte::eur(max * frac) };
             self.ops.push(tx(x0 + 14.0, ligne_y, lbl, 11.0, 0.0, c(Base::Secondaire), Align::G));
         }
         let nb = t.jours.len();
@@ -437,8 +459,7 @@ impl<'a> Colonne<'a> {
             self.zones.push((r(bx, gy - 4.0, pas, gh + 8.0), Zone::Jour(i as u8)));
         }
         // Étiquettes de l'axe : une tous les ~7 jours.
-        let saut = (nb / 5).max(1);
-        for (i, j) in t.jours.iter().enumerate().step_by(saut) {
+        for (i, j) in t.jours.iter().enumerate().filter(|(i, _)| (nb - 1 - i) / 7 * 7 == nb - 1 - i) {
             self.ops.push(tx(gx + i as f64 * pas + pas / 2.0, gy + gh + 16.0, jour_axe(&j.jour, fr), 11.0, 0.0, c(Base::Secondaire), Align::C));
         }
         self.y = gy + gh + 34.0;
@@ -468,7 +489,30 @@ impl<'a> Colonne<'a> {
             self.ops.push(tx(x0 + 64.0, ly + 3.0, format!("{nom}  {}", crate::carte::eur(*x)), 12.0, 0.0, c(Base::Label), Align::G));
             ly += 22.0;
         }
-        self.y += h_sel + 16.0;
+        self.y += h_sel + 14.0;
+        // Légende : un point + l'icône + le nom de chaque fournisseur du graphique.
+        let mut lx = x0 + 26.0;
+        let mut presents: Vec<&str> = vec![];
+        for jj in &t.jours {
+            for (id, _) in &jj.par {
+                if !presents.contains(&id.as_str()) {
+                    presents.push(id);
+                }
+            }
+        }
+        for id in presents {
+            let nom = self.cx.provs.iter().find(|p| p.id == id).map(|p| p.nom.clone()).unwrap_or_else(|| id.to_string());
+            let largeur = 46.0 + nom.chars().count() as f64 * 6.4;
+            if lx + largeur > x0 + w - 14.0 {
+                lx = x0 + 26.0;
+                self.y += 24.0;
+            }
+            self.ops.push(Op::Rect { r: r(lx, self.y + 6.0, 8.0, 8.0), rayon: 4.0, coul: crate::carte::couleur_marque(id) });
+            self.ops.push(Op::Icone { r: r(lx + 14.0, self.y + 3.0, 14.0, 14.0), nom: crate::carte::nom_icone(id), coul: c(Base::Label) });
+            self.ops.push(tx(lx + 34.0, self.y + 11.0, nom, 12.0, 0.0, c(Base::Label), Align::G));
+            lx += largeur;
+        }
+        self.y += 30.0;
         self.carte_fin(carte);
         self.y += 18.0;
     }
@@ -484,7 +528,7 @@ impl<'a> Colonne<'a> {
         self.y += 16.0;
         self.ops.push(tx(x0 + 14.0, self.y + 4.0, self.t("Daily estimated spend"), 14.0, 0.5, c(Base::Label), Align::G));
         self.y += 28.0;
-        for (txt, x, al) in [(self.t("Day"), x0 + 14.0, Align::G), (self.t("Providers"), x0 + 150.0, Align::G), (self.t("Estimated spend"), x0 + w - 14.0, Align::D)] {
+        for (txt, x, al) in [(self.t("Day"), x0 + 14.0, Align::G), (self.t("Providers"), x0 + 130.0, Align::G), (self.t("Tracked tokens"), x0 + w - 150.0, Align::D), (self.t("Estimated spend"), x0 + w - 14.0, Align::D)] {
             self.ops.push(tx(x, self.y + 4.0, txt, 11.0, 0.0, c(Base::Secondaire), al));
         }
         self.y += 20.0;
@@ -492,8 +536,9 @@ impl<'a> Colonne<'a> {
         for j in t.jours.iter().rev().take(14) {
             self.ops.push(tx(x0 + 14.0, self.y + 20.0, jour_court(&j.jour, fr), 13.0, 0.0, c(Base::Label), Align::G));
             for (k, (id, _)) in j.par.iter().take(6).enumerate() {
-                self.ops.push(Op::Icone { r: r(x0 + 150.0 + k as f64 * 24.0, self.y + 11.0, 18.0, 18.0), nom: crate::carte::nom_icone(id), coul: crate::carte::couleur_marque(id) });
+                self.ops.push(Op::Icone { r: r(x0 + 130.0 + k as f64 * 24.0, self.y + 11.0, 18.0, 18.0), nom: crate::carte::nom_icone(id), coul: crate::carte::couleur_marque(id) });
             }
+            self.ops.push(tx(x0 + w - 150.0, self.y + 20.0, "—", 13.0, 0.0, c(Base::Secondaire), Align::D)); // jetons par jour : pas dans l'API
             let montant = if j.total > 0.0 { crate::carte::eur(j.total) } else { "—".to_string() };
             self.ops.push(tx(x0 + w - 14.0, self.y + 20.0, montant, 13.0, 0.0, c(Base::Label), Align::D));
             self.y += 40.0;
@@ -791,6 +836,32 @@ impl<'a> Colonne<'a> {
             rangs.push(Rang::Bouton { id: L_PROV_FEN_RAZ + i as u16, titre: self.t("Restore Defaults"), sous: None, bouton: self.t("Restore Defaults") });
             self.groupe(rangs);
             self.note(&self.t("Choose which usage rows appear in this provider's menu, Settings preview, and Overview."));
+        }
+        if p.present && p.fenetres.len() >= 2 {
+            let t = self.t("menu_bar_metric_title");
+            self.titre(&t);
+            let (x0, w) = (self.x0, self.w);
+            self.ops.push(Op::Rect { r: r(x0, self.y, w, 52.0), rayon: 10.0, coul: ca(Base::Label, 0.045) });
+            self.ops.push(tx(x0 + 12.0, self.y + 26.0, self.t("menu_bar_metric_title"), 13.0, 0.3, c(Base::Label), Align::G));
+            let mut noms = vec![self.t("metric_pref_automatic")];
+            noms.extend(p.fenetres.iter().take(3).map(|f| match f.0.as_str() {
+                "Session" => self.t("Session"),
+                "Weekly" => self.t("quota_warning_weekly_capitalized"),
+                autre => autre.to_string(),
+            }));
+            let cw = 84.0;
+            let sx = x0 + w - 12.0 - cw * noms.len() as f64;
+            self.ops.push(Op::Rect { r: r(sx, self.y + 13.0, cw * noms.len() as f64, 26.0), rayon: 7.0, coul: ca(Base::Label, 0.09) });
+            for (k, nom) in noms.iter().enumerate() {
+                let cell = r(sx + k as f64 * cw, self.y + 13.0, cw, 26.0);
+                if k == p.metrique {
+                    self.ops.push(Op::Rect { r: r(cell.x + 2.0, cell.y + 2.0, cw - 4.0, 22.0), rayon: 5.0, coul: ca(Base::Label, 0.16) });
+                }
+                self.ops.push(tx(cell.x + cw / 2.0, cell.y + 13.0, nom.clone(), 12.0, 0.0, c(Base::Label), Align::C));
+                self.zones.push((cell, Zone::Metrique(i as u8, k as u8)));
+            }
+            self.y += 60.0;
+            self.note(&self.t("menu_bar_metric_subtitle"));
         }
         self.accent(i);
         self.alertes(i);
@@ -1355,7 +1426,7 @@ mod tests {
             textes_vus.extend(textes(&r));
             zones.extend(r.vue.zones.iter().map(|z| z.1));
         }
-        for attendu in ["Usage & Spend", "Refresh failures: 2", "Estimated spend", "Tracked tokens", "Subscriptions", "Input", "Cache write", "Reasoning", "Providers", "Models", "Daily estimated spend", "Day", "Recorded spend", "Highest recorded spend", "Dec 2, 2026", "€7.00"] {
+        for attendu in ["Usage & Spend", "Refresh failures: 2", "Estimated spend", "Tracked tokens", "Subscriptions", "Input", "Cache write", "Reasoning", "Providers", "Models", "Daily estimated spend", "Day", "Recorded spend", "Highest recorded spend", "Dec 2, 2026", "€7.00", "Local estimated cost history across supported providers.", "Cache read", "Priced", "Unpriced", "Unmetered", "Refresh", "Click a bar to explore. Use the menu below for exact amounts.", "Copy JSON", "Export JSON", "Share Stats…", "List-price equivalent", "Month to date"] {
             let ok = textes_vus.iter().any(|x| x.replace('\u{a0}', " ").contains(attendu) || (attendu.starts_with('€') && x.contains("7,00")));
             assert!(ok, "{attendu} absent : {:?}", &textes_vus[..textes_vus.len().min(40)]);
         }
@@ -1396,6 +1467,15 @@ mod tests {
     }
 
 
+    #[test]
+    fn echelle_ronde() {
+        assert_eq!(echelle(0.23), (0.4, vec![0.0, 0.5, 1.0]), "0, 0,20, 0,40 : comme CodexBar");
+        assert_eq!(echelle(30.78), (40.0, vec![0.0, 0.5, 1.0]));
+        let (h, g) = echelle(0.0);
+        assert!(h > 0.0 && g[0] == 0.0);
+        let (h, g) = echelle(7.0);
+        assert!(h >= 7.0 && g.len() >= 3);
+    }
     #[test]
     fn couper_en_lignes() {
         assert_eq!(couper("un deux trois", 1000.0, 11.0), vec!["un deux trois"]);

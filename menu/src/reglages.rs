@@ -179,7 +179,7 @@ impl Valeurs {
                 }
             }
         }
-        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux", "fenetres_masquees"] {
+        for cle in ["masques_locaux", "ordre_local", "barre_bande", "barre_fournisseur", "tri_alpha", "seulement_actifs", "alertes_fenetres", "accents_locaux", "fenetres_masquees", "metrique_fenetre"] {
             if let Some(v) = mag.lire(cle) {
                 m.insert(cle.to_string(), v);
             }
@@ -276,6 +276,18 @@ pub struct Surcharge {
     pub id: String,
     pub fenetre: String,
     pub mode: Alerte,
+}
+/// Fenêtre choisie pour `id` dans la liste « id|Libellé » ; `None` si automatique ou disparue.
+pub fn metrique_index(liste: &[String], id: &str, fenetres: &[String]) -> Option<usize> {
+    let choisi = liste.iter().find_map(|e| e.strip_prefix(&format!("{id}|")))?;
+    fenetres.iter().position(|f| net(f) == choisi)
+}
+/// Pose (`Some`) ou retire (`None` = automatique) le choix d'un fournisseur.
+pub fn poser_metrique(liste: &mut Vec<String>, id: &str, fenetre: Option<&str>) {
+    liste.retain(|e| !e.starts_with(&format!("{id}|")));
+    if let Some(f) = fenetre {
+        liste.push(format!("{id}|{}", net(f)));
+    }
 }
 fn net(s: &str) -> String {
     s.replace([',', '=', '|'], " ")
@@ -383,6 +395,8 @@ pub struct ContexteBande {
     pub rythme_signe_deficit: bool,
     pub now: i64,
     pub cout_fenetre: f64,
+    /// Fenêtre choisie pour ce fournisseur (Réglages › Métrique de la barre) ; `None` = automatique.
+    pub metrique: Option<usize>,
 }
 fn signe(x: f64, deficit: bool) -> String {
     let x = if deficit { x } else { -x };
@@ -394,7 +408,7 @@ pub fn texte_jeton(jeton: &str, p: &Fournisseur, cx: &ContexteBande) -> Option<S
     let part = |u: f64| if cx.utilise { u } else { (100.0 - u).clamp(0.0, 100.0) };
     let pct = |u: f64| format!("{}%", part(u).round() as i64);
     let budget = p.budget.as_ref().filter(|b| b.limite > 0.0);
-    let auto = || fen(0).map(|w| w.utilise).or_else(|| budget.map(|b| b.utilise / b.limite * 100.0));
+    let auto = || fen(cx.metrique.unwrap_or(0)).or(fen(0)).map(|w| w.utilise).or_else(|| budget.map(|b| b.utilise / b.limite * 100.0));
     let remise = |i: usize| fen(i).and_then(|w| w.remise).map(|t| t - cx.now).filter(|s| *s >= 0);
     Some(match jeton {
         "nom" => p.nom.clone(),
@@ -410,7 +424,7 @@ pub fn texte_jeton(jeton: &str, p: &Fournisseur, cx: &ContexteBande) -> Option<S
         }
         "rythme_session" => signe(fen(0)?.ecart?, cx.rythme_signe_deficit),
         "rythme_hebdo" => signe(fen(1)?.ecart?, cx.rythme_signe_deficit),
-        "rythme_auto" => signe(fen(0)?.ecart?, cx.rythme_signe_deficit),
+        "rythme_auto" => signe(fen(cx.metrique.unwrap_or(0)).or(fen(0))?.ecart?, cx.rythme_signe_deficit),
         "remise_dans" => crate::carte::duree(remise(0)? as f64),
         "remise_a" => crate::carte::heure_locale(fen(0)?.remise?),
         "epuise" => crate::carte::duree(fen(0)?.epuise_s?),
@@ -578,6 +592,8 @@ pub struct Prov {
     pub fenetres: Vec<(String, Alerte)>,
     /// Lignes d'utilisation masquées dans le menu (libellés de fenêtres).
     pub masquees: Vec<String>,
+    /// Fenêtre qui pilote le pourcentage de la barre : 0 = automatique, 1 + indice sinon.
+    pub metrique: usize,
 }
 impl Prov {
     pub fn actif(&self) -> bool {
@@ -780,7 +796,7 @@ mod tests {
         assert_eq!(b.len(), 12);
         // Texte : « 76 % restant » + signe de rythme selon la convention choisie.
         let p = fourn();
-        let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 10_000, cout_fenetre: 12.0 };
+        let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 10_000, cout_fenetre: 12.0, metrique: None };
         let j = |l: &[&str]| bande_texte(&l.iter().map(|s| s.to_string()).collect::<Vec<_>>(), &p, &cx);
         assert_eq!(j(&["icone", "auto_pct"]), (true, "76%".into()));
         assert_eq!(j(&["auto_pct", "sep_barre", "hebdo_pct"]), (false, "76% | 40%".into()));

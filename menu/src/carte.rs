@@ -95,6 +95,8 @@ pub enum Zone {
     Tri,
     /// Détail fournisseur : mode d'alerte d'une fenêtre (fournisseur, fenêtre, 0 global / 1 propre / 2 éteint).
     Alerte(u8, u8, u8),
+    /// Métrique de la barre d'un fournisseur : (fournisseur, 0 = automatique | 1 + fenêtre).
+    Metrique(u8, u8),
     /// Valeur d'un seuil propre (fournisseur, fenêtre, 0 avertissement / 1 critique).
     AlerteVal(u8, u8, u8),
     /// Graphique des dépenses : barre d'un jour, flèche précédent/suivant, menu des jours.
@@ -459,9 +461,13 @@ pub fn tous(d: &Donnees) -> Vec<&Fournisseur> {
 /// Les deux voies de l'icône de barre : part **restante** (%) de la 1re fenêtre (ou du budget) et
 /// de la 2e (ou du budget quand une fenêtre existe aussi).
 pub fn voies(p: &Fournisseur) -> (Option<f64>, Option<f64>) {
+    voies_avec(p, None)
+}
+/// Idem, avec la fenêtre choisie pour la voie 1 (Réglages › Métrique de la barre).
+pub fn voies_avec(p: &Fournisseur, metrique: Option<usize>) -> (Option<f64>, Option<f64>) {
     let rest = |u: f64| (100.0 - u).clamp(0.0, 100.0);
     let b = p.budget.as_ref().filter(|b| b.limite > 0.0).map(|b| rest(b.utilise / b.limite * 100.0));
-    let w0 = p.fenetres.first().map(|w| rest(w.utilise));
+    let w0 = metrique.and_then(|i| p.fenetres.get(i)).or(p.fenetres.first()).map(|w| rest(w.utilise));
     let w1 = p.fenetres.get(1).map(|w| rest(w.utilise));
     (w0.or(b), w1.or(if w0.is_some() { b } else { None }))
 }
@@ -491,6 +497,8 @@ pub struct Config {
     pub accents: Vec<(String, String)>,
     /// Lignes d'utilisation masquées : « id|libellé de la fenêtre ».
     pub fenetres_masquees: Vec<String>,
+    /// Fenêtre qui pilote le pourcentage de la barre, par fournisseur (« id|Libellé »).
+    pub metriques: Vec<String>,
     pub rythme: bool,
     /// Heure de remise à zéro (horloge) au lieu du compte à rebours.
     pub horloge: bool,
@@ -509,7 +517,34 @@ pub struct Config {
 }
 impl Default for Config {
     fn default() -> Self {
-        Config { usd: false, taux: 1.0, rempl_utilise: false, marqueurs: false, glob: (None, None), surcharges: vec![], accents: vec![], fenetres_masquees: vec![], rythme: true, horloge: false, masquer_infos: false, credits: true, survol: true, compacte: false, cout: true, cout_sous_menu: true, cout_jours: 30, masques: vec![], ordre: vec![], cout_exclus: vec![], decalage: 0 }
+        Config { usd: false, taux: 1.0, rempl_utilise: false, marqueurs: false, glob: (None, None), surcharges: vec![], accents: vec![], fenetres_masquees: vec![], metriques: vec![], rythme: true, horloge: false, masquer_infos: false, credits: true, survol: true, compacte: false, cout: true, cout_sous_menu: true, cout_jours: 30, masques: vec![], ordre: vec![], cout_exclus: vec![], decalage: 0 }
+    }
+}
+/// Réglages (`Valeurs`) → instantané lu par les cartes : pur, donc testable ; `mac.rs` ne fait que l'appeler.
+pub fn config_depuis(v: &crate::reglages::Valeurs, taux: f64, decalage: i64) -> Config {
+    Config {
+        usd: v.texte("devise") == "usd",
+        taux,
+        rempl_utilise: v.texte("remplissage") == "utilise",
+        marqueurs: v.bool("marqueurs_alerte"),
+        glob: crate::reglages::seuils(v),
+        surcharges: crate::reglages::lire_surcharges(&v.liste("alertes_fenetres")),
+        accents: crate::reglages::lire_accents(&v.liste("accents_locaux")),
+        fenetres_masquees: v.liste("fenetres_masquees"),
+        metriques: v.liste("metrique_fenetre"),
+        rythme: v.bool("afficher_rythme"),
+        horloge: v.texte("heures_remise") == "heure",
+        masquer_infos: v.bool("masquer_infos"),
+        credits: v.bool("afficher_credits"),
+        survol: v.bool("survol_cartes"),
+        compacte: v.texte("vue_apercu") == "compacte",
+        cout: v.bool("cout_suivi"),
+        cout_sous_menu: v.texte("cout_style") == "les_deux",
+        cout_jours: v.texte("cout_jours").parse().unwrap_or(30),
+        masques: v.liste("masques_locaux"),
+        ordre: v.liste("ordre_local"),
+        cout_exclus: v.liste("cout_exclus"),
+        decalage,
     }
 }
 static CONFIG: std::sync::RwLock<Option<Config>> = std::sync::RwLock::new(None);
@@ -896,6 +931,7 @@ pub fn provs_reglages(d: Option<&Donnees>, cfg: &Config, now: i64) -> Vec<crate:
             accent: hex_de(teinte_avec(p, cfg)),
             accent_perso: cfg.accents.iter().any(|(i, _)| *i == p.id),
             fenetres: fenetres_alerte(&p.fenetres.iter().map(|w| w.libelle.clone()).collect::<Vec<_>>(), &p.id, cfg),
+            metrique: crate::reglages::metrique_index(&cfg.metriques, &p.id, &p.fenetres.iter().map(|w| w.libelle.clone()).collect::<Vec<_>>()).map(|i| i + 1).unwrap_or(0),
             masquees: p.fenetres.iter().filter(|w| cfg.fenetres_masquees.contains(&format!("{}|{}", p.id, w.libelle))).map(|w| w.libelle.clone()).collect(),
         });
     }
@@ -1764,6 +1800,75 @@ mod tests_reglages {
         assert!((frac(&restant) - 0.76).abs() < 1e-9 && (frac(&utilise) - 0.24).abs() < 1e-9);
         let marque = |v: &Vue| v.ops.iter().find_map(|o| if let Op::Jauge { marques, .. } = o { marques.first().copied() } else { None }).unwrap();
         assert!((marque(&restant) - 0.80).abs() < 1e-9 && (marque(&utilise) - 0.20).abs() < 1e-9, "le repère de rythme suit le sens de la barre");
+    }
+    /// Preuve d'effet : chaque réglage du catalogue qui pilote les cartes change `Config`, et
+    /// (sauf `survol_cartes`, lu par le survol AppKit) change ce que dessinent aperçu et cartes.
+    #[test]
+    fn chaque_reglage_de_carte_change_ce_que_l_on_voit() {
+        use crate::reglages::{Valeurs, DEFS};
+        use std::collections::HashMap;
+        let d = donnees();
+        let signature = |cfg: &Config| -> String {
+            let mut s = format!("{:?}", apercu_avec(&d, cfg));
+            for p in &d.fournisseurs {
+                s += &format!("{:?}", carte_avec(p, &d, NOW, false, cfg));
+                s += &format!("{:?}", lignes_fournisseur(p, NOW));
+            }
+            s
+        };
+        let cas: [(&str, &str); 14] = [
+            ("devise", "usd"), ("remplissage", "utilise"), ("marqueurs_alerte", "0"), ("afficher_rythme", "0"), ("heures_remise", "heure"), ("masquer_infos", "1"), ("afficher_credits", "0"),
+            ("vue_apercu", "compacte"), ("cout_suivi", "0"), ("cout_style", "ligne"), ("cout_jours", "7"), ("survol_cartes", "0"), ("seuil_session_avert", "30"), ("seuil_session_actif", "0"),
+        ];
+        let base_v = Valeurs::charge(&HashMap::<String, String>::new());
+        let base = config_depuis(&base_v, 1.1, 0);
+        let sig_base = signature(&base);
+        for (cle, val) in cas {
+            assert!(DEFS.iter().any(|x| x.cle == cle), "{cle} n'est pas au catalogue");
+            let mut m = HashMap::new();
+            m.insert(cle.to_string(), val.to_string());
+            let cfg = config_depuis(&Valeurs::charge(&m), 1.1, 0);
+            assert_ne!(cfg, base, "{cle}={val} n'atteint pas Config");
+            if cle == "devise" {
+                // `eur()` lit la config posée (globale) : l'effet se mesure sur l'export, qui prend la config en argument.
+                assert_ne!(export_json(&d, &[], &cfg), export_json(&d, &[], &base), "devise ne change pas les montants");
+            } else if !["survol_cartes", "cout_suivi", "cout_style", "cout_jours"].contains(&cle) {
+                // survol : AppKit ; cout_suivi / cout_style : assemblage du menu dans mac.rs ; cout_jours : testé via config globale.
+                assert!(signature(&cfg) != sig_base, "{cle}={val} ne change rien à l'écran");
+            }
+        }
+    }
+    #[test]
+    fn metrique_de_barre_par_fournisseur() {
+        use crate::reglages::{metrique_index, poser_metrique, texte_jeton, ContexteBande};
+        let mut d = donnees();
+        let w = d.fournisseurs[0].fenetres[0].clone();
+        d.fournisseurs[0].fenetres.push(Fenetre { libelle: "Weekly".into(), utilise: 70.0, ..w });
+        let p = &d.fournisseurs[0];
+        let fens: Vec<String> = p.fenetres.iter().map(|w| w.libelle.clone()).collect();
+        let mut l = vec![];
+        assert_eq!(metrique_index(&l, &p.id, &fens), None, "automatique par défaut");
+        let auto = voies_avec(p, None);
+        poser_metrique(&mut l, &p.id, Some("Weekly"));
+        assert_eq!(l, vec!["claude|Weekly".to_string()]);
+        let idx = metrique_index(&l, &p.id, &fens);
+        assert_eq!(idx, Some(1));
+        assert_ne!(voies_avec(p, idx).0, auto.0, "la voie 1 de l'icône suit la fenêtre choisie");
+        assert_eq!(voies_avec(p, idx).0, Some(30.0));
+        let cx = ContexteBande { utilise: true, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None };
+        let a = texte_jeton("auto_pct", p, &cx).unwrap();
+        let b = texte_jeton("auto_pct", p, &ContexteBande { metrique: idx, ..cx }).unwrap();
+        assert_eq!((a.as_str(), b.as_str()), ("24%", "70%"), "le pourcentage de la barre suit la fenêtre choisie");
+        let cfg = Config { metriques: l.clone(), ..Config::default() };
+        assert_eq!(provs_reglages(Some(&d), &cfg, NOW).iter().find(|x| x.id == p.id).unwrap().metrique, 2, "1 + indice de la fenêtre");
+        assert_eq!(provs_reglages(Some(&d), &Config::default(), NOW).iter().find(|x| x.id == p.id).unwrap().metrique, 0);
+        // Retour à l'automatique ; une fenêtre disparue retombe sur l'automatique.
+        assert_eq!(metrique_index(&l, &p.id, &["Session".to_string()]), None);
+        poser_metrique(&mut l, &p.id, None);
+        assert!(l.is_empty());
+        let mut m = std::collections::HashMap::new();
+        m.insert("metrique_fenetre".to_string(), "claude|Weekly".to_string());
+        assert_eq!(config_depuis(&crate::reglages::Valeurs::charge(&m), 1.0, 0).metriques, vec!["claude|Weekly".to_string()]);
     }
     #[test]
     fn ligne_masquee_absente_du_menu() {

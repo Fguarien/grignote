@@ -117,6 +117,12 @@ pub fn tableau(d: &Donnees, periode: &str, exclus: &[String]) -> Option<Tableau>
     })
 }
 
+/// Jour voisin dans le graphique : `cur` (ou le dernier) décalé de `d`, borné à `0..n`.
+pub fn jour_voisin(cur: Option<usize>, n: usize, d: i64) -> usize {
+    let dernier = n.saturating_sub(1) as i64;
+    (cur.map(|x| x as i64).unwrap_or(dernier) + d).clamp(0, dernier) as usize
+}
+
 const MOIS_FR: [&str; 12] = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const MOIS_EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const JOURS_FR: [&str; 7] = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
@@ -240,6 +246,14 @@ mod tests {
         assert_eq!(jour_court("2026-12-01", true), "mar. 1 déc.");
         assert_eq!(jour_axe("2026-11-05", false), "Nov 5");
         assert_eq!(date_courte("n'importe quoi", true), "n'importe quoi");
+    }
+    #[test]
+    fn jour_voisin_borne() {
+        assert_eq!(jour_voisin(None, 5, -1), 3, "sans sélection : part du dernier jour");
+        assert_eq!(jour_voisin(Some(0), 5, -1), 0);
+        assert_eq!(jour_voisin(Some(4), 5, 1), 4);
+        assert_eq!(jour_voisin(Some(2), 5, 1), 3);
+        assert_eq!(jour_voisin(None, 0, 1), 0);
     }
     #[test]
     fn nombres_compacts() {
