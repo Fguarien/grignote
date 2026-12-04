@@ -1,11 +1,16 @@
-//! grignote-menu : Grignote dans la barre des menus du Mac, remplaçant de CodexBar.
+//! grignote-menu : Grignote dans la barre des menus du Mac, remplaçant de CodexBar,
+//! dont il reprend le design (Peter Steinberger, MIT) avec les données de Grignote (`/api/barre`).
 //!
 //! - sans argument : l'app (macOS) — total du mois dans la barre, menu par période ;
 //! - `apercu [période]` : le menu en texte, à partir de `grignote-barre` (ou d'un JSON sur stdin
 //!   avec `-`), pour vérifier sans écran ;
+//! - `capture <dossier> [--json <fichier>]` (macOS) : rend le menu hors écran en PNG, clair et sombre ;
 //! - `bundle <dossier> [--barre <chemin>] [--install]` : assemble/installe `Grignote Menu.app`.
 mod bundle;
+mod carte;
 mod modele;
+#[cfg(target_os = "macos")]
+mod dessin;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
@@ -35,7 +40,9 @@ fn main() {
     let r = match args.first().map(String::as_str) {
         Some("apercu") => apercu(&args[1..]),
         Some("bundle") => bundle::bundle(&args[1..]),
-        Some(x) => Err(format!("commande inconnue : {x} (apercu, bundle, ou rien pour l'app)")),
+        #[cfg(target_os = "macos")]
+        Some("capture") => mac::capture(&args[1..]),
+        Some(x) => Err(format!("commande inconnue : {x} (apercu, bundle, capture, ou rien pour l'app)")),
         None => {
             #[cfg(target_os = "macos")]
             {

@@ -1,0 +1,320 @@
+//! Interprète AppKit des ordres de dessin de `carte.rs` : une classe de vue (`GMVue`, NSView
+//! dessinée à la main comme les vues de menu de CodexBar), le rendu hors écran en PNG
+//! (`capture`) et l'icône de barre. Design inspiré de CodexBar (Peter Steinberger, MIT).
+use crate::carte::{self, Align, Base, Coul, Op, Vue, Zone, R};
+use crate::objc::*;
+use std::collections::HashMap;
+use std::ffi::c_void;
+use std::sync::Mutex;
+
+/// Ce que porte une vue : ses ordres, ses zones, un fond de capture, un rappel de clic.
+struct Contenu {
+    vue: Vue,
+    fond: Option<Coul>,
+}
+static VUES: Mutex<Option<HashMap<usize, Contenu>>> = Mutex::new(None);
+/// Rappel de clic sur une zone (posé par mac.rs).
+pub static CLIC: Mutex<Option<fn(Zone)>> = Mutex::new(None);
+
+static ICONES: [(&str, &[u8]); 11] = [
+    ("claude", include_bytes!("../assets/ProviderIcon-claude.svg")),
+    ("claudeplatform", include_bytes!("../assets/ProviderIcon-claudeplatform.svg")),
+    ("grok", include_bytes!("../assets/ProviderIcon-grok.svg")),
+    ("gemini", include_bytes!("../assets/ProviderIcon-gemini.svg")),
+    ("openrouter", include_bytes!("../assets/ProviderIcon-openrouter.svg")),
+    ("kimi", include_bytes!("../assets/ProviderIcon-kimi.svg")),
+    ("deepseek", include_bytes!("../assets/ProviderIcon-deepseek.svg")),
+    ("mistral", include_bytes!("../assets/ProviderIcon-mistral.svg")),
+    ("xai", include_bytes!("../assets/ProviderIcon-xai.svg")),
+    ("elevenlabs", include_bytes!("../assets/ProviderIcon-elevenlabs.svg")),
+    ("huggingface", include_bytes!("../assets/ProviderIcon-huggingface.svg")),
+];
+
+fn nsrect(x: R) -> NSRect {
+    rect(x.x, x.y, x.w, x.h)
+}
+
+fn couleur(c: Coul) -> Id {
+    let base = match c.base {
+        Base::Label => m0(cls("NSColor"), "labelColor"),
+        Base::Secondaire => m0(cls("NSColor"), "secondaryLabelColor"),
+        Base::Tertiaire => m0(cls("NSColor"), "tertiaryLabelColor"),
+        Base::Accent => m0(cls("NSColor"), "controlAccentColor"),
+        Base::Blanc => m0(cls("NSColor"), "whiteColor"),
+        Base::Noir => m0(cls("NSColor"), "blackColor"),
+        Base::Separateur => m0(cls("NSColor"), "separatorColor"),
+        Base::Rouge => m0(cls("NSColor"), "systemRedColor"),
+        Base::Rgb(r, g, b) => send!(Id, cls("NSColor"), "colorWithSRGBRed:green:blue:alpha:", f64: r, f64: g, f64: b, f64: 1.0),
+    };
+    if (c.a - 1.0).abs() < 1e-9 { base } else { send!(Id, base, "colorWithAlphaComponent:", f64: c.a) }
+}
+
+fn attributs(taille: f64, poids: f64, coul: Coul) -> Id {
+    let police = send!(Id, cls("NSFont"), "systemFontOfSize:weight:", f64: taille, f64: poids);
+    let d = alloc_init("NSMutableDictionary");
+    send!((), d, "setObject:forKey:", Id: police, Id: nss("NSFont"));
+    send!((), d, "setObject:forKey:", Id: couleur(coul), Id: nss("NSColor"));
+    d
+}
+
+fn taille_texte(t: &str, attrs: Id) -> NSSize {
+    send!(NSSize, nss(t), "sizeWithAttributes:", Id: attrs)
+}
+
+fn image_svg(nom: &str) -> Id {
+    let Some((_, octets)) = ICONES.iter().find(|(n, _)| *n == nom) else { return NIL };
+    let data = send!(Id, cls("NSData"), "dataWithBytes:length:", *const c_void: octets.as_ptr() as *const c_void, usize: octets.len());
+    send!(Id, m0(cls("NSImage"), "alloc"), "initWithData:", Id: data)
+}
+
+fn image_sf(symbole: &str) -> Id {
+    send!(Id, cls("NSImage"), "imageWithSystemSymbolName:accessibilityDescription:", Id: nss(symbole), Id: NIL)
+}
+
+/// Icône teintée (les SVG/symboles sont des gabarits : on les peint avec `coul` via SourceIn).
+fn dessiner_icone(r: R, nom: &str, coul: Coul, retourne: bool, h: f64) {
+    let img = match nom.strip_prefix("sf:") {
+        Some(s) => image_sf(s),
+        None => image_svg(nom),
+    };
+    if img.is_null() {
+        return;
+    }
+    // Proportions conservées, centrées dans `r`.
+    let t = send!(NSSize, img, "size");
+    let (iw, ih) = if t.w > 0.0 && t.h > 0.0 { (t.w, t.h) } else { (r.w, r.h) };
+    let k = (r.w / iw).min(r.h / ih);
+    let (w, hh) = (iw * k, ih * k);
+    let dest = R { x: r.x + (r.w - w) / 2.0, y: r.y + (r.h - hh) / 2.0, w, h: hh };
+    // Image temporaire à la taille de destination, teintée.
+    let tmp = send!(Id, m0(cls("NSImage"), "alloc"), "initWithSize:", NSSize: NSSize { w, h: hh });
+    m0(tmp, "lockFocus");
+    let plein = rect(0.0, 0.0, w, hh);
+    send!((), img, "drawInRect:fromRect:operation:fraction:", NSRect: plein, NSRect: NSRect::default(), isize: 2, f64: 1.0);
+    m0(couleur(coul), "set");
+    remplir(plein, 3); // NSCompositingOperationSourceIn
+    m0(tmp, "unlockFocus");
+    let d = if retourne { dest } else { R { y: h - dest.y - dest.h, ..dest } };
+    send!((), tmp, "drawInRect:fromRect:operation:fraction:respectFlipped:hints:",
+        NSRect: nsrect(d), NSRect: NSRect::default(), isize: 2, f64: 1.0, bool: true, Id: NIL);
+}
+
+#[link(name = "AppKit", kind = "framework")]
+extern "C" {
+    fn NSRectFillUsingOperation(r: NSRect, op: usize);
+}
+
+fn remplir(r: NSRect, op: usize) {
+    unsafe { NSRectFillUsingOperation(r, op) }
+}
+
+fn capsule(r: R) -> Id {
+    let rayon = r.h / 2.0;
+    send!(Id, cls("NSBezierPath"), "bezierPathWithRoundedRect:xRadius:yRadius:", NSRect: nsrect(r), f64: rayon, f64: rayon)
+}
+
+/// Dessine `ops` dans le contexte courant. `retourne` : vue à l'origine en haut (y vers le bas) ;
+/// sinon (icône dans un bitmap) l'origine est en bas et `h` sert à retourner les ordonnées.
+pub fn dessiner_ops(ops: &[Op], retourne: bool, h: f64) {
+    let y_de = |r: R| if retourne { r } else { R { y: h - r.y - r.h, ..r } };
+    for op in ops {
+        match op {
+            Op::Texte { x, y, t, taille, poids, coul, align } => {
+                let a = attributs(*taille, *poids, *coul);
+                let s = taille_texte(t, a);
+                let px = match align {
+                    Align::G => *x,
+                    Align::C => *x - s.w / 2.0,
+                    Align::D => *x - s.w,
+                };
+                let pt = NSPoint { x: px, y: y - s.h / 2.0 };
+                send!((), nss(t), "drawAtPoint:withAttributes:", NSPoint: pt, Id: a);
+            }
+            Op::Rect { r, rayon, coul } => {
+                let p = send!(Id, cls("NSBezierPath"), "bezierPathWithRoundedRect:xRadius:yRadius:", NSRect: nsrect(y_de(*r)), f64: *rayon, f64: *rayon);
+                m0(couleur(*coul), "setFill");
+                m0(p, "fill");
+            }
+            Op::Jauge { r, piste, plein, frac, contour } => {
+                let r = y_de(*r);
+                let p = capsule(r);
+                m0(couleur(*piste), "setFill");
+                m0(p, "fill");
+                if let Some(cc) = contour {
+                    let e = 0.5;
+                    let pc = send!(Id, cls("NSBezierPath"), "bezierPathWithRoundedRect:xRadius:yRadius:",
+                        NSRect: rect(r.x + e, r.y + e, r.w - 2.0 * e, r.h - 2.0 * e), f64: r.h / 2.0 - e, f64: r.h / 2.0 - e);
+                    send!((), pc, "setLineWidth:", f64: 1.0);
+                    m0(couleur(*cc), "setStroke");
+                    m0(pc, "stroke");
+                }
+                if *frac > 0.0 {
+                    let g = m0(cls("NSGraphicsContext"), "currentContext");
+                    m0(g, "saveGraphicsState");
+                    m0(p, "addClip");
+                    m0(couleur(*plein), "setFill");
+                    remplir(rect(r.x, r.y, r.w * frac.clamp(0.0, 1.0), r.h), 2);
+                    m0(g, "restoreGraphicsState");
+                }
+            }
+            Op::Icone { r, nom, coul } => dessiner_icone(*r, nom, *coul, retourne, h),
+            Op::Ligne { x1, x2, y, coul } => {
+                m0(couleur(*coul), "setFill");
+                remplir(rect(*x1, if retourne { y - 0.5 } else { h - y - 0.5 }, x2 - x1, 1.0), 2);
+            }
+        }
+    }
+}
+
+extern "C" fn est_retournee(_: Id, _: Sel) -> bool {
+    true
+}
+
+extern "C" fn dessiner_vue(this: Id, _: Sel, _dirty: NSRect) {
+    let (vue, fond) = {
+        let g = VUES.lock().unwrap();
+        match g.as_ref().and_then(|m| m.get(&(this as usize))) {
+            Some(c) => (c.vue.clone(), c.fond),
+            None => return,
+        }
+    };
+    if let Some(f) = fond {
+        m0(couleur(f), "setFill");
+        let b = get_rect(this, "bounds");
+        remplir(b, 2);
+    }
+    dessiner_ops(&vue.ops, true, vue.h);
+}
+
+extern "C" fn clic(this: Id, _: Sel, ev: Id) {
+    let zones = {
+        let g = VUES.lock().unwrap();
+        g.as_ref().and_then(|m| m.get(&(this as usize))).map(|c| c.vue.zones.clone()).unwrap_or_default()
+    };
+    if zones.is_empty() {
+        return;
+    }
+    let loc = send!(NSPoint, ev, "locationInWindow");
+    let p = send!(NSPoint, this, "convertPoint:fromView:", NSPoint: loc, Id: NIL);
+    if let Some((_, z)) = zones.iter().find(|(r, _)| r.contient(p.x, p.y)) {
+        let f = *CLIC.lock().unwrap();
+        if let Some(f) = f {
+            f(*z);
+        }
+    }
+}
+
+extern "C" fn premier_clic(_: Id, _: Sel, _: Id) -> bool {
+    true
+}
+
+fn classe() -> Id {
+    define_class("GMVue", "NSView", &[
+        ("isFlipped", est_retournee as *const c_void, "c@:"),
+        ("drawRect:", dessiner_vue as *const c_void, "v@:{CGRect={CGPoint=dd}{CGSize=dd}}"),
+        ("mouseDown:", clic as *const c_void, "v@:@"),
+        ("acceptsFirstMouse:", premier_clic as *const c_void, "c@:@"),
+    ])
+}
+
+/// Crée une vue (retenue) qui dessinera `vue` ; `fond` : fond opaque (capture seulement).
+pub fn creer_vue(vue: Vue, largeur: f64, fond: Option<Coul>) -> Id {
+    let h = vue.h;
+    let v = send!(Id, m0(classe(), "alloc"), "initWithFrame:", NSRect: rect(0.0, 0.0, largeur, h));
+    VUES.lock().unwrap().get_or_insert_with(HashMap::new).insert(v as usize, Contenu { vue, fond });
+    v
+}
+
+/// Vue parente (capture) : empile des vues enfants de haut en bas.
+pub fn empiler(enfants: Vec<Vue>, largeur: f64, fond: Coul) -> Id {
+    let total: f64 = enfants.iter().map(|v| v.h).sum();
+    let parent = creer_vue(Vue { h: total, ..Default::default() }, largeur, Some(fond));
+    let mut y = 0.0;
+    for e in enfants {
+        let h = e.h;
+        let v = creer_vue(e, largeur, None);
+        send!((), v, "setFrameOrigin:", NSPoint: NSPoint { x: 0.0, y });
+        m1(parent, "addSubview:", v);
+        y += h;
+    }
+    parent
+}
+
+/// Rendu hors écran d'une vue en PNG (2×), dans l'apparence demandée.
+pub fn png(vue: Id, sombre: bool, chemin: &str) -> Result<(), String> {
+    let nom = if sombre { "NSAppearanceNameDarkAqua" } else { "NSAppearanceNameAqua" };
+    let app = send!(Id, cls("NSAppearance"), "appearanceNamed:", Id: nss(nom));
+    m1(vue, "setAppearance:", app);
+    let b = get_rect(vue, "bounds");
+    let (pw, ph) = ((b.w * 2.0) as isize, (b.h * 2.0) as isize);
+    let rep = send!(Id, m0(cls("NSBitmapImageRep"), "alloc"),
+        "initWithBitmapDataPlanes:pixelsWide:pixelsHigh:bitsPerSample:samplesPerPixel:hasAlpha:isPlanar:colorSpaceName:bytesPerRow:bitsPerPixel:",
+        *mut c_void: std::ptr::null_mut(), isize: pw, isize: ph, isize: 8, isize: 4, bool: true, bool: false,
+        Id: nss("NSCalibratedRGBColorSpace"), isize: 0, isize: 0);
+    if rep.is_null() {
+        return Err("NSBitmapImageRep".into());
+    }
+    send!((), rep, "setSize:", NSSize: NSSize { w: b.w, h: b.h });
+    send!((), vue, "cacheDisplayInRect:toBitmapImageRep:", NSRect: b, Id: rep);
+    ecrire_png(rep, chemin)
+}
+
+fn ecrire_png(rep: Id, chemin: &str) -> Result<(), String> {
+    let data = send!(Id, rep, "representationUsingType:properties:", isize: 4, Id: m0(cls("NSDictionary"), "dictionary"));
+    if data.is_null() {
+        return Err("PNG vide".into());
+    }
+    let ok = send!(bool, data, "writeToFile:atomically:", Id: nss(chemin), bool: true);
+    if ok { Ok(()) } else { Err(format!("écriture impossible : {chemin}")) }
+}
+
+/// Image 18 × 18 pt (36 × 36 px) de l'icône de barre, en gabarit (template) pour la barre des menus.
+pub fn icone_barre(vue: &Vue) -> Id {
+    let (rep, img) = bitmap_dessin(vue, 18.0, 18.0, 2.0, None);
+    let _ = rep;
+    send!((), img, "setTemplate:", bool: true);
+    img
+}
+
+/// Dessine `vue` (origine en haut) dans un bitmap `l × h` pt à l'échelle `k`, fond facultatif.
+fn bitmap_dessin(vue: &Vue, l: f64, h: f64, k: f64, fond: Option<Coul>) -> (Id, Id) {
+    let rep = send!(Id, m0(cls("NSBitmapImageRep"), "alloc"),
+        "initWithBitmapDataPlanes:pixelsWide:pixelsHigh:bitsPerSample:samplesPerPixel:hasAlpha:isPlanar:colorSpaceName:bytesPerRow:bitsPerPixel:",
+        *mut c_void: std::ptr::null_mut(), isize: (l * k) as isize, isize: (h * k) as isize, isize: 8, isize: 4, bool: true, bool: false,
+        Id: nss("NSCalibratedRGBColorSpace"), isize: 0, isize: 0);
+    send!((), rep, "setSize:", NSSize: NSSize { w: l, h });
+    let ctx = m1(cls("NSGraphicsContext"), "graphicsContextWithBitmapImageRep:", rep);
+    let cg = cls("NSGraphicsContext");
+    m0(cg, "saveGraphicsState");
+    m1(cg, "setCurrentContext:", ctx);
+    if let Some(f) = fond {
+        m0(couleur(f), "setFill");
+        remplir(rect(0.0, 0.0, l, h), 2);
+    }
+    dessiner_ops(&vue.ops, false, h);
+    m0(ctx, "flushGraphics");
+    m0(cg, "restoreGraphicsState");
+    let img = send!(Id, m0(cls("NSImage"), "alloc"), "initWithSize:", NSSize: NSSize { w: l, h });
+    m1(img, "addRepresentation:", rep);
+    (rep, img)
+}
+
+/// PNG de l'icône (agrandie ×8 sur fond clair/sombre) pour contrôle visuel.
+pub fn png_icone(vue: &Vue, sombre: bool, chemin: &str) -> Result<(), String> {
+    let (fond, encre) = if sombre { ((0.16, 0.16, 0.18), 1.0) } else { ((0.93, 0.93, 0.95), 0.0) };
+    // L'icône est dessinée en noir (gabarit) : sur fond sombre, on la repeint en blanc.
+    let mut v = vue.clone();
+    if encre > 0.5 {
+        for o in &mut v.ops {
+            if let Op::Jauge { piste, plein, contour, .. } = o {
+                piste.base = Base::Blanc;
+                plein.base = Base::Blanc;
+                if let Some(c) = contour {
+                    c.base = Base::Blanc;
+                }
+            }
+        }
+    }
+    let (rep, _) = bitmap_dessin(&v, 18.0, 18.0, 8.0, Some(carte::c(Base::Rgb(fond.0, fond.1, fond.2))));
+    ecrire_png(rep, chemin)
+}
