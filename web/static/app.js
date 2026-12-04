@@ -48,6 +48,9 @@
     return new Intl.NumberFormat(loc(), { notation: v >= 1000 ? 'compact' : 'standard', maximumFractionDigits: v >= 1000 ? 1 : 0 }).format(v);
   }
   function pct(v) { return Math.round(v); }
+  // Fournisseurs lus par cookie de session du navigateur distant (grignote-cookies) et erreurs de session.
+  var CONSOLES_WEB = ['mistral', 'claudeplatform', 'perplexity', 'kimi', 'typesafe'];
+  var ERREUR_SESSION = /session|cookie|not logged|log ?in|sign in|expired|unauthori[sz]ed|credential/i;
   // Libellés écrits en français par le collecteur (the collector) : traduits en EN à l'affichage.
   var LIB_EN = [[/Crédits API · cycle depuis le/, 'API credits · cycle since'], [/Cloud : /, 'Cloud: '], [/€\/mois au tarif courant/, '€/month at current rate'],
     [/ · palier /, ' · tier '], [/dépassés le/, 'exceeded on'], [/^Crédits$/, 'Credits'], [/\bmois\b/g, 'month'], [/\bCrédits\b/g, 'Credits']];
@@ -94,7 +97,7 @@
       info: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 7v4.2M8 4.6v.1',
       share: 'M8 10V2M5 4.5 8 1.5l3 3M3.5 7.5v6h9v-6',
       chevron: 'M6 3l5 5-5 5', warn: 'M8 2 1.5 13.5h13zM8 6.5v3.5M8 11.8v.1',
-      back: 'M10 3 5 8l5 5', quit: 'M2.5 2.5h11v11h-11zM5.5 5.5l5 5M10.5 5.5l-5 5'
+      back: 'M10 3 5 8l5 5', key: 'M9.5 6.5a3 3 0 1 1-1.2 2.4L3 14.2v-2.4l1.2-.1v-1.2h1.2L7 8.9A3 3 0 0 1 9.5 6.5zM11.2 7.8h.01', quit: 'M2.5 2.5h11v11h-11zM5.5 5.5l5 5M10.5 5.5l-5 5'
     };
     var s = sv('svg', { viewBox: '0 0 16 16', width: taille || 14, height: taille || 14, fill: 'none', stroke: 'currentColor',
       'stroke-width': '1.3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
@@ -192,6 +195,19 @@
     if (f.plan) l2.appendChild(el('span', 'cb-note cb-plan', f.plan));
     h.appendChild(l2);
     c.appendChild(h);
+    // Erreur de session : renvoyer vers le navigateur distant (consoles web) ou vers le Mac (carte posée par le relais).
+    if (f.erreur && !(f.fenetres || []).length && ERREUR_SESSION.test(f.erreur)) {
+      if (f.source === 'mac') {
+        var s1 = el('p', 'cb-note cb-reco');
+        var sp = el('span', 'cb-link', T('cb.reconnect_mac')); sp.title = f.erreur;
+        s1.appendChild(sp); c.appendChild(s1);
+      } else if (CONSOLES_WEB.indexOf(f.id) >= 0) {
+        var s2 = el('p', 'cb-note cb-reco');
+        var lk = el('a', 'cb-link', T('cb.reconnect')); lk.href = '/connexion/'; lk.target = '_blank'; lk.rel = 'noopener'; lk.title = f.erreur;
+        lk.onclick = function (e) { e.stopPropagation(); };
+        s2.appendChild(lk); c.appendChild(s2);
+      }
+    }
 
     var ms = metriques(f);
     if (ms.length) {
@@ -339,6 +355,8 @@
     var p = el('div', 'cb-foot');
     p.appendChild(ligneMenu('refresh', T('cb.refresh'), '⌘R', function () { charger(true); }, rafraichit));
     p.appendChild(ligneMenu('gear', T('cb.settings'), '⌘,', function () { location.hash = '#/parametres'; }));
+    // Navigateur distant (grignote-navigateur) : où Fred se reconnecte aux consoles web.
+    p.appendChild(ligneMenu('key', T('cb.reconnect_all'), null, function () { window.open('/connexion/', '_blank', 'noopener'); }));
     p.appendChild(ligneMenu('info', T('cb.about') + ' (v' + ((vue && vue.version_app) || '') + ')', null, apropos));
     // « Quit CodexBar » : une appli web ne se quitte pas, son équivalent est la fin de session.
     p.appendChild(ligneMenu('quit', T('auth.logout'), '⌘Q', function () { location.href = '/auth/logout'; }));
