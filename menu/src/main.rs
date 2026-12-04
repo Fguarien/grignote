@@ -7,11 +7,20 @@
 //! - `capture <dossier> [--json <fichier>]` (macOS) : rend le menu hors écran en PNG, clair et sombre ;
 //! - `relais` : un tour du relais Claude (trousseau → usage OAuth → POST Grignote), pour essai ;
 //! - `bundle <dossier> [--barre <chemin>] [--install]` : assemble/installe `Grignote Menu.app`.
+// Les modules purs (alertes, fenêtre, textes…) ne sont appelés que par l'app macOS : sous Linux (CI),
+// ils sont compilés et testés, mais rien ne les appelle.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod alertes;
 mod bundle;
 mod carte;
+mod fenetre;
+mod gen;
 mod modele;
 mod relais;
+mod statut;
 mod reglages;
+mod textes;
+mod textes_extra;
 #[cfg(target_os = "macos")]
 mod dessin;
 #[cfg(target_os = "macos")]
@@ -43,6 +52,7 @@ fn main() {
     let r = match args.first().map(String::as_str) {
         Some("apercu") => apercu(&args[1..]),
         Some("bundle") => bundle::bundle(&args[1..]),
+        Some("gen-textes") => gen::lancer(&args[1..]),
         Some("relais") => {
             println!("{:?}", relais::cycle());
             Ok(())
