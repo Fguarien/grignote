@@ -455,7 +455,7 @@ fn couleur_id(id: &str) -> Coul {
 /// Nom d'icône : fournisseur à SVG embarqué, sinon symbole SF.
 pub fn nom_icone(id: &str) -> String {
     match id {
-        "claude" | "claudeplatform" | "grok" | "gemini" | "openrouter" | "deepseek" | "mistral" | "xai" | "elevenlabs" | "huggingface" | "hetzner" | "ovh" | "infomaniak" => id.into(),
+        "claude" | "claudeplatform" | "grok" | "gemini" | "openrouter" | "deepseek" | "mistral" | "xai" | "elevenlabs" | "huggingface" | "hetzner" | "ovh" | "infomaniak" | "zai" | "litellm" | "perplexity" | "opencode" | "typesafe" | "kimi" => id.into(),
         "moonshot" => "kimi".into(),
         _ => "sf:circle.grid.2x2".into(),
     }

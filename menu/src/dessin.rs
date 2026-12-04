@@ -16,7 +16,7 @@ static VUES: Mutex<Option<HashMap<usize, Contenu>>> = Mutex::new(None);
 /// Rappel de clic sur une zone (posé par mac.rs).
 pub static CLIC: Mutex<Option<fn(Zone)>> = Mutex::new(None);
 
-static ICONES: [(&str, &[u8]); 14] = [
+static ICONES: [(&str, &[u8]); 19] = [
     ("claude", include_bytes!("../assets/ProviderIcon-claude.svg")),
     ("claudeplatform", include_bytes!("../assets/ProviderIcon-claudeplatform.svg")),
     ("grok", include_bytes!("../assets/ProviderIcon-grok.svg")),
@@ -31,6 +31,11 @@ static ICONES: [(&str, &[u8]); 14] = [
     ("hetzner", include_bytes!("../assets/ProviderIcon-hetzner.svg")),
     ("ovh", include_bytes!("../assets/ProviderIcon-ovh.svg")),
     ("infomaniak", include_bytes!("../assets/ProviderIcon-infomaniak.svg")),
+    ("zai", include_bytes!("../assets/ProviderIcon-zai.svg")),
+    ("litellm", include_bytes!("../assets/ProviderIcon-litellm.svg")),
+    ("perplexity", include_bytes!("../assets/ProviderIcon-perplexity.svg")),
+    ("opencode", include_bytes!("../assets/ProviderIcon-opencode.svg")),
+    ("typesafe", include_bytes!("../assets/ProviderIcon-typesafe.svg")),
 ];
 
 fn nsrect(x: R) -> NSRect {
