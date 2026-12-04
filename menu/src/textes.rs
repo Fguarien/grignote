@@ -61,6 +61,7 @@ pub static TEXTES: &[(&str, &str, &str)] = &[
     ("Menu bar strip", "Menu bar strip", "Bande de la barre des menus"),
     ("Metered and list-price", "Metered and list-price", "Utilisation mesurée et équivalent au prix catalogue"),
     ("Models", "Models", "Modèles"),
+    ("Models for this day", "Models for this day", "Modèles de ce jour"),
     ("Month to date", "Month to date", "Depuis le début du mois"),
     ("No data available", "No data available", "Aucune donnée disponible"),
     ("No matching settings or providers", "No matching settings or providers", "Aucun réglage ni fournisseur correspondant"),

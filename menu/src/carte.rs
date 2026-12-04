@@ -260,6 +260,8 @@ pub struct Depenses {
     /// Requêtes de la période et, par jour, (jour, jetons, requêtes) : renseignés par l'objet `usage`.
     pub requetes: f64,
     pub jours_detail: Vec<(String, f64, f64)>,
+    /// Modèles de chaque jour (`usage.jours[].par_modele`), du plus cher au moins cher.
+    pub jours_modeles: Vec<(String, Vec<DepModele>)>,
 }
 
 /// Objet `usage` de /api/barre.
@@ -423,6 +425,8 @@ fn usage(u: &Value) -> Option<Usage> {
             let requetes: f64 = x["par_fournisseur"].as_object().map(|m| m.values().filter_map(|v| f(&v["requetes"])).sum()).unwrap_or(0.0);
             let total: f64 = par.iter().map(|a| a.1).sum();
             d.par_jour.push((jour.clone(), total, par));
+            let modeles: Vec<DepModele> = x["par_modele"].as_array().into_iter().flatten().filter_map(|m| Some(DepModele { modele: texte(&m["modele"])?, fournisseur_id: texte(&m["fournisseur_id"]).unwrap_or_default(), fournisseur: texte(&m["fournisseur"]).unwrap_or_default(), eur: f(&m["eur"])?, jetons: f(&m["jetons"]).unwrap_or(0.0), requetes: f(&m["requetes"]).unwrap_or(0.0) })).collect();
+            d.jours_modeles.push((jour.clone(), modeles));
             d.jours_detail.push((jour, f(&x["jetons"]).unwrap_or(0.0), requetes));
         }
         periodes.push((nom.clone(), d));
@@ -476,6 +480,7 @@ fn depenses(j: &Value) -> Option<Depenses> {
             .collect(),
         requetes: f(&j["requetes"]).unwrap_or(0.0),
         jours_detail: vec![],
+        jours_modeles: vec![],
         modeles: j["par_modele"]
             .as_array()
             .into_iter()

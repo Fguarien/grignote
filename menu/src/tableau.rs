@@ -11,6 +11,8 @@ pub struct JourT {
     /// Jetons et requêtes du jour (objet `usage`) ; 0 si absents.
     pub jetons: f64,
     pub requetes: f64,
+    /// Modèles du jour (objet `usage`), sources exclues retirées.
+    pub modeles: Vec<crate::carte::DepModele>,
     /// (id, €) du plus gros au plus petit, sans les zéros.
     pub par: Vec<(String, f64)>,
 }
@@ -77,7 +79,8 @@ pub fn tableau(d: &Donnees, periode: &str, exclus: &[String]) -> Option<Tableau>
             let par = nettoyer(par, exclus);
             let somme: f64 = if exclus.is_empty() { *total } else { par.iter().map(|a| a.1).sum() };
             let (jetons, requetes) = src.jours_detail.iter().find(|x| x.0 == *j).map(|x| (x.1, x.2)).unwrap_or((0.0, 0.0));
-            JourT { jour: j.clone(), total: somme, jetons, requetes, par }
+            let modeles = src.jours_modeles.iter().find(|x| x.0 == *j).map(|x| x.1.iter().filter(|m| !exclus.contains(&m.fournisseur_id)).cloned().collect()).unwrap_or_default();
+            JourT { jour: j.clone(), total: somme, jetons, requetes, modeles, par }
         })
         .collect();
     let total: f64 = jours.iter().map(|j| j.total).sum();

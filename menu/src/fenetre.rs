@@ -502,7 +502,9 @@ impl<'a> Colonne<'a> {
         self.y = gy + gh + 34.0;
         // Jour choisi : menu, flèches, total et ventilation.
         let j = &t.jours[choisi];
-        let h_sel = 44.0 + j.par.len().max(1) as f64 * 22.0;
+        let sel = self.cx.jour.is_some();
+        let n_mod = if sel { j.modeles.len().clamp(1, 8) } else { 0 };
+        let h_sel = 44.0 + j.par.len().max(1) as f64 * 22.0 + if sel { 34.0 + n_mod as f64 * 20.0 } else { 0.0 };
         self.ops.push(Op::Rect { r: r(x0 + 12.0, self.y, w - 24.0, h_sel), rayon: 10.0, coul: ca(Base::Label, 0.05) });
         let bouton = r(x0 + 24.0, self.y + 10.0, 150.0, 24.0);
         self.ops.push(Op::Rect { r: bouton, rayon: 6.0, coul: ca(Base::Label, 0.1) });
@@ -523,6 +525,14 @@ impl<'a> Colonne<'a> {
             self.ops.push(tx(b.x + bw / 2.0, b.y + 12.0, rl, 12.0, 0.0, c(Base::Label), Align::C));
             self.zones.push((b, Zone::JourRaz));
             droite = b.x - 14.0;
+        } else {
+            let rl = self.t("Models for this day");
+            let bw = 24.0 + rl.chars().count() as f64 * 7.0;
+            let b = r(droite - bw, self.y + 10.0, bw, 24.0);
+            self.ops.push(Op::Rect { r: b, rayon: 6.0, coul: ca(Base::Label, 0.1) });
+            self.ops.push(tx(b.x + bw / 2.0, b.y + 12.0, rl, 12.0, 0.0, c(Base::Label), Align::C));
+            self.zones.push((b, Zone::Jour(choisi as u8)));
+            droite = b.x - 14.0;
         }
         self.ops.push(tx(droite, self.y + 22.0, crate::carte::eur(j.total), 14.0, 0.5, c(Base::Label), Align::D));
         let mut ly = self.y + 52.0;
@@ -535,6 +545,18 @@ impl<'a> Colonne<'a> {
             self.ops.push(Op::Icone { r: r(x0 + 42.0, ly - 4.0, 14.0, 14.0), nom: crate::carte::nom_icone(id), coul: c(Base::Label) });
             self.ops.push(tx(x0 + 64.0, ly + 3.0, format!("{nom}  {}", crate::carte::eur(*x)), 12.0, 0.0, c(Base::Label), Align::G));
             ly += 22.0;
+        }
+        if sel {
+            self.ops.push(tx(x0 + 26.0, ly + 12.0, self.t("Models for this day"), 12.0, 0.5, c(Base::Label), Align::G));
+            ly += 30.0;
+            if j.modeles.is_empty() {
+                self.ops.push(tx(x0 + 26.0, ly + 4.0, self.t("No model-level history"), 12.0, 0.0, c(Base::Secondaire), Align::G));
+            }
+            for m in j.modeles.iter().take(8) {
+                self.ops.push(tx(x0 + 26.0, ly + 4.0, m.modele.clone(), 12.0, 0.0, c(Base::Label), Align::G));
+                self.ops.push(tx(x0 + w - 38.0, ly + 4.0, format!("{} · {}", crate::carte::eur(m.eur), compact(m.jetons)), 12.0, 0.0, c(Base::Secondaire), Align::D));
+                ly += 20.0;
+            }
         }
         self.y += h_sel + 14.0;
         // Légende : un point + l'icône + le nom de chaque fournisseur du graphique.
@@ -1509,6 +1531,43 @@ mod tests {
         let off = tous(&sain, &[("cout_suivi", "0")]);
         assert!(a(&off, "Cost tracking is off") && a(&off, "Turn on Track costs to build local estimates."));
         assert!(!a(&off, "Tracked tokens"), "plus de chiffres quand le suivi est coupé");
+    }
+    #[test]
+    fn modeles_du_jour_choisi() {
+        use serde_json::json;
+        let per = |debut: &str| json!({"debut": debut, "fin": "2026-12-04", "eur": 5.0, "total_eur": 5.0, "jetons": 300, "requetes": 12, "couverture": {"jours": 2, "sur": 2},
+            "abonnements": {"avec_depense": 1, "total": 2}, "tarification": {"tarifes": 1, "estimes": 0, "non_tarifes": 0, "non_mesures": 0},
+            "jetons_detail": {"entree": 200, "sortie": 100, "cache_lu": 0, "cache_ecrit": 0, "raisonnement": 0}, "par_fournisseur": [], "par_modele": []});
+        let d = crate::carte::analyser(&json!({"usage": {"aujourdhui": "2026-12-04", "fuseau": "Europe/Brussels",
+            "periodes": {"7j": per("2026-11-28"), "30j": per("2026-11-04"), "90j": per("2026-09-06"), "mois": per("2026-12-01"), "tout": per("2026-01-01")},
+            "jours": [{"jour": "2026-12-03", "jetons": 100, "par_fournisseur": {"claude": {"eur": 2.0, "jetons": 100, "requetes": 7}},
+                       "par_modele": [{"modele": "claude-opus-zz", "fournisseur_id": "claude", "fournisseur": "Claude", "eur": 2.0, "jetons": 100, "requetes": 7}]},
+                      {"jour": "2026-12-04", "jetons": 200, "par_fournisseur": {"claude": {"eur": 3.0, "jetons": 200, "requetes": 5}}, "par_modele": []}],
+            "heatmap": {"jours": [], "jours_releves": 0, "sur": 365, "total_jetons": 0}, "echecs_releve": {"liste": [], "nombre": 0, "par_fournisseur": []}}}));
+        let t = crate::tableau::tableau(&d, "7j", &[]).unwrap();
+        assert_eq!(t.jours[0].modeles.len(), 1, "modèles du 3 décembre");
+        let v = Valeurs::default();
+        let ps = provs();
+        let tout = |jour: Option<usize>| {
+            let rendu = |defil: f64| rendre(&Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Reglage(V_USAGE), usage: None, recherche: "", defil, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: Some(&t), jour, jours: &[3.0, 4.0], jeton_apercu: "", sources: &[], dessiner_recherche: true });
+            let max = rendu(0.0).defil_max;
+            let mut tx = vec![];
+            let mut zs = vec![];
+            for k in 0..=6 {
+                let r = rendu(max * k as f64 / 6.0);
+                tx.extend(textes(&r));
+                zs.extend(r.vue.zones.iter().map(|z| z.1));
+            }
+            (tx, zs)
+        };
+        let (sans, zs) = tout(None);
+        assert!(sans.iter().any(|x| x == "Models for this day") && zs.contains(&Zone::Jour(1)), "bouton : choisit le jour affiché (le dernier)");
+        assert!(!sans.iter().any(|x| x == "claude-opus-zz"));
+        let (avec, zs) = tout(Some(0));
+        assert!(avec.iter().any(|x| x == "claude-opus-zz"), "modèle du jour choisi");
+        assert!(zs.contains(&Zone::JourRaz));
+        let (vide, _) = tout(Some(1));
+        assert!(vide.iter().any(|x| x == "No model-level history"), "jour sans ventilation");
     }
     #[test]
     fn tableau_de_bord_avec_l_objet_usage() {
