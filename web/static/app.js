@@ -75,9 +75,18 @@
     return s;
   }
   // Erreurs connues des sources : message lisible, texte brut en info-bulle / section Statut.
+  // Aucun message affiché ne parle de CodexBar : le mot devient « Grignote » et les consignes qui renvoient
+  // à l'interface de CodexBar (menu du fournisseur, source de cookie…) sont retirées. (Seule la mention de licence reste.)
+  function sansCB(t) {
+    if (!t) return t;
+    var parts = String(t).split(/(?<=[.!?])\s+/).filter(function (p) { return !/provider menu|beside Cookie source|menu bar|Cookie source/i.test(p); });
+    return parts.join(' ').replace(/CodexBar's/g, "Grignote's").replace(/CodexBar/g, 'Grignote');
+  }
   function erreurLisible(brut) {
     if (!brut) return brut;
-    var s = String(brut).replace(/^\s*Provider plugin script failed:\s*/i, '');
+    var s = sansCB(String(brut).replace(/^\s*Provider plugin script failed:\s*/i, ''));
+    if (/Update Grignote or report this|response changed|report this to Grignote/i.test(s)) return T('cb.err.format');
+    if (/up to date/i.test(s)) return T('cb.err.uptodate');
     if (/coding plan|不存在/i.test(s)) return T('cb.err.zai_plan');
     if (/keychain|trousseau/i.test(s)) return T('cb.err.keychain');
     if (ERREUR_SESSION.test(s)) return T('cb.err.session');
@@ -210,7 +219,7 @@
     var l2 = el('div', 'cb-line2');
     var sous;
     if (rafraichit) sous = el('span', 'cb-note', T('cb.refreshing'));
-    else if (f.erreur && !(f.fenetres || []).length) { sous = el('span', 'cb-note cb-err', erreurLisible(f.erreur)); sous.title = f.erreur; }
+    else if (f.erreur && !(f.fenetres || []).length) { sous = el('span', 'cb-note cb-err', erreurLisible(f.erreur)); sous.title = sansCB(f.erreur); }
     else {
       var maj = f.maj || (vue && vue.maj);
       sous = el('span', 'cb-note', maj ? T('cb.updated', { t: ilYa(maj) }) : T('cb.updated_never'));
@@ -223,11 +232,11 @@
     if (f.erreur && !(f.fenetres || []).length && ERREUR_SESSION.test(f.erreur)) {
       if (f.source === 'mac') {
         var s1 = el('p', 'cb-note cb-reco');
-        var sp = el('span', 'cb-link', T('cb.reconnect_mac')); sp.title = f.erreur;
+        var sp = el('span', 'cb-link', T('cb.reconnect_mac')); sp.title = sansCB(f.erreur);
         s1.appendChild(sp); c.appendChild(s1);
       } else if (CONSOLES_WEB.indexOf(f.id) >= 0) {
         var s2 = el('p', 'cb-note cb-reco');
-        var lk = el('a', 'cb-link', T('cb.reconnect')); lk.href = '/connexion/'; lk.target = '_blank'; lk.rel = 'noopener'; lk.title = f.erreur;
+        var lk = el('a', 'cb-link', T('cb.reconnect')); lk.href = '/connexion/'; lk.target = '_blank'; lk.rel = 'noopener'; lk.title = sansCB(f.erreur);
         lk.onclick = function (e) { e.stopPropagation(); };
         s2.appendChild(lk); c.appendChild(s2);
       }
@@ -420,8 +429,6 @@
     d.appendChild(el('p', 'cb-note', T('cb.version', { v: (vue && vue.version_app) || '' })));
     d.appendChild(el('p', null, T('cb.about.text')));
     d.appendChild(el('p', 'cb-note', T('cb.mit')));
-    var a = el('a', 'cb-link', 'github.com/steipete/CodexBar'); a.href = 'https://github.com/steipete/CodexBar'; a.target = '_blank'; a.rel = 'noopener noreferrer';
-    d.appendChild(a);
     var f = el('button', 'cb-btn', T('cb.close')); f.onclick = function () { d.close(); };
     d.appendChild(f);
     if (d.showModal) d.showModal(); else d.setAttribute('open', '');
@@ -728,7 +735,7 @@
     }
     var c6 = carteDash(T('cb.status'), true);
     var rows = [[T('cb.account'), f.compte], [T('cb.plan'), f.plan], [T('cb.source'), (f.codexbar || {}).source || (f.etat || {}).source],
-      [T('cb.error'), erreurLisible(f.erreur)], [T('cb.error_raw'), f.erreur && erreurLisible(f.erreur) !== f.erreur ? f.erreur : null], [T('cb.status'), (f.codexbar || {}).statut ? JSON.stringify(f.codexbar.statut) : null]].filter(function (r) { return r[1]; });
+      [T('cb.error'), erreurLisible(f.erreur)], [T('cb.error_raw'), f.erreur && erreurLisible(f.erreur) !== sansCB(f.erreur) ? sansCB(f.erreur) : null], [T('cb.status'), (f.codexbar || {}).statut ? JSON.stringify(f.codexbar.statut) : null]].filter(function (r) { return r[1]; });
     if (!rows.length) c6.appendChild(el('p', 'cb-note', T('cb.no_data')));
     rows.forEach(function (r) { c6.appendChild(rang(null, null, r[0], null, String(r[1]), true)); });
     box.appendChild(c6);
@@ -821,7 +828,7 @@
     else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); charger(true); }
   });
 
-  window.Grignote = { mobile: mobile, el: el, eur: eur, nombre: nombre, langue: langue, T: T, icone: icone, glyphe: glyphe, couleur: couleur,
+  window.Grignote = { erreurLisible: erreurLisible, sansCB: sansCB, mobile: mobile, el: el, eur: eur, nombre: nombre, langue: langue, T: T, icone: icone, glyphe: glyphe, couleur: couleur,
     recharger: charger, tous: tous };
   window.addEventListener('hashchange', surRoute);
   if (window.onLang) window.onLang(function () { rendre(); });
