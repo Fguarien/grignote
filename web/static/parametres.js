@@ -13,6 +13,7 @@
   var racine = null;
   var message = null;     // { ok: bool, texte }
   var pane = 'general';   // volet de la barre latérale
+  var ecranListe = true;       // smartphone : liste des volets (true) ou écran de détail (false)
   var filtre = null;      // id d'un compte : volet Fournisseurs réduit à ce compte
 
   var catCB = null;       // catalogue des fournisseurs de CodexBar (static/catalogue-codexbar.json), chargé à la demande
@@ -450,7 +451,7 @@
       var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', v[3]); s.appendChild(p);
       ic.appendChild(s);
       b.appendChild(ic); b.appendChild(el('span', null, T(v[1])));
-      b.onclick = function () { pane = v[0]; filtre = null; dessiner(); };
+      b.onclick = function () { pane = v[0]; filtre = null; ecranListe = false; dessiner(); };
       nav.appendChild(b);
     });
     var cat = etat ? etat.catalogue.filter(function (c) { return !c._retire && !c._supprime; }) : [];
@@ -465,7 +466,7 @@
       b.appendChild(el('span', null, c._nom || c.nom_releve || c.id));
       if (!c._masque) b.appendChild(el('i', 'cb-dot-on'));
       b.dataset.nom = (c._nom || c.nom_releve || c.id).toLowerCase();
-      b.onclick = function () { pane = 'providers'; filtre = c.id; dessiner(); };
+      b.onclick = function () { pane = 'providers'; filtre = c.id; ecranListe = false; dessiner(); };
       liste.appendChild(b);
     });
     nav.appendChild(liste);
@@ -479,12 +480,17 @@
   function dessiner() {
     if (!racine) return;
     racine.textContent = '';
-    var fen = el('div', 'cb-set');
+    var fen = el('div', 'cb-set' + (G().mobile() ? (ecranListe ? ' mob-liste' : ' mob-detail') : ''));
     if (!etat) { racine.appendChild(el('p', 'g-muet', T('chargement'))); return; }
     var vue = window.__grignoteVue || null;
     fen.appendChild(lateral());
     var corps = el('div', 'cb-set-main');
     var page = el('div', 'g-p');
+    if (G().mobile() && !ecranListe) {
+      var rl = el('button', 'cb-btn cb-mob-retour', '‹ ' + T('cb.settings').replace('…', '')); rl.type = 'button';
+      rl.onclick = function () { ecranListe = true; dessiner(); };
+      page.appendChild(rl);
+    }
     if (etat.avertissement) page.appendChild(el('p', 'g-bandeau', T('p.avertissement', { e: etat.avertissement })));
     if (message) page.appendChild(el('p', message.ok ? 'g-p-ok' : 'g-erreur', message.texte));
     if (pane === 'general') page.appendChild(voletGeneral());
@@ -508,13 +514,14 @@
     racine.appendChild(fen);
   }
 
+  window.addEventListener('hashchange', function () { ecranListe = true; });
   window.addEventListener('beforeunload', function (ev) { if (sale) { ev.preventDefault(); ev.returnValue = ''; } });
 
   window.GrignoteParametres = {
     enEdition: function () { return sale; },
     rendre: function (conteneur, vue, volet) {
       racine = conteneur;
-      if (volet && VOLETS.some(function (v) { return v[0] === volet; })) { pane = volet; filtre = null; }
+      if (volet && VOLETS.some(function (v) { return v[0] === volet; })) { pane = volet; filtre = null; ecranListe = false; }
       window.__grignoteVue = vue;
       dessiner();
       if (sale) return;   // une langue changée en cours d'édition ne doit pas écraser la saisie
