@@ -38,6 +38,7 @@ pub enum Base {
     Blanc,
     Noir,
     Separateur,
+    Fenetre,
     Rouge,
     Rgb(f64, f64, f64),
 }
@@ -77,6 +78,9 @@ pub enum Zone {
     Fournisseur(usize),
     Apercu,
     Tableau,
+    Volet(u8),
+    Bascule(u16),
+    Lien(u16),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -95,6 +99,12 @@ pub struct Fenetre {
     /// Remise à zéro (epoch s), si l'API la porte.
     pub remise: Option<i64>,
     pub duree_s: Option<f64>,
+    /// Rythme calculé côté Grignote (`UsagePace.weekly`) : part attendue **utilisée**, écart
+    /// (< 0 = réserve, > 0 = déficit), tient jusqu'à la remise, épuisement dans (s).
+    pub attendu: Option<f64>,
+    pub ecart: Option<f64>,
+    pub tient: Option<bool>,
+    pub epuise_s: Option<f64>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Budget {
@@ -109,6 +119,12 @@ pub struct Fournisseur {
     pub categorie: String,
     pub plan: Option<String>,
     pub compte: Option<String>,
+    pub couleur: Option<Coul>,
+    pub renouvellement: Option<i64>,
+    /// « Limit Reset Credits » : (disponibles, échéances).
+    pub credits: Option<(u32, Vec<i64>)>,
+    pub jours_couverts: Option<u32>,
+    pub tarification: Option<String>,
     pub maj: Option<i64>,
     pub fenetres: Vec<Fenetre>,
     pub budget: Option<Budget>,
@@ -125,6 +141,31 @@ pub struct Donnees {
     pub fraiche: bool,
     pub alertes: Vec<String>,
     pub fournisseurs: Vec<Fournisseur>,
+    /// Séparations ordonnées de Grignote : (id, nom, ids de comptes).
+    pub categories: Vec<(String, String, Vec<String>)>,
+    pub depenses: Option<Depenses>,
+}
+
+/// (jour ISO, total €, € par fournisseur)
+pub type Jour = (String, f64, Vec<(String, f64)>);
+
+/// `depenses["30j"]` de /api/barre : la vue « Usage & Spend » de CodexBar.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Depenses {
+    pub total_eur: f64,
+    pub jetons: f64,
+    pub avec_depense: usize,
+    pub abonnements: usize,
+    pub jours: usize,
+    pub sur: usize,
+    pub tarifes: usize,
+    pub non_tarifes: usize,
+    pub non_mesures: usize,
+    pub estimes: usize,
+    /// (jour ISO, total €, € par fournisseur) sur 30 jours.
+    pub par_jour: Vec<Jour>,
+    /// (modèle, €, jetons), du plus cher au moins cher.
+    pub par_modele: Vec<(String, f64, f64)>,
 }
 
 /// « 2026-12-04T09:42:44Z » → epoch s (UTC ; l'API ne rend que du Z).
@@ -176,6 +217,10 @@ pub fn analyser(v: &Value) -> Donnees {
                     utilise: f(&w["utilise_pct"]).or_else(|| f(&w["restant_pct"]).map(|r| 100.0 - r))?,
                     remise: w["remise"].as_str().and_then(epoch_iso),
                     duree_s: f(&w["duree_min"]).map(|m| m * 60.0),
+                    attendu: f(&w["attendu_pct"]),
+                    ecart: f(&w["ecart_pct"]),
+                    tient: w["tient_jusqu_a_remise"].as_bool(),
+                    epuise_s: f(&w["epuise_dans_s"]),
                 })
             })
             .collect();
@@ -189,6 +234,15 @@ pub fn analyser(v: &Value) -> Donnees {
             categorie: p["categorie"].as_str().unwrap_or("").into(),
             plan: texte(&p["plan"]),
             compte: texte(&p["compte"]).or_else(|| texte(&p["email"])),
+            couleur: texte(&p["couleur"]).and_then(|h| hex_coul(&h)),
+            renouvellement: p["renouvellement"].as_str().and_then(epoch_iso),
+            credits: p["credits_remise"].as_object().and_then(|_| {
+                let n = p["credits_remise"]["disponibles"].as_u64()? as u32;
+                let delais = p["credits_remise"]["delais"].as_array().into_iter().flatten().filter_map(|x| x.as_str().and_then(epoch_iso)).collect();
+                Some((n, delais))
+            }),
+            jours_couverts: p["jours_couverts"].as_u64().map(|n| n as u32),
+            tarification: texte(&p["tarification"]),
             maj: p["maj"].as_str().and_then(epoch_iso),
             fenetres: fen,
             budget,
@@ -200,12 +254,68 @@ pub fn analyser(v: &Value) -> Donnees {
             erreur: texte(&p["erreur"]),
         });
     }
+    for c in v["categories"].as_array().into_iter().flatten() {
+        let ids = c["fournisseurs"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
+        d.categories.push((c["id"].as_str().unwrap_or("").into(), texte(&c["nom_fr"]).unwrap_or_default(), ids));
+    }
+    d.depenses = depenses(&v["depenses"]["30j"]);
     d
 }
 
-/// Onglets : tous les fournisseurs de l'API (comme CodexBar, qui garde ceux sans donnée).
+fn depenses(j: &Value) -> Option<Depenses> {
+    let total_eur = f(&j["total_eur"])?;
+    let n = |v: &Value| v.as_u64().unwrap_or(0) as usize;
+    Some(Depenses {
+        total_eur,
+        jetons: f(&j["jetons"]).unwrap_or(0.0),
+        avec_depense: n(&j["abonnements"]["avec_depense"]),
+        abonnements: n(&j["abonnements"]["total"]),
+        jours: n(&j["couverture"]["jours"]),
+        sur: n(&j["couverture"]["sur"]),
+        tarifes: n(&j["tarifes"]),
+        non_tarifes: n(&j["non_tarifes"]),
+        non_mesures: n(&j["non_mesures"]),
+        estimes: n(&j["estimes"]),
+        par_jour: j["par_jour"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| {
+                let par = x["par_fournisseur"].as_object().map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), f(v)?))).collect()).unwrap_or_default();
+                Some((texte(&x["jour"])?, f(&x["total_eur"])?, par))
+            })
+            .collect(),
+        par_modele: j["par_modele"].as_array().into_iter().flatten().filter_map(|x| Some((texte(&x["modele"])?, f(&x["eur"])?, f(&x["jetons"]).unwrap_or(0.0)))).collect(),
+    })
+}
+
+/// « #CC7C5E » → couleur.
+pub fn hex_coul(h: &str) -> Option<Coul> {
+    let h = h.strip_prefix('#')?;
+    if h.len() != 6 {
+        return None;
+    }
+    let x = u32::from_str_radix(h, 16).ok()?;
+    Some(c(Base::Rgb(((x >> 16) & 255) as f64 / 255.0, ((x >> 8) & 255) as f64 / 255.0, (x & 255) as f64 / 255.0)))
+}
+
+/// Onglets : tous les fournisseurs de l'API, dans l'ordre des séparations de Grignote
+/// (`categories`), puis ceux qui n'y figurent pas.
 pub fn visibles(d: &Donnees) -> Vec<&Fournisseur> {
-    d.fournisseurs.iter().collect()
+    let mut v: Vec<&Fournisseur> = vec![];
+    for (_, _, ids) in &d.categories {
+        for id in ids {
+            if let Some(p) = d.fournisseurs.iter().find(|p| &p.id == id) {
+                v.push(p);
+            }
+        }
+    }
+    for p in &d.fournisseurs {
+        if !v.iter().any(|q| q.id == p.id) {
+            v.push(p);
+        }
+    }
+    v
 }
 
 /// Les deux voies de l'icône de barre : part **restante** (%) de la 1re fenêtre (ou du budget) et
@@ -310,23 +420,19 @@ pub fn categorie_fr(c: &str) -> &str {
     }
 }
 
-fn duree_heuristique(libelle: &str) -> Option<f64> {
-    let l = libelle.to_lowercase();
-    if l.contains("session") {
-        Some(5.0 * 3600.0)
-    } else if l.contains("weekly") || l.contains("semaine") || l.contains("week") {
-        Some(7.0 * 86400.0)
-    } else if l.contains("monthly") || l.contains("mensuel") {
-        Some(30.0 * 86400.0)
-    } else {
-        None
-    }
-}
-
 // ───────────────────────────── couleurs, icônes ─────────────────────────────
 
 /// Couleur de marque (CodexBar : `ProviderDescriptor.branding.color`).
 pub fn couleur_marque(id: &str) -> Coul {
+    couleur_id(id)
+}
+
+/// Couleur d'accent : celle de l'API, sinon la couleur de marque CodexBar.
+pub fn teinte(p: &Fournisseur) -> Coul {
+    p.couleur.unwrap_or_else(|| couleur_marque(&p.id))
+}
+
+fn couleur_id(id: &str) -> Coul {
     let h = |x: u32| Base::Rgb(((x >> 16) & 255) as f64 / 255.0, ((x >> 8) & 255) as f64 / 255.0, (x & 255) as f64 / 255.0);
     c(match id {
         "claude" | "claudeplatform" => h(0xCC7C5E),
@@ -420,6 +526,7 @@ pub fn commutateur(v: &[&Fournisseur], sel: usize) -> Vue {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Synthese {
     pub total: f64,
+    pub jetons: Option<f64>,
     pub avec_depenses: usize,
     pub abonnements: usize,
     pub jours_couverts: usize,
@@ -431,11 +538,26 @@ pub struct Synthese {
 }
 
 pub fn synthese(d: &Donnees) -> Synthese {
+    if let Some(x) = &d.depenses {
+        return Synthese {
+            total: x.total_eur,
+            jetons: Some(x.jetons).filter(|j| *j > 0.0),
+            avec_depenses: x.avec_depense,
+            abonnements: x.abonnements,
+            jours_couverts: x.jours,
+            jours_demandes: x.sur,
+            tarifes: x.tarifes,
+            non_tarifes: x.non_tarifes,
+            non_mesures: x.non_mesures,
+            estimes: x.estimes,
+        };
+    }
     let tous = &d.fournisseurs;
     let avec = tous.iter().filter(|p| p.j30 > 0.0).count();
     let erreurs = tous.iter().filter(|p| p.erreur.is_some() && p.j30 <= 0.0).count();
     Synthese {
         total: tous.iter().map(|p| p.j30).sum(),
+        jetons: None,
         avec_depenses: avec,
         abonnements: tous.len(),
         jours_couverts: if d.maj.is_some() { 30 } else { 0 },
@@ -448,11 +570,16 @@ pub fn synthese(d: &Donnees) -> Synthese {
 }
 
 pub fn texte_synthese(s: &Synthese) -> Vec<String> {
-    let approx = if s.non_mesures > 0 { "~" } else { "" };
+    let partiel = s.non_mesures > 0 || s.estimes > 0 || s.jours_couverts < s.jours_demandes;
+    let approx = if partiel { "~" } else { "" };
+    let mut l2 = format!("{} sur {} abonnements ont des dépenses", s.avec_depenses, s.abonnements);
+    if let Some(j) = s.jetons {
+        l2 += &format!(" · {approx}{} jetons", jetons(j));
+    }
     vec![
         "Usage et dépenses · 30 j".into(),
         format!("{approx}{}", eur(s.total)),
-        format!("{} sur {} abonnements ont des dépenses", s.avec_depenses, s.abonnements),
+        l2,
         format!("Couverture : {} / {} · Mesuré et au tarif catalogue", s.jours_couverts, s.jours_demandes),
         format!("Tarifés {} · Non tarifés {} · Non mesurés {} · Estimés {}", s.tarifes, s.non_tarifes, s.non_mesures, s.estimes),
     ]
@@ -525,29 +652,11 @@ impl Plan {
     }
 }
 
-/// Ligne de réserve façon CodexBar 0.85 (« 4% in reserve · Lasts until reset »), fenêtres ≥ 2 j.
-/// Rend (texte, part restante attendue en fraction).
-pub fn reserve(utilise: f64, reste_s: f64, duree_s: f64) -> Option<(String, f64)> {
-    if duree_s < 2.0 * 86400.0 || reste_s < 0.0 || reste_s > duree_s {
-        return None;
-    }
-    let attendu = reste_s / duree_s; // part restante si la consommation était linéaire
-    let ecart = (100.0 - utilise) - attendu * 100.0;
-    let ecoule = duree_s - reste_s;
-    let t = if ecart >= 0.0 {
-        format!("{} en réserve · Tient jusqu'à la remise", pct(ecart))
-    } else {
-        let fin = if utilise > 0.0 && ecoule > 0.0 { (100.0 - utilise).max(0.0) / (utilise / ecoule) } else { reste_s };
-        format!("{} de déficit · Épuisé dans {}", pct(-ecart), duree(fin.min(reste_s)))
-    };
-    Some((t, attendu))
-}
-
 /// Carte du fournisseur : en-tête (nom, compte, mise à jour, plan), fenêtres de quota en
 /// % **restant** avec marqueur de rythme, budget, coût. `actualisation` : relevé en cours.
 pub fn carte(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool) -> Vue {
     let mut pl = Plan { ops: vec![], y: 0.0, apres_ligne: true };
-    let tint = couleur_marque(&p.id);
+    let tint = teinte(p);
     pl.ops.push(texte_op(PAD, 19.0, &p.nom, 13.0, 0.3, c(Base::Label), Align::G));
     if let Some(compte) = &p.compte {
         pl.ops.push(texte_op(LARGEUR - PAD - 12.0, 19.0, compte, 11.0, 0.0, c(Base::Secondaire), Align::D));
@@ -576,36 +685,55 @@ pub fn carte(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool) -> Vue
         y = yt + 20.0;
         section = true;
     }
-    let mut renouvelle: Option<i64> = None;
     for w in &p.fenetres {
         let yt = y + 30.0 - if section && p.fenetres.first() != Some(w) { 1.0 } else { 0.0 };
         let restant = (100.0 - w.utilise).clamp(0.0, 100.0);
-        pl.ops.push(texte_op(PAD, yt, format!("{} {} restant", libelle_fr(&w.libelle), pct(restant)), 13.0, 0.3, c(Base::Label), Align::G));
+        let titre = format!("{} {} restant", libelle_fr(&w.libelle), pct(restant));
+        pl.ops.push(texte_op(PAD, yt, &titre, 13.0, 0.3, c(Base::Label), Align::G));
         let reste = w.remise.map(|t| (t - now) as f64);
         if let Some(s) = reste.filter(|s| *s >= 0.0) {
-            let titre = format!("{} {} restant", libelle_fr(&w.libelle), pct(restant));
             let long = format!("Remise à zéro dans {}", duree(s));
             // Largeurs estimées (13 pt semi-gras ≈ 7,3 pt/car., 10 pt ≈ 5,1) : on abrège si ça déborde.
             let texte = if titre.chars().count() as f64 * 7.3 + long.chars().count() as f64 * 5.1 > CONTENU - 8.0 { format!("Remise dans {}", duree(s)) } else { long };
             pl.ops.push(texte_op(LARGEUR - PAD, yt, texte, 10.0, 0.0, c(Base::Secondaire), Align::D));
         }
-        let duree_w = w.duree_s.or_else(|| duree_heuristique(&w.libelle));
-        let res = reste.zip(duree_w).and_then(|(rs, ds)| reserve(w.utilise, rs, ds));
-        let marques = res.as_ref().map(|(_, a)| vec![*a]).unwrap_or_default();
+        // Rythme : calculé par Grignote (attendu_pct, ecart_pct < 0 = réserve) ; rien sans lui.
+        let rt = w.ecart.map(|e| {
+            if e <= 0.0 {
+                format!("{} en réserve · Tient jusqu'à la remise", pct(-e))
+            } else {
+                let fin = w.epuise_s.map(|s| format!(" · Épuisé dans {}", duree(s))).unwrap_or_default();
+                format!("{} de déficit{fin}", pct(e))
+            }
+        });
+        let marques = w.attendu.map(|a| vec![(100.0 - a) / 100.0]).unwrap_or_default();
         pl.ops.push(Op::Jauge { r: r(PAD, yt + 13.0, CONTENU, 6.0), piste: ca(Base::Tertiaire, 0.22), plein: tint, frac: restant / 100.0, contour: None, marques });
         y = yt + 16.0;
-        if let Some((t, _)) = res {
+        if let Some(t) = rt {
             y += 15.5;
-            pl.ops.push(texte_op(PAD, y, t, 11.0, 0.0, c(Base::Secondaire), Align::G));
-        }
-        if duree_w.is_some_and(|s| s >= 20.0 * 86400.0) {
-            renouvelle = renouvelle.or(w.remise);
+            pl.ops.push(texte_op(PAD, y, t, 10.0, 0.0, c(Base::Secondaire), Align::G));
         }
         section = true;
     }
-    if let Some(t) = renouvelle {
+    if let Some(t) = p.renouvellement {
         y += 19.0;
         pl.ops.push(texte_op(PAD, y, format!("Forfait renouvelé le {}", date_fr(t)), 11.0, 0.0, c(Base::Secondaire), Align::G));
+        section = true;
+    }
+    if let Some((n, delais)) = &p.credits {
+        y += 34.0;
+        pl.ops.push(texte_op(PAD, y, "Crédits de remise de limite", 13.0, 0.3, c(Base::Label), Align::G));
+        y += 18.0;
+        let disp = if *n == 1 { "1 disponible".to_string() } else { format!("{n} disponibles") };
+        pl.ops.push(texte_op(PAD, y, disp, 11.0, 0.3, c(Base::Label), Align::G));
+        let ts: Vec<String> = delais.iter().map(|t| duree((*t - now) as f64)).collect();
+        if !ts.is_empty() {
+            let t = ts.join(" · ");
+            let w = t.chars().count() as f64 * 5.3;
+            pl.ops.push(texte_op(LARGEUR - PAD, y, t, 10.0, 0.0, c(Base::Secondaire), Align::D));
+            pl.ops.push(Op::Icone { r: r(LARGEUR - PAD - w - 16.0, y - 6.0, 12.0, 12.0), nom: "sf:clock".into(), coul: c(Base::Secondaire) });
+        }
+        section = true;
     }
     pl.y = y;
     pl.apres_ligne = false;
@@ -619,13 +747,18 @@ pub fn carte(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool) -> Vue
         pl.barre(yt, (part / 100.0).clamp(0.0, 1.0), tint, &gauche, Some(&format!("{} utilisé", pct(part))));
         section = true;
     }
-    if section {
-        pl.diviseur();
-    } else {
+    if !section {
         pl.y = y + 6.0;
-        pl.apres_ligne = true;
     }
-    let yt = pl.titre("Coût");
+    pl.diviseur();
+    Vue { h: pl.y + 0.5, ops: pl.ops, zones: vec![] }
+}
+
+/// Section « Coût » (élément de menu à part, avec chevron et sous-menu d'historique).
+pub fn cout(p: &Fournisseur) -> Vue {
+    let mut ops = vec![];
+    let yt = 25.0;
+    ops.push(texte_op(PAD, yt, "Coût", 13.0, 0.3, c(Base::Label), Align::G));
     let aj = match p.jetons_jour {
         Some(j) => format!("Aujourd'hui : {} · {} jetons", eur(p.aujourdhui), jetons(j)),
         None => format!("Aujourd'hui : {}", eur(p.aujourdhui)),
@@ -634,17 +767,92 @@ pub fn carte(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool) -> Vue
         Some(j) => format!("30 derniers jours : {} · {} jetons", eur(p.j30), jetons(j)),
         None => format!("30 derniers jours : {}", eur(p.j30)),
     };
-    pl.ops.push(texte_op(PAD, yt + 20.0, aj, 11.0, 0.0, c(Base::Label), Align::G));
-    pl.ops.push(texte_op(PAD, yt + 39.5, t30, 11.0, 0.0, c(Base::Label), Align::G));
-    pl.y = yt + 39.5;
+    ops.push(texte_op(PAD, yt + 20.0, aj, 11.0, 0.0, c(Base::Label), Align::G));
+    ops.push(texte_op(PAD, yt + 39.5, t30, 11.0, 0.0, c(Base::Label), Align::G));
+    let mut y = yt + 39.5;
     if let Some(fa) = p.facture_30j {
-        pl.y += 19.5;
-        pl.ops.push(texte_op(PAD, pl.y, format!("Facturé sur 30 jours : {}", eur(fa)), 11.0, 0.0, c(Base::Label), Align::G));
+        y += 19.5;
+        ops.push(texte_op(PAD, y, format!("Facturé sur 30 jours : {}", eur(fa)), 11.0, 0.0, c(Base::Label), Align::G));
     }
-    pl.ops.push(Op::Icone { r: r(LARGEUR - PAD - 9.0, yt - 7.0, 9.0, 14.0), nom: "sf:chevron.right".into(), coul: c(Base::Secondaire) });
-    let z = vec![(r(0.0, yt - 14.0, LARGEUR, pl.y - yt + 28.0), Zone::Tableau)];
-    pl.diviseur();
-    Vue { h: pl.y + 0.5, ops: pl.ops, zones: z }
+    ops.push(Op::Icone { r: r(LARGEUR - PAD - 9.0, yt - 7.0, 9.0, 14.0), nom: "sf:chevron.right".into(), coul: c(Base::Secondaire) });
+    let ligne = y + 25.5;
+    ops.push(Op::Ligne { x1: PAD, x2: LARGEUR - PAD, y: ligne, coul: c(Base::Separateur) });
+    let zone = r(0.0, 0.0, LARGEUR, ligne);
+    Vue { h: ligne + 0.5, ops, zones: vec![(zone, Zone::Tableau)] }
+}
+
+
+/// « 2026-11-05 » → « 5 nov. ».
+pub fn jour_court(iso: &str) -> String {
+    let (m, j) = (iso.get(5..7).and_then(|x| x.parse::<usize>().ok()), iso.get(8..10).and_then(|x| x.parse::<u32>().ok()));
+    match (m, j) {
+        (Some(m @ 1..=12), Some(j)) => format!("{j} {}", MOIS[m - 1]),
+        _ => iso.to_string(),
+    }
+}
+
+/// Graduation « ronde » du maximum : 1, 2, 2,5, 5, 10 × 10ⁿ.
+pub fn echelle(max: f64) -> f64 {
+    if max <= 0.0 {
+        return 1.0;
+    }
+    let e = 10f64.powf(max.log10().floor());
+    [1.0, 2.0, 2.5, 5.0, 10.0].iter().map(|k| k * e).find(|v| *v >= max).unwrap_or(10.0 * e)
+}
+
+/// Sous-menu du chevron « Coût » (CodexBar : `CostHistoryChartMenuView`) : histogramme des
+/// 30 derniers jours, par jour, du fournisseur (ou de tous pour l'Aperçu), avec graduations.
+pub fn historique(p: Option<&Fournisseur>, d: &Donnees) -> Vue {
+    let titre = match p {
+        Some(p) => format!("Historique des coûts · {}", p.nom),
+        None => "Historique des coûts".to_string(),
+    };
+    let mut ops = vec![texte_op(PAD, 19.0, titre, 13.0, 0.3, c(Base::Label), Align::G)];
+    let serie: Vec<(String, f64)> = d
+        .depenses
+        .as_ref()
+        .map(|x| {
+            x.par_jour
+                .iter()
+                .map(|(j, t, par)| (j.clone(), match p { Some(p) => par.iter().find(|(k, _)| *k == p.id).map(|a| a.1).unwrap_or(0.0), None => *t }))
+                .collect()
+        })
+        .unwrap_or_default();
+    if serie.is_empty() {
+        ops.push(texte_op(PAD, 48.0, "Aucune donnée", 11.0, 0.0, c(Base::Secondaire), Align::G));
+        return Vue { h: 70.0, ops, zones: vec![] };
+    }
+    let tint = p.map(teinte).unwrap_or(c(Base::Accent));
+    let max = serie.iter().map(|s| s.1).fold(0.0, f64::max);
+    let haut = echelle(max);
+    let (gx, gy, gw, gh) = (PAD + 40.0, 38.0, LARGEUR - 2.0 * PAD - 40.0, 110.0);
+    for k in 0..=3 {
+        let y = gy + gh - gh * k as f64 / 3.0;
+        ops.push(Op::Ligne { x1: gx, x2: gx + gw, y, coul: ca(Base::Separateur, 0.45) });
+        let v = haut * k as f64 / 3.0;
+        let t = if v == 0.0 { "0 €".to_string() } else if v < 10.0 { eur(v).replace(",00", "") } else { format!("{} €", v.round() as i64) };
+        ops.push(texte_op(gx - 6.0, y, t, 9.0, 0.0, c(Base::Secondaire), Align::D));
+    }
+    let n = serie.len();
+    let pas = gw / n as f64;
+    for (i, (_, v)) in serie.iter().enumerate() {
+        let h = (v / haut * gh).clamp(0.0, gh);
+        let h = if *v > 0.0 { h.max(1.5) } else { 0.0 };
+        if h > 0.0 {
+            ops.push(Op::Rect { r: r(gx + i as f64 * pas + pas * 0.15, gy + gh - h, pas * 0.7, h), rayon: 1.5, coul: tint });
+        }
+    }
+    for i in [0, n / 4, n / 2, 3 * n / 4, n - 1] {
+        let x = gx + (i as f64 + 0.5) * pas;
+        ops.push(texte_op(x, gy + gh + 12.0, jour_court(&serie[i].0), 9.0, 0.0, c(Base::Secondaire), Align::C));
+    }
+    let total: f64 = serie.iter().map(|s| s.1).sum();
+    let (jmax, vmax) = serie.iter().fold((String::new(), 0.0), |a, s| if s.1 > a.1 { (s.0.clone(), s.1) } else { a });
+    ops.push(texte_op(PAD, 186.0, format!("Total : {} · Moyenne : {}/j", eur(total), eur(total / n as f64)), 11.0, 0.0, c(Base::Label), Align::G));
+    if vmax > 0.0 {
+        ops.push(texte_op(PAD, 204.0, format!("Pic : {} le {}", eur(vmax), jour_court(&jmax)), 11.0, 0.0, c(Base::Secondaire), Align::G));
+    }
+    Vue { h: 222.0, ops, zones: vec![] }
 }
 
 /// Carte d'erreur globale (aucune donnée) : titre et message.
@@ -741,7 +949,7 @@ mod tests {
     fn exemple() -> Value {
         json!({"maj":"2026-12-04T09:42:44Z","vue_fraiche":true,"alertes":[],"fournisseurs":[
          {"id":"mistral","nom":"Mistral","categorie":"tokens","conso":{"aujourdhui":0.03,"30j":18.37},"erreur":null,"etat":null,"facture":null,
-          "fenetres":[{"libelle":"Included API","utilise_pct":6.97,"remise":"2027-01-01T00:00:00Z"},{"libelle":"Monthly Plan","utilise_pct":0,"remise":"2027-01-01T00:00:00Z"}]},
+          "fenetres":[{"libelle":"Included API","utilise_pct":6.97,"restant_pct":93.03,"remise":"2027-01-01T00:00:00Z","duree_min":44640,"attendu_pct":11.15,"ecart_pct":-4.18,"tient_jusqu_a_remise":true},{"libelle":"Monthly Plan","utilise_pct":0,"remise":"2027-01-01T00:00:00Z","duree_min":44640,"attendu_pct":11.15,"ecart_pct":-11.15,"tient_jusqu_a_remise":true}],"renouvellement":"2027-01-01T00:00:00Z"},
          {"id":"ovh","nom":"OVHcloud","categorie":"cloud","conso":{"aujourdhui":5.8,"30j":145.46},"etat":{"libelle":"AI Endpoints · mois","limite":60.0,"utilise":27.86},
           "facture":{"30j":178.48},"fenetres":[],"erreur":null},
          {"id":"xai","nom":"xAI","categorie":"tokens","conso":{"aujourdhui":0.0,"30j":0.0},"fenetres":[],"etat":null,"facture":null,"erreur":null}]})
@@ -841,6 +1049,29 @@ mod tests {
     }
 
     #[test]
+    fn historique_sous_menu() {
+        let mut v = exemple();
+        v["depenses"] = json!({"30j": {"total_eur": 7.0, "abonnements": {"total": 3, "avec_depense": 2}, "couverture": {"jours": 3, "sur": 30},
+            "par_jour": [{"jour":"2026-12-01","total_eur":1.0,"par_fournisseur":{"ovh":1.0}},{"jour":"2026-12-02","total_eur":6.0,"par_fournisseur":{"ovh":4.0,"mistral":2.0}},{"jour":"2026-12-03","total_eur":0.0,"par_fournisseur":{}}]}});
+        let d = analyser(&v);
+        let ovh = &d.fournisseurs[1];
+        let h = historique(Some(ovh), &d);
+        let barres = h.ops.iter().filter(|o| matches!(o, Op::Rect { .. })).count();
+        assert_eq!(barres, 2, "un jour à 0 € n'a pas de barre");
+        let textes: Vec<String> = h.ops.iter().filter_map(|o| if let Op::Texte { t, .. } = o { Some(t.clone()) } else { None }).collect();
+        assert!(textes.iter().any(|t| t.starts_with("Total : 5,00\u{a0}€")), "{textes:?}");
+        assert!(textes.iter().any(|t| t == "Pic : 4,00\u{a0}€ le 2 déc."), "{textes:?}");
+        assert!(textes.iter().any(|t| t == "1 déc."));
+        assert!(historique(None, &d).ops.iter().any(|o| matches!(o, Op::Texte { t, .. } if t.starts_with("Total : 7,00"))));
+        assert!(historique(None, &analyser(&exemple())).h < 100.0);
+        assert_eq!(jour_court("2026-11-05"), "5 nov.");
+        assert_eq!(echelle(0.0), 1.0);
+        assert_eq!(echelle(4.0), 5.0);
+        assert_eq!(echelle(23.0), 25.0);
+        assert_eq!(echelle(26.0), 50.0);
+    }
+
+    #[test]
     fn dates() {
         assert_eq!(date_fr(1798761600), "1 janv. 2027");
         assert_eq!(date_fr(0), "1 janv. 1970");
@@ -848,15 +1079,30 @@ mod tests {
     }
 
     #[test]
-    fn reserve_codexbar() {
-        let semaine = 7.0 * 86400.0;
-        // 32 % restant à 1 j 22 h de la fin : attendu ≈ 27 % → ≈ 4-5 % en réserve (capture CodexBar 0.85).
-        let (t, att) = reserve(68.0, 1.0 * 86400.0 + 22.0 * 3600.0, semaine).unwrap();
-        assert!(t.starts_with("5\u{a0}% en réserve · Tient jusqu'à la remise") || t.starts_with("4\u{a0}% en réserve"), "{t}");
-        assert!((att - 46.0 / 168.0).abs() < 1e-9);
-        let (t, _) = reserve(90.0, semaine / 2.0, semaine).unwrap();
-        assert!(t.starts_with("40\u{a0}% de déficit · Épuisé dans "), "{t}");
-        assert!(reserve(2.0, 3600.0, 5.0 * 3600.0).is_none());
+    fn schema_enrichi() {
+        let mut v = exemple();
+        v["fournisseurs"][1]["couleur"] = json!("#3A6FE0");
+        v["fournisseurs"][1]["credits_remise"] = json!({"disponibles": 3, "delais": ["2026-12-10T00:00:00Z"]});
+        v["fournisseurs"][1]["jours_couverts"] = json!(28);
+        v["categories"] = json!([{"id":"cloud","nom_fr":"Cloud","fournisseurs":["ovh"]},{"id":"t","nom_fr":"T","fournisseurs":["mistral"]}]);
+        v["depenses"] = json!({"30j": {"total_eur": 0.6, "jetons": 462000.0, "abonnements": {"total": 15, "avec_depense": 3},
+            "couverture": {"jours": 5, "sur": 30}, "tarifes": 4, "non_tarifes": 0, "non_mesures": 0, "estimes": 0,
+            "par_jour": [{"jour": "2026-12-03", "total_eur": 1.5, "par_fournisseur": {"ovh": 1.0}}], "par_modele": [{"modele": "m", "eur": 2.0, "jetons": 10.0}]}});
+        let d = analyser(&v);
+        assert_eq!(d.fournisseurs[1].couleur, hex_coul("#3A6FE0"));
+        assert_eq!(d.fournisseurs[1].credits.as_ref().unwrap().0, 3);
+        assert_eq!(d.fournisseurs[1].jours_couverts, Some(28));
+        // Ordre des séparations : ovh avant mistral, puis le reste.
+        assert_eq!(visibles(&d).iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["ovh", "mistral", "xai"]);
+        let t = texte_synthese(&synthese(&d));
+        assert_eq!(t[1], "~0,60\u{a0}€");
+        assert_eq!(t[2], "3 sur 15 abonnements ont des dépenses · ~462K jetons");
+        assert_eq!(t[3], "Couverture : 5 / 30 · Mesuré et au tarif catalogue");
+        assert_eq!(t[4], "Tarifés 4 · Non tarifés 0 · Non mesurés 0 · Estimés 0");
+        let v = carte(&d.fournisseurs[1], &d, epoch_iso("2026-12-04T00:00:00Z").unwrap(), false);
+        let textes: Vec<String> = v.ops.iter().filter_map(|o| if let Op::Texte { t, .. } = o { Some(t.clone()) } else { None }).collect();
+        assert!(textes.iter().any(|t| t == "Crédits de remise de limite") && textes.iter().any(|t| t == "3 disponibles"), "{textes:?}");
+        assert!(textes.iter().any(|t| t == "6 j"));
     }
 
     #[test]
@@ -868,10 +1114,8 @@ mod tests {
         assert!(textes.contains(&"Mis à jour à l'instant"));
         assert!(textes.contains(&"API incluse 93\u{a0}% restant") && textes.contains(&"Forfait mensuel 100\u{a0}% restant"), "{textes:?}");
         assert!(textes.iter().any(|t| t.starts_with("Remise à zéro dans 27 j") || t.starts_with("Remise dans 27 j")), "{textes:?}");
-        assert!(textes.iter().any(|t| t.contains("en réserve")), "{textes:?}");
+        assert!(textes.contains(&"4\u{a0}% en réserve · Tient jusqu'à la remise"), "{textes:?}");
         assert!(textes.iter().any(|t| t.starts_with("Forfait renouvelé le 1 janv. 2027")));
-        assert!(textes.contains(&"Coût"));
-        assert!(textes.iter().any(|t| t.starts_with("30 derniers jours : 18,37")));
         // 1re fenêtre : titre à +30 sous la ligne de mise à jour (36,5), barre à +13 du titre.
         let ys: Vec<f64> = v.ops.iter().filter_map(|o| if let Op::Texte { y, t, .. } = o { t.starts_with("API incluse").then_some(*y) } else { None }).collect();
         assert!((ys[0] - 66.5).abs() < 1e-9, "{ys:?}");
@@ -879,7 +1123,10 @@ mod tests {
         assert!(v.ops.iter().any(|o| matches!(o, Op::Jauge { marques, .. } if marques.len() == 1)));
         let a = carte(&d.fournisseurs[0], &d, now, true);
         assert!(a.ops.iter().any(|o| matches!(o, Op::Texte { t, .. } if t == "Actualisation…")));
-        assert!(v.h > 150.0 && v.zones.len() == 1);
+        assert!(v.h > 100.0);
+        let k = cout(&d.fournisseurs[0]);
+        assert!(k.ops.iter().any(|o| matches!(o, Op::Texte { t, .. } if t.starts_with("30 derniers jours : 18,37"))));
+        assert_eq!(k.zones.len(), 1);
     }
 
     #[test]
@@ -890,7 +1137,7 @@ mod tests {
         assert!(textes.iter().any(|t| t == "AI Endpoints · mois"));
         assert!(textes.iter().any(|t| t == "27,86\u{a0}€ / 60,00\u{a0}€"));
         assert!(textes.iter().any(|t| t == "46\u{a0}% utilisé"));
-        assert!(textes.iter().any(|t| t.starts_with("Facturé sur 30 jours : 178,48")));
+        assert!(cout(&d.fournisseurs[1]).ops.iter().any(|o| matches!(o, Op::Texte { t, .. } if t.starts_with("Facturé sur 30 jours : 178,48"))));
         let frac = v.ops.iter().find_map(|o| if let Op::Jauge { frac, .. } = o { Some(*frac) } else { None }).unwrap();
         assert!((frac - 27.86 / 60.0).abs() < 1e-9);
     }

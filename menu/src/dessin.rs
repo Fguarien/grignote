@@ -46,6 +46,7 @@ fn couleur(c: Coul) -> Id {
         Base::Blanc => m0(cls("NSColor"), "whiteColor"),
         Base::Noir => m0(cls("NSColor"), "blackColor"),
         Base::Separateur => m0(cls("NSColor"), "separatorColor"),
+        Base::Fenetre => m0(cls("NSColor"), "windowBackgroundColor"),
         Base::Rouge => m0(cls("NSColor"), "systemRedColor"),
         Base::Rgb(r, g, b) => send!(Id, cls("NSColor"), "colorWithSRGBRed:green:blue:alpha:", f64: r, f64: g, f64: b, f64: 1.0),
     };
@@ -157,10 +158,14 @@ pub fn dessiner_ops(ops: &[Op], retourne: bool, h: f64) {
                     m0(p, "addClip");
                     m0(couleur(*plein), "setFill");
                     remplir(rect(r.x, r.y, r.w * frac.clamp(0.0, 1.0), r.h), 2);
-                    // Marqueurs de rythme : traits de 2 pt qui percent la barre (DestinationOut), comme CodexBar.
+                    // Marqueur de rythme (CodexBar) : 5 pt percés dans la barre (DestinationOut), puis
+                    // un trait vert de 1 pt au centre.
                     for m in marques {
+                        let x = r.x + r.w * m.clamp(0.0, 1.0);
                         m0(couleur(carte::ca(Base::Blanc, 0.9)), "setFill");
-                        remplir(rect(r.x + r.w * m.clamp(0.0, 1.0) - 1.0, r.y, 2.0, r.h), 8);
+                        remplir(rect(x - 2.5, r.y, 5.0, r.h), 8);
+                        m0(couleur(carte::c(Base::Rgb(0.20, 0.78, 0.35))), "setFill");
+                        remplir(rect(x - 0.5, r.y, 1.0, r.h), 2);
                     }
                     m0(g, "restoreGraphicsState");
                 }
@@ -231,6 +236,14 @@ pub fn creer_vue(vue: Vue, largeur: f64, fond: Option<Coul>) -> Id {
     let v = send!(Id, m0(classe(), "alloc"), "initWithFrame:", NSRect: rect(0.0, 0.0, largeur, h));
     VUES.lock().unwrap().get_or_insert_with(HashMap::new).insert(v as usize, Contenu { vue, fond });
     v
+}
+
+/// Remplace le contenu d'une vue existante (fenêtre Réglages) et la redessine.
+pub fn remplacer(v: Id, vue: Vue) {
+    if let Some(c) = VUES.lock().unwrap().get_or_insert_with(HashMap::new).get_mut(&(v as usize)) {
+        c.vue = vue;
+    }
+    send!((), v, "setNeedsDisplay:", bool: true);
 }
 
 /// Vue parente (capture) : empile des vues enfants de haut en bas.
