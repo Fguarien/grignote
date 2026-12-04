@@ -11,6 +11,7 @@
 
 mod b64;
 mod codexbar;
+mod usage;
 mod http;
 mod oidc_gate;
 mod parametres;
@@ -79,6 +80,7 @@ fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
         "/static/grignote.css" => ("text/css; charset=utf-8", include_bytes!("../static/grignote.css")),
         "/static/theme.css" => ("text/css; charset=utf-8", include_bytes!("../static/theme.css")),
         "/static/dict-codexbar.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/dict-codexbar.js")),
+        "/static/usage.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/usage.js")),
         "/static/parametres.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/parametres.js")),
         "/static/theme.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/theme.js")),
         "/static/i18n.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/i18n.js")),
@@ -332,7 +334,7 @@ fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) ->
         let eff = vue_effective(etat, &v);
         let age = age_vue(etat);
         return http::Sortie::json(200, &json!({"maj": eff.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
-            "depenses": eff.get("depenses"), "taux": eff.get("taux"),
+            "depenses": eff.get("depenses"), "usage": eff.get("usage"), "taux": eff.get("taux"),
             "alertes": eff.get("alertes").cloned().unwrap_or_else(|| json!([])), "periodes": eff.get("periodes"),
             "fournisseurs": resume_barre(&eff), "categories": resume_categories(&eff), "masques": eff.get("masques"),
             "parametres_revision": eff.get("parametres_revision")}))
