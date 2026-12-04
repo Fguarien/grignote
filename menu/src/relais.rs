@@ -35,8 +35,36 @@ impl std::fmt::Debug for Identifiants {
     }
 }
 
+/// `security -w` rend du JSON, ou le JSON encodé en hexadécimal quand l'élément n'est pas du texte
+/// imprimable : on décode alors. Jamais d'écho du contenu.
+pub fn decoder_trousseau(brut: &str) -> String {
+    let t = brut.trim();
+    if t.starts_with('{') {
+        return t.to_string();
+    }
+    if !t.is_empty() && t.len() % 2 == 0 && t.bytes().all(|b| b.is_ascii_hexdigit()) {
+        let octets: Vec<u8> = (0..t.len()).step_by(2).filter_map(|i| u8::from_str_radix(&t[i..i + 2], 16).ok()).collect();
+        if let Ok(x) = String::from_utf8(octets) {
+            return x.trim().to_string();
+        }
+    }
+    t.to_string()
+}
+
+/// Forme du texte lu, sans le contenu : pour le journal.
+pub fn forme(brut: &str) -> String {
+    let t = brut.trim();
+    let hex = !t.is_empty() && t.bytes().all(|b| b.is_ascii_hexdigit());
+    let b64 = !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=_-".contains(&b));
+    let esp = t.bytes().filter(|b| *b == b' ').count();
+    let nl = t.bytes().filter(|b| *b == b'\n').count();
+    let non_ascii = t.bytes().filter(|b| !b.is_ascii()).count();
+    format!("{} car., accolade : {}, hex : {}, base64/jeton : {}, espaces : {esp}, lignes : {nl}, non-ascii : {non_ascii}", t.len(), t.starts_with('{'), hex, b64)
+}
+
 pub fn identifiants(brut: &str) -> Result<Identifiants, String> {
-    let v: Value = serde_json::from_str(brut.trim()).map_err(|_| "trousseau : JSON illisible".to_string())?;
+    let decode = decoder_trousseau(brut);
+    let v: Value = serde_json::from_str(&decode).map_err(|_| "trousseau : JSON illisible".to_string())?;
     let o = &v["claudeAiOauth"];
     let jeton = o["accessToken"].as_str().filter(|s| !s.is_empty()).ok_or("trousseau : pas de accessToken")?.to_string();
     let chaine = |k: &str| o[k].as_str().map(String::from).filter(|s| !s.is_empty());
@@ -296,16 +324,48 @@ fn maintenant() -> i64 {
 }
 
 /// Un tour : trousseau → usage → profil → POST. Aucun jeton n'apparaît dans le résultat.
+/// Journal ~/Library/Logs/grignote-menu.log : une ligne par étape, JAMAIS de jeton ni de corps.
+pub fn journal(msg: &str) {
+    use std::io::Write;
+    let Ok(home) = std::env::var("HOME") else { return };
+    let dir = std::path::Path::new(&home).join("Library/Logs");
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("grignote-menu.log")) {
+        let _ = writeln!(f, "{} relais : {}", iso_z(maintenant()), msg);
+    }
+}
+
 pub fn cycle() -> Issue {
+    let r = cycle_interne();
+    journal(&format!("issue = {r:?}"));
+    r
+}
+
+fn cycle_interne() -> Issue {
     let t = maintenant();
     let sortie = Command::new("security").args(["find-generic-password", "-s", "Claude Code-credentials", "-w"]).output();
     let brut = match sortie {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).into_owned(),
-        _ => return Issue::Saute("trousseau illisible (accès non accordé ou Claude Code absent)".into()),
+        Ok(o) if o.status.success() => {
+            journal("trousseau : lu");
+            String::from_utf8_lossy(&o.stdout).into_owned()
+        }
+        Ok(o) => {
+            // stderr de `security` ne contient jamais le secret (message d'erreur seul).
+            let e: String = String::from_utf8_lossy(&o.stderr).trim().chars().take(200).collect();
+            journal(&format!("trousseau : refusé, code {:?} — {e}", o.status.code()));
+            return Issue::Saute(format!("trousseau illisible (code {:?}) : {e}", o.status.code()));
+        }
+        Err(e) => {
+            journal(&format!("trousseau : security introuvable — {e}"));
+            return Issue::Saute("trousseau illisible : commande security absente".into());
+        }
     };
     let id = match identifiants(&brut) {
         Ok(i) => i,
-        Err(e) => return Issue::Saute(e),
+        Err(e) => {
+            journal(&format!("trousseau : {e} ({})", forme(&brut)));
+            return Issue::Saute(e);
+        }
     };
     if id.expire(t) {
         return Issue::Saute("jeton expiré : Claude Code le rafraîchira, tour sauté".into());
@@ -313,13 +373,16 @@ pub fn cycle() -> Issue {
     let Some(poste) = fichier_poste() else {
         return Issue::Saute("poste.token absent (~/Library/Application Support/Grignote/poste.token)".into());
     };
+    journal(&format!("jeton valide, plan {:?}, poste.token présent", id.abonnement));
     let en_tetes = vec![
         format!("Authorization: Bearer {}", id.jeton),
         "Accept: application/json".to_string(),
         "anthropic-beta: oauth-2025-04-20".to_string(),
         "User-Agent: claude-cli/2.1.0 (external, cli)".to_string(),
     ];
-    let usage = match curl(&config_curl(URL_USAGE, &en_tetes, None)) {
+    let reponse = curl(&config_curl(URL_USAGE, &en_tetes, None));
+    journal(&format!("usage : {}", match &reponse { Ok((c, b)) => format!("HTTP {c}, {} octets", b.len()), Err(e) => format!("erreur {e}") }));
+    let usage = match reponse {
         Ok((200, b)) => match analyser_usage(&b, t) {
             Ok(u) => u,
             Err(e) => return Issue::Echec(e),
@@ -338,7 +401,9 @@ pub fn cycle() -> Issue {
     let url = std::env::var("GRIGNOTE_POSTE_URL").unwrap_or_else(|_| URL_POSTE.into());
     let mut h = vec![format!("Authorization: Bearer {poste}"), "Content-Type: application/json".to_string()];
     h.push("Accept: application/json".into());
-    match curl(&config_curl(&url, &h, Some(&corps))) {
+    let envoi = curl(&config_curl(&url, &h, Some(&corps)));
+    journal(&format!("POST releve : {}", match &envoi { Ok((c, _)) => format!("HTTP {c}"), Err(e) => format!("erreur {e}") }));
+    match envoi {
         Ok((c, _)) if (200..300).contains(&c) => Issue::Poste { fenetres: usage.fenetres.len() },
         Ok((c, _)) => Issue::Echec(format!("POST releve : HTTP {c}")),
         Err(e) => Issue::Echec(e),
@@ -347,6 +412,7 @@ pub fn cycle() -> Issue {
 
 /// Fil du relais : un tour toutes les 5 min, résultat résumé sur stderr (sans secret).
 pub fn lancer_fil() {
+    journal("fil du relais démarré");
     std::thread::spawn(|| loop {
         let ligne = match cycle() {
             Issue::Poste { fenetres } => format!("{fenetres} fenêtre(s) postée(s)"),
@@ -364,6 +430,14 @@ mod tests {
     use super::*;
 
     const CRED: &str = r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-SECRET","refreshToken":"R","expiresAt":1796400000000,"subscriptionType":"max","rateLimitTier":"default_claude_max_20x"}}"#;
+
+    #[test]
+    fn trousseau_hexadecimal() {
+        let hex: String = CRED.bytes().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(identifiants(&hex).unwrap().jeton, "sk-ant-oat01-SECRET");
+        assert!(identifiants("pas du json").is_err());
+        assert!(!forme(CRED).contains("SECRET"));
+    }
 
     #[test]
     fn trousseau_et_plan() {
