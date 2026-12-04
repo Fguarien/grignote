@@ -58,7 +58,9 @@
   // Libellés écrits en français par le collecteur (the collector) : traduits en EN à l'affichage.
   var LIB_EN = [[/Crédits API · cycle depuis le/, 'API credits · cycle since'], [/Cloud : /, 'Cloud: '], [/€\/mois au tarif courant/, '€/month at current rate'],
     [/ · palier /, ' · tier '], [/dépassés le/, 'exceeded on'], [/^Crédits$/, 'Credits'], [/\bmois\b/g, 'month'], [/\bCrédits\b/g, 'Credits']];
+  // Ligne « Last 30 days $x » du relais /usage : dépense Extra usage facturée par la source, dans SA devise ($).
   function lib(s) {
+    if (s === 'Last 30 days') return T('cb.extra30');
     if (!s || langue() !== 'en') return s;
     LIB_EN.forEach(function (r) { s = s.replace(r[0], r[1]); });
     return s;
@@ -254,8 +256,9 @@
     var j = f.jetons || {};
     var auj = ((f.conso || {}).aujourdhui || {}).eur;
     var m30 = ((f.conso || {})['30j'] || {}).eur;
-    s.appendChild(el('p', 'cb-note cb-meta cb-mono', T('cb.today_line', { c: eur(auj), t: nombre(j.aujourdhui) })));
-    s.appendChild(el('p', 'cb-note cb-meta cb-mono', T('cb.30d_line', { c: eur(m30), t: nombre(j['30j']) })));
+    // Jetons absents ou nuls : masqués (comme CodexBar), la ligne ne garde que le coût.
+    s.appendChild(el('p', 'cb-note cb-meta cb-mono', T(j.aujourdhui > 0 ? 'cb.today_line' : 'cb.today_line0', { c: eur(auj), t: nombre(j.aujourdhui) })));
+    s.appendChild(el('p', 'cb-note cb-meta cb-mono', T(j['30j'] > 0 ? 'cb.30d_line' : 'cb.30d_line0', { c: eur(m30), t: nombre(j['30j']) })));
     if (f.passerelle) {
       var c30 = (f.conso || {})['30j'] || {};
       s.appendChild(el('p', 'cb-note cb-meta cb-mono', T('cb.gw_line', { r: nombre(c30.requetes), e: nombre(c30.echecs || 0) })));
