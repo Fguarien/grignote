@@ -13,6 +13,7 @@
 mod alertes;
 mod bundle;
 mod carte;
+mod effets;
 mod erreurs;
 mod fenetre;
 mod gen;

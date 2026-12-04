@@ -303,7 +303,7 @@ fn rect_survol(r: crate::carte::R, z: &Zone) -> crate::carte::R {
 }
 
 fn zone_survolable(z: &Zone) -> bool {
-    crate::carte::SURVOL.load(std::sync::atomic::Ordering::Relaxed) && matches!(z, Zone::Fournisseur(_) | Zone::Apercu | Zone::Partager | Zone::Tableau)
+    crate::effets::survolable(crate::carte::SURVOL.load(std::sync::atomic::Ordering::Relaxed), z)
 }
 
 fn pointe(this: Id, ev: Id) -> Option<crate::carte::R> {

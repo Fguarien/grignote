@@ -277,6 +277,10 @@ pub struct Surcharge {
     pub fenetre: String,
     pub mode: Alerte,
 }
+/// « Rétablir les valeurs par défaut » des lignes visibles : retire les masquages de `id`.
+pub fn raz_fenetres_masquees(liste: &mut Vec<String>, id: &str) {
+    liste.retain(|e| !e.starts_with(&format!("{id}|")));
+}
 /// Fenêtre choisie pour `id` dans la liste « id|Libellé » ; `None` si automatique ou disparue.
 pub fn metrique_index(liste: &[String], id: &str, fenetres: &[String]) -> Option<usize> {
     let choisi = liste.iter().find_map(|e| e.strip_prefix(&format!("{id}|")))?;

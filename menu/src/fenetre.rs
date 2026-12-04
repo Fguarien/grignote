@@ -477,7 +477,17 @@ impl<'a> Colonne<'a> {
             self.ops.push(Op::Icone { r: r(b.x + 6.0, b.y + 6.0, 12.0, 12.0), nom: sym.to_string(), coul: c(Base::Secondaire) });
             self.zones.push((b, Zone::JourNav(*d)));
         }
-        self.ops.push(tx(x0 + w - 26.0, self.y + 22.0, crate::carte::eur(j.total), 14.0, 0.5, c(Base::Label), Align::D));
+        let mut droite = x0 + w - 26.0;
+        if self.cx.jour.is_some() {
+            let rl = self.t("Clear");
+            let bw = 24.0 + rl.chars().count() as f64 * 7.0;
+            let b = r(droite - bw, self.y + 10.0, bw, 24.0);
+            self.ops.push(Op::Rect { r: b, rayon: 6.0, coul: ca(Base::Label, 0.1) });
+            self.ops.push(tx(b.x + bw / 2.0, b.y + 12.0, rl, 12.0, 0.0, c(Base::Label), Align::C));
+            self.zones.push((b, Zone::JourRaz));
+            droite = b.x - 14.0;
+        }
+        self.ops.push(tx(droite, self.y + 22.0, crate::carte::eur(j.total), 14.0, 0.5, c(Base::Label), Align::D));
         let mut ly = self.y + 52.0;
         if j.par.is_empty() {
             self.ops.push(tx(x0 + 26.0, ly + 4.0, self.t("No usage yet"), 12.0, 0.0, c(Base::Secondaire), Align::G));
@@ -865,6 +875,9 @@ impl<'a> Colonne<'a> {
         }
         self.accent(i);
         self.alertes(i);
+        let t = self.t("credentials_the secret store_title");
+        self.titre(&t);
+        self.groupe(vec![Rang::Info(self.t("credentials_the secret store"), String::new())]);
         self.groupe(vec![Rang::Bouton { id: L_PROV_OUVRIR + i as u16, titre: self.t("server_hidden"), sous: Some(self.t("server_settings_sub")), bouton: self.t("relay_open") }]);
     }
 }
@@ -1393,6 +1406,8 @@ mod tests {
             assert!(textes_vus.iter().any(|x| x == t), "{t} absent : {textes_vus:?}");
         }
         assert!(textes_vus.iter().any(|t| t.contains("Uses the global quota warning settings")));
+        assert!(textes_vus.iter().any(|t| t.contains("set-secret <host>/<stack> <KEY>")), "identifiants : commande the secret store affichée");
+        assert!(textes_vus.iter().any(|t| t == "Menu bar metric") && zones.contains(&Zone::Metrique(0, 1)), "métrique de barre");
         for k in 0..3 {
             assert!(zones.contains(&Zone::Alerte(0, 0, k)) && zones.contains(&Zone::Alerte(0, 1, k)));
         }
@@ -1440,6 +1455,11 @@ mod tests {
         assert!(zones.contains(&Zone::Jour(0)) && zones.contains(&Zone::Jour(1)));
         assert!(zones.contains(&Zone::JourMenu) && zones.contains(&Zone::JourNav(-1)) && zones.contains(&Zone::JourNav(1)));
         assert!(zones.contains(&Zone::Lien(L_ACTUALISER)));
+        assert!(!zones.contains(&Zone::JourRaz), "Clear seulement quand un jour est choisi");
+        let choisi = rendre(&base(&v, &ps, Some(0), Some(&t), max));
+        let zs: Vec<Zone> = (0..=4).flat_map(|k| rendre(&base(&v, &ps, Some(0), Some(&t), max * k as f64 / 4.0)).vue.zones.iter().map(|z| z.1).collect::<Vec<_>>()).collect();
+        let _ = choisi;
+        assert!(zs.contains(&Zone::JourRaz), "jour choisi : bouton Clear");
         // Le jour choisi change le détail affiché.
         let tout = |j| (0..=4).any(|k| { let r = rendre(&base(&v, &ps, Some(j), Some(&t), max * k as f64 / 4.0)); textes(&r).iter().any(|x| x == "Dec 1, 2026") });
         assert!(tout(0));

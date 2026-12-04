@@ -252,7 +252,7 @@ fn maj_vues() {
             let _ = &cfg;
             let (vue, fiche) = carte::contenu(&vis, d, sel, now, en_cours);
             let h = vue.h;
-            let cout = fiche.filter(|_| cfg.cout).map(|p| (carte::cout(p), carte::historique(Some(p), d)));
+            let cout = fiche.map(|p| (carte::cout(p), carte::historique(Some(p), d)));
             (vue, cout, h)
         }
         None => {
@@ -265,11 +265,12 @@ fn maj_vues() {
     if (h - h_avant).abs() > 0.01 {
         m1(it_corps, "setView:", v_corps); // le menu relit la hauteur de la vue
     }
-    match fiche_cout {
+    let (cout_visible, cout_sous_menu) = crate::effets::plan_cout(cfg.cout, cfg.cout_sous_menu, fiche_cout.is_some());
+    match fiche_cout.filter(|_| cout_visible) {
         Some((c, histo)) => {
             dessin::remplacer(v_cout, c);
             send!((), it_cout, "setHidden:", bool: false);
-            if cfg.cout_sous_menu {
+            if cout_sous_menu {
                 let sous = alloc_init("NSMenu");
                 ligne_vue(sous, histo);
                 m1(it_cout, "setSubmenu:", sous);
@@ -292,26 +293,12 @@ fn maj_vues() {
         }
     }
     let bouton = m0(item, "button");
-    let icone = carte::icone_teinte(icone, if v.bool("barre_couleur_fournisseur") { tint } else { None }, v.bool("barre_contraste"));
-    let colore = v.bool("barre_couleur_fournisseur") && tint.is_some();
+    let plan_b = crate::effets::plan_barre(&v, bande_barre.as_ref(), tint.is_some());
+    let icone = carte::icone_teinte(icone, if plan_b.colore { tint } else { None }, plan_b.contraste);
+    let colore = plan_b.colore && tint.is_some();
     m1(bouton, "setImage:", if colore { dessin::icone_barre_couleur(&icone) } else { dessin::icone_barre(&icone) });
     // Style « Icône et pourcentage » : la bande de jetons s'écrit à côté (ou à la place) de l'icône.
-    let mut position = 1; // NSImageOnly
-    let mut titre = String::new();
-    let mut couleur_rythme: Option<bool> = None;
-    if v.texte("barre_style") == "icone_pct" {
-        if let Some((avec_icone, texte, deficit)) = &bande_barre {
-            titre = texte.clone();
-            position = match (avec_icone, texte.is_empty()) {
-                (true, false) => 2, // NSImageLeft
-                (false, false) => 0, // NSNoImage
-                _ => 1,
-            };
-            if v.bool("barre_rythme_couleur") {
-                couleur_rythme = *deficit;
-            }
-        }
-    }
+    let (position, titre, couleur_rythme) = (plan_b.position, plan_b.titre.clone(), plan_b.couleur_rythme);
     send!((), bouton, "setImagePosition:", isize: position);
     match couleur_rythme {
         Some(deficit) if !titre.is_empty() => {
@@ -752,17 +739,10 @@ fn clic_choix(id: u16, zone: carte::R, vue: Id) {
 
 /// Notification système (`osascript`), hors du fil principal.
 fn notifier(n: &alertes::Notif, son: bool, alerte: bool) {
-    let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
-    let mut script = format!("display notification \"{}\" with title \"{}\"", esc(&n.texte), esc(&n.titre));
-    if son {
-        script.push_str(" sound name \"Glass\"");
-    }
-    let (titre, texte) = (n.titre.clone(), n.texte.clone());
+    let scripts = crate::effets::scripts_notification(n, son, alerte);
     std::thread::spawn(move || {
-        let _ = std::process::Command::new("osascript").args(["-e", &script]).output();
-        if alerte {
-            let a = format!("display dialog \"{}\" with title \"{}\" buttons {{\"OK\"}} default button 1 giving up after 12", esc(&texte), esc(&titre));
-            let _ = std::process::Command::new("osascript").args(["-e", &a]).output();
+        for s in scripts {
+            let _ = std::process::Command::new("osascript").args(["-e", &s]).output();
         }
     });
 }
@@ -970,7 +950,9 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
             return;
         }
         Zone::Jour(i) => {
-            ETAT.lock().unwrap().jour = Some(i as usize);
+            let n = tableau_courant().map(|t| t.jours.len()).unwrap_or(0);
+            let cur = ETAT.lock().unwrap().jour;
+            ETAT.lock().unwrap().jour = crate::effets::reduire_jour(cur, n, crate::effets::EvJour::Choisir(i as usize));
             redessiner_reglages();
             return;
         }
@@ -978,9 +960,16 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
             let t = tableau_courant();
             if let Some(t) = t {
                 let cur = ETAT.lock().unwrap().jour;
-                ETAT.lock().unwrap().jour = Some(crate::tableau::jour_voisin(cur, t.jours.len(), d as i64));
+                ETAT.lock().unwrap().jour = crate::effets::reduire_jour(cur, t.jours.len(), crate::effets::EvJour::Voisin(d as i64));
                 redessiner_reglages();
             }
+            return;
+        }
+        Zone::JourRaz => {
+            let n = tableau_courant().map(|t| t.jours.len()).unwrap_or(0);
+            let cur = ETAT.lock().unwrap().jour;
+            ETAT.lock().unwrap().jour = crate::effets::reduire_jour(cur, n, crate::effets::EvJour::Effacer);
+            redessiner_reglages();
             return;
         }
         Zone::JourMenu => {
@@ -1010,7 +999,7 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
         Zone::Lien(id) => {
             let i = id as usize;
             match id {
-                reglages::L_QUITTER => quitter_app(),
+                x if crate::effets::action_lien(x) == Some(crate::effets::ActionLien::Quitter) => quitter_app(),
                 reglages::L_SERVEUR => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres")),
                 reglages::L_AFFICHAGE => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres/affichage")),
                 reglages::L_FOURNISSEURS => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres/fournisseurs")),
@@ -1018,7 +1007,7 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
                 reglages::L_GITEA => ouvrir_url("https://github.com/Fguarien/grignote"),
                 reglages::L_ETAT => ouvrir_url(URL_ETAT),
                 reglages::L_CODEXBAR => ouvrir_url("https://github.com/Fguarien/CodexBar"),
-                reglages::L_ACTUALISER => rafraichir(),
+                x if crate::effets::action_lien(x) == Some(crate::effets::ActionLien::Actualiser) => rafraichir(),
                 reglages::L_COPIER_JSON => {
                     if let Some(j) = json_depenses() {
                         copier_texte(&j);
@@ -1047,7 +1036,7 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
                 x if (reglages::L_PROV_FEN_RAZ..reglages::L_PROV_FEN_RAZ + 100).contains(&x) => {
                     if let Some(prov) = provs().get((x - reglages::L_PROV_FEN_RAZ) as usize) {
                         let mut l = vals().liste("fenetres_masquees");
-                        l.retain(|e| !e.starts_with(&format!("{}|", prov.id)));
+                        reglages::raz_fenetres_masquees(&mut l, &prov.id);
                         liste_ecrire("fenetres_masquees", &l);
                     }
                 }
@@ -1168,10 +1157,11 @@ extern "C" fn menu_va_s_ouvrir(_: Id, _: Sel, _: Id) {
     crate::relais::journal("menu ouvert : sonde souris armée");
     let v = vals();
     ETAT.lock().unwrap().dernier_menu = maintenant();
-    if v.bool("rouvrir_apercu") {
+    let plan = crate::effets::plan_ouverture(&v);
+    if plan.apercu {
         send!((), defaults(), "setObject:forKey:", Id: nss("apercu"), Id: nss("fournisseur"));
     }
-    if v.bool("rafraichir_ouverture") {
+    if plan.rafraichir {
         rafraichir();
     }
 }
