@@ -94,6 +94,8 @@ usage{ fuseau, conservation_jours:365, aujourdhui:"YYYY-MM-DD",
   heatmap{ sur:365, jours_releves, total_jetons, jours[{jour,jetons}] },       # jour absent de la liste = non relevé (hachuré)
   echecs_releve{ nombre, liste[{id,nom,erreur}],                               # « Refresh failures: N » : carte en erreur sans aucune donnée
                  par_fournisseur[{id,nom,jours_en_erreur,en_cours,dernier_jour,dernier_message}] },  # compteur sur 365 j (jour = dernier instantané du jour en erreur)
+  credits_jour{ <id>:[{jour, service, credits, unite}] },                      # crédits consommés par jour et par service : OpenRouter seulement (usd_jour de chaque clé, compteur du jour UTC lu au dernier relevé du jour)
+  live{ <id>:[{t, jetons}] }, live_maj,                                        # 60 points d'1 min (t = epoch s de la minute), jetons prompt+completion, fournisseurs alimentés par LiteLLM + « litellm » (total) ; vide si le relevé live a plus de 5 min
   fenetres_historique{ <id>:{ jours[{jour, fenetres[{libelle,utilise_pct}]}],  # un point par jour (dernier instantané du jour), 365 j
                               points[{t,libelle,utilise_pct}] } },            # burndown intra-jour : points d'origine (t = epoch s) des 48 dernières heures, fenêtres vues par le Mac seulement
   soldes_historique{ <id>:[{jour, montant, devise}] } }                          # crédit prépayé par jour (OpenRouter, DeepSeek, Mistral…, Perplexity API)
@@ -116,6 +118,20 @@ horaire (déjà dit : `cb.hourly.absent`).
 Écriture sous le verrou de l'état ; échec journalisé, jamais bloquant pour le relais. Chemin : `GRIGNOTE_POSTE_HISTORIQUE`.
 Exposé dans `usage.fenetres_historique[id]` (`points` 48 h + `jours` complétés pour les jours que le relevé n'a pas), cartes visibles seulement.
 L'app Mac n'a rien à historiser : un seul endroit stocke, web et Mac lisent la même chose.
+
+### `?fuseau=<IANA>` (`/api/vue`, `/api/barre`)
+
+Défaut `Europe/Brussels`. Valeur hors table → **400** `{"error":"fuseau inconnu","pris_en_charge":[…]}` (table fermée d'une cinquantaine de fuseaux courants, heure d'été UE/US/Australie
+sud-est calculée à la main : l'image n'a pas de tzdata). Ce que ça recalcule : `aujourdhui`, les bornes de `7j/30j/90j/mois` (le « jour » courant et le 1er du mois du fuseau),
+le jour des points de `fenetres_historique`. `usage.fuseau` rend le fuseau demandé, `usage.fuseau_donnees` celui des données.
+**Ce que ça ne peut PAS recalculer** : les agrégats `jours[]` et `par_modele` par jour sont des totaux journaliers écrits par le relevé en jours Europe/Brussels (aucune source sous la journée pour les € ni pour les jetons
+hors `live`) ; ils ne sont pas redécoupés dans un autre fuseau. Pour un fuseau très décalé, la dernière journée d'un fuseau peut donc être partielle ou décalée d'un jour.
+
+### Courbe live (`usage.live`)
+
+`the collector live` (timer 1 min sur web-host) lit `LiteLLM_SpendLogs` par le rôle Postgres `grignote_live_ro` (SELECT par **colonnes** : startTime, model, model_group, custom_llm_provider, api_base,
+prompt_tokens, completion_tokens, total_tokens, spend, status — jamais `messages`/`response`) et écrit `live.json` à côté de `vue.json` ; le serveur le relit à chaque requête (fraîcheur ≤ 1 min + durée de la requête).
+Fournisseurs hors LiteLLM : pas de champ live.
 
 ## Routes
 
