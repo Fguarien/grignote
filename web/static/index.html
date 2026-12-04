@@ -259,8 +259,9 @@
   <a class="cb-brand" href="#/"><img src="/favicon.ico" alt="" width="22" height="22"><strong data-i18n="app.title">Grignote</strong></a>
   <span class="cb-top-sp"></span>
   <span data-session></span>
-  <button id="langbtn" class="cb-btn cb-btn-s" onclick="cycleLang()">EN</button>
-  <button id="themebtn" class="cb-btn cb-btn-s" onclick="cycleTheme()">Auto</button>
+  <button id="prefbtn" class="cb-btn cb-btn-s cb-pref" aria-label="Langue et thème" onclick="document.querySelector('.cb-top').classList.toggle('pref-open')">Aa</button>
+  <span class="cb-prefs"><button id="langbtn" class="cb-btn cb-btn-s" onclick="cycleLang()">EN</button>
+  <button id="themebtn" class="cb-btn cb-btn-s" onclick="cycleTheme()">Auto</button></span>
 </header>
 <div id="app"><p class="cb-note cb-center" data-i18n="cb.loading">Chargement…</p></div>
 <!-- Le pied de page légal est ajouté ici par cmp-config.js (footer: true). -->

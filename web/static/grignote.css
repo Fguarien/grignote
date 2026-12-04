@@ -370,3 +370,23 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
   .cb-switch { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
   .cb-switch.fin { -webkit-mask-image: none; mask-image: none; }
 }
+
+.cb-pref { display: none; }
+@media (max-width: 600px) {
+  /* le bandeau d'onglets doit rester collé : .cb-menu ne crée plus de conteneur, le sticky vit dans toute la fenêtre */
+  .cb-window { background: var(--cb-menu); overflow-anchor: none; }
+  .cb-menu { display: contents; }
+  .cb-switch { position: -webkit-sticky; position: sticky; top: 0; z-index: 30; }
+  .cb-card, .cb-dash { scroll-margin-top: 90px; }
+  [data-session] { display: none; }
+  .cb-top { flex-wrap: nowrap; position: relative; }
+  .cb-pref { display: inline-flex; justify-content: center; min-width: 44px; }
+  .cb-prefs { display: none; position: absolute; right: max(14px, env(safe-area-inset-right)); top: 100%; z-index: 40; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px; background: var(--cb-menu); box-shadow: var(--cb-shadow); }
+  .pref-open .cb-prefs { display: flex; }
+  .cb-dash-mob { margin: 0 0 6px; gap: 8px; padding: 0 max(12px, env(safe-area-inset-left)); }
+  .cb-plist { display: flex; flex-direction: column; }
+  .cb-pitem { padding: 8px 0; border-top: .5px solid var(--cb-sep); }
+  .cb-pitem:first-child { border-top: 0; }
+  .cb-phead { display: flex; justify-content: space-between; font-size: 16px; }
+  .cb-pitem .cb-note { font-size: 13px; margin-top: 2px; }
+}
