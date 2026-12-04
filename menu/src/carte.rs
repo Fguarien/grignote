@@ -112,6 +112,17 @@ pub struct Budget {
     pub limite: f64,
     pub utilise: f64,
 }
+/// Passerelle LiteLLM : trafic par période et principaux modèles. Déjà comptée dans les
+/// fournisseurs : jamais ajoutée au total général.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Passerelle {
+    pub inclus: bool,
+    /// (période, €, requêtes, échecs, jetons)
+    pub trafic: Vec<(String, f64, f64, f64, f64)>,
+    /// (modèle, €, requêtes, échecs)
+    pub modeles: Vec<(String, f64, f64, f64)>,
+}
+
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Fournisseur {
     pub id: String,
@@ -134,6 +145,11 @@ pub struct Fournisseur {
     pub jetons_jour: Option<f64>,
     pub jetons_30j: Option<f64>,
     pub erreur: Option<String>,
+    /// `solde.texte` (CodexBar : la ligne de solde sous la barre).
+    pub solde: Option<String>,
+    pub passerelle: Option<Passerelle>,
+    /// Lignes de détail : (libellé, valeur).
+    pub lignes: Vec<(String, String)>,
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Donnees {
@@ -148,6 +164,39 @@ pub struct Donnees {
 
 /// (jour ISO, total €, € par fournisseur)
 pub type Jour = (String, f64, Vec<(String, f64)>);
+
+fn passerelle(v: &Value) -> Option<Passerelle> {
+    v.as_object()?;
+    let mut trafic: Vec<(String, f64, f64, f64, f64)> = v["trafic"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(k, t)| (k.clone(), f(&t["eur"]).unwrap_or(0.0), f(&t["requetes"]).unwrap_or(0.0), f(&t["echecs"]).unwrap_or(0.0), f(&t["jetons"]).unwrap_or(0.0)))
+        .collect();
+    let rang = |k: &str| ["aujourdhui", "recent", "7j", "mois", "30j"].iter().position(|x| *x == k).unwrap_or(9);
+    trafic.sort_by_key(|t| rang(&t.0));
+    let mut modeles: Vec<(String, f64, f64, f64)> = v["modeles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| Some((texte(&m["modele"])?, f(&m["eur"]).unwrap_or(0.0), f(&m["requetes"]).unwrap_or(0.0), f(&m["echecs"]).unwrap_or(0.0))))
+        .collect();
+    modeles.sort_by(|a, b| b.1.total_cmp(&a.1));
+    Some(Passerelle { inclus: v["inclus_dans_fournisseurs"].as_bool().unwrap_or(true), trafic, modeles })
+}
+
+/// Entier groupé par milliers (« 254 406 »).
+pub fn entier(n: f64) -> String {
+    let t = (n.round() as i64).to_string();
+    let mut s = String::new();
+    for (i, ch) in t.chars().enumerate() {
+        if i > 0 && (t.len() - i).is_multiple_of(3) {
+            s.push('\u{a0}');
+        }
+        s.push(ch);
+    }
+    s
+}
 
 /// `depenses["30j"]` de /api/barre : la vue « Usage & Spend » de CodexBar.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -252,6 +301,9 @@ pub fn analyser(v: &Value) -> Donnees {
             jetons_jour: f(&p["jetons"]["aujourdhui"]),
             jetons_30j: f(&p["jetons"]["30j"]),
             erreur: texte(&p["erreur"]),
+            solde: texte(&p["solde"]["texte"]),
+            passerelle: passerelle(&p["passerelle"]),
+            lignes: p["lignes"].as_array().into_iter().flatten().filter_map(|l| Some((texte(&l["libelle"])?, texte(&l["valeur"])?))).collect(),
         });
     }
     for c in v["categories"].as_array().into_iter().flatten() {
@@ -552,7 +604,7 @@ pub fn synthese(d: &Donnees) -> Synthese {
             estimes: x.estimes,
         };
     }
-    let tous = &d.fournisseurs;
+    let tous: Vec<&Fournisseur> = d.fournisseurs.iter().filter(|p| p.passerelle.is_none()).collect();
     let avec = tous.iter().filter(|p| p.j30 > 0.0).count();
     let erreurs = tous.iter().filter(|p| p.erreur.is_some() && p.j30 <= 0.0).count();
     Synthese {
@@ -601,7 +653,7 @@ pub fn apercu(d: &Donnees) -> Vue {
 
 /// Fournisseur le plus dépensier sur 30 j (carte montrée sous l'Aperçu).
 pub fn plus_depensier<'a>(v: &[&'a Fournisseur]) -> Option<&'a Fournisseur> {
-    v.iter().copied().max_by(|a, b| a.j30.total_cmp(&b.j30))
+    v.iter().copied().filter(|p| p.passerelle.is_none()).max_by(|a, b| a.j30.total_cmp(&b.j30))
 }
 
 const MOIS: [&str; 12] = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -735,6 +787,37 @@ pub fn carte(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool) -> Vue
         }
         section = true;
     }
+    if let Some(sd) = p.solde.as_deref().filter(|t| Some(*t) != p.plan.as_deref()) {
+        y += if section { 19.0 } else { 26.0 };
+        pl.ops.push(texte_op(PAD, y, sd, 11.0, 0.0, c(Base::Label), Align::G));
+        section = true;
+    }
+    for (l, v) in &p.lignes {
+        y += if section { 19.0 } else { 26.0 };
+        pl.ops.push(texte_op(PAD, y, l, 11.0, 0.0, c(Base::Label), Align::G));
+        pl.ops.push(texte_op(LARGEUR - PAD, y, v, 11.0, 0.0, c(Base::Secondaire), Align::D));
+        section = true;
+    }
+    if let Some(g) = &p.passerelle {
+        y += if section { 34.0 } else { 40.0 };
+        pl.ops.push(texte_op(PAD, y, "Passerelle", 13.0, 0.3, c(Base::Label), Align::G));
+        let noms = [("aujourdhui", "Aujourd'hui"), ("30j", "30 derniers jours")];
+        for (k, nom) in noms {
+            if let Some(t) = g.trafic.iter().find(|t| t.0 == k) {
+                y += 19.0;
+                pl.ops.push(texte_op(PAD, y, format!("{nom} : {} · {} requêtes", eur(t.1), entier(t.2)), 11.0, 0.0, c(Base::Label), Align::G));
+            }
+        }
+        if let Some(t) = g.trafic.iter().find(|t| t.0 == "30j") {
+            y += 19.0;
+            pl.ops.push(texte_op(PAD, y, format!("{} échecs · {} jetons (30 j)", entier(t.3), jetons(t.4)), 11.0, 0.0, c(Base::Label), Align::G));
+        }
+        if g.inclus {
+            y += 17.0;
+            pl.ops.push(texte_op(PAD, y, "Inclus dans les fournisseurs, hors total général", 10.0, 0.0, c(Base::Secondaire), Align::G));
+        }
+        section = true;
+    }
     pl.y = y;
     pl.apres_ligne = false;
     if let Some(b) = &p.budget {
@@ -782,6 +865,23 @@ pub fn cout(p: &Fournisseur) -> Vue {
 }
 
 
+/// Sous-menu Coût de la passerelle : principaux modèles sur 30 jours.
+pub fn modeles_passerelle(g: &Passerelle) -> Vue {
+    let mut ops = vec![texte_op(PAD, 19.0, "Principaux modèles · 30 j", 13.0, 0.3, c(Base::Label), Align::G)];
+    let mut y = 19.0;
+    for (nom, e, req, ech) in g.modeles.iter().take(8) {
+        y += 21.0;
+        ops.push(texte_op(PAD, y, nom, 11.0, 0.0, c(Base::Label), Align::G));
+        let fin = if *ech > 0.0 { format!("{} · {} req. · {} éch.", eur(*e), entier(*req), entier(*ech)) } else { format!("{} · {} req.", eur(*e), entier(*req)) };
+        ops.push(texte_op(LARGEUR - PAD, y, fin, 10.0, 0.0, c(Base::Secondaire), Align::D));
+    }
+    if g.modeles.is_empty() {
+        y += 21.0;
+        ops.push(texte_op(PAD, y, "Aucune donnée", 11.0, 0.0, c(Base::Secondaire), Align::G));
+    }
+    Vue { h: y + 16.0, ops, zones: vec![] }
+}
+
 /// « 2026-11-05 » → « 5 nov. ».
 pub fn jour_court(iso: &str) -> String {
     let (m, j) = (iso.get(5..7).and_then(|x| x.parse::<usize>().ok()), iso.get(8..10).and_then(|x| x.parse::<u32>().ok()));
@@ -803,6 +903,9 @@ pub fn echelle(max: f64) -> f64 {
 /// Sous-menu du chevron « Coût » (CodexBar : `CostHistoryChartMenuView`) : histogramme des
 /// 30 derniers jours, par jour, du fournisseur (ou de tous pour l'Aperçu), avec graduations.
 pub fn historique(p: Option<&Fournisseur>, d: &Donnees) -> Vue {
+    if let Some(g) = p.and_then(|p| p.passerelle.as_ref()) {
+        return modeles_passerelle(g);
+    }
     let titre = match p {
         Some(p) => format!("Historique des coûts · {}", p.nom),
         None => "Historique des coûts".to_string(),
@@ -1069,6 +1172,36 @@ mod tests {
         assert_eq!(echelle(4.0), 5.0);
         assert_eq!(echelle(23.0), 25.0);
         assert_eq!(echelle(26.0), 50.0);
+    }
+
+    #[test]
+    fn solde_passerelle_et_exclusion() {
+        let mut v = exemple();
+        v["fournisseurs"][0]["solde"] = json!({"texte": "Balance: $5.46", "montant": 5.46, "devise": "USD"});
+        v["fournisseurs"][0]["plan"] = json!("Balance: $5.46");
+        v["fournisseurs"][1]["solde"] = json!({"texte": "$1.00 (Paid: $1.00 / Granted: $0.00)"});
+        v["fournisseurs"][1]["passerelle"] = json!({"inclus_dans_fournisseurs": true,
+            "trafic": {"30j": {"eur": 249.57, "requetes": 857132, "echecs": 29821, "jetons": 3154020797.0}, "aujourdhui": {"eur": 11.07, "requetes": 254406, "echecs": 483, "jetons": 5.0}},
+            "modeles": [{"modele": "petit", "eur": 1.0, "requetes": 2, "echecs": 0}, {"modele": "gros", "eur": 108.95, "requetes": 81962, "echecs": 19282}]});
+        v["fournisseurs"][1]["lignes"] = json!([{"libelle": "Personal spend", "valeur": "$0.0019"}]);
+        let d = analyser(&v);
+        let t = |vue: &Vue| -> Vec<String> { vue.ops.iter().filter_map(|o| if let Op::Texte { t, .. } = o { Some(t.clone()) } else { None }).collect() };
+        // Solde identique au plan : affiché une seule fois (côté plan).
+        let a = t(&carte(&d.fournisseurs[0], &d, 0, false));
+        assert_eq!(a.iter().filter(|x| x.contains("Balance: $5.46")).count(), 1);
+        let b = t(&carte(&d.fournisseurs[1], &d, 0, false));
+        assert!(b.iter().any(|x| x.starts_with("$1.00 (Paid")), "{b:?}");
+        assert!(b.contains(&"Personal spend".to_string()));
+        assert!(b.iter().any(|x| x.starts_with("Aujourd'hui : 11,07") && x.contains("254\u{a0}406 requêtes")), "{b:?}");
+        assert!(b.iter().any(|x| x.starts_with("29\u{a0}821 échecs")), "{b:?}");
+        assert!(b.iter().any(|x| x.contains("hors total général")));
+        // Sous-menu : modèles triés par dépense.
+        let m = t(&historique(Some(&d.fournisseurs[1]), &d));
+        assert_eq!(m[1], "gros");
+        // Exclue du plus dépensier.
+        let vis = visibles(&d);
+        assert_ne!(plus_depensier(&vis).map(|p| p.id.as_str()), Some(d.fournisseurs[1].id.as_str()));
+        assert_eq!(entier(1234567.0), "1\u{a0}234\u{a0}567");
     }
 
     #[test]

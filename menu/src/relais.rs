@@ -89,11 +89,13 @@ pub struct Releve {
     pub lignes: Vec<(String, String, Option<String>)>,
     /// Texte d'erreur quand le fournisseur répond en erreur.
     pub erreur: Option<String>,
+    /// Solde prépayé (`providerCost.balance`, hors Claude) : (montant, devise).
+    pub solde: Option<(f64, String)>,
 }
 
 /// Fournisseurs relayés (CodexBar du Mac les lit, le serveur non).
 /// OpenCode retiré (décision de Fred, 2026-12-04 : réservé aux agents).
-pub const FOURNISSEURS: [(&str, &str); 5] = [("claude", "Claude"), ("grok", "Grok"), ("perplexity", "Perplexity"), ("kimi", "Kimi Code"), ("typesafe", "TypeSafe")];
+pub const FOURNISSEURS: [(&str, &str); 6] = [("claude", "Claude"), ("gemini", "Gemini"), ("grok", "Grok"), ("perplexity", "Perplexity"), ("kimi", "Kimi Code"), ("typesafe", "TypeSafe")];
 
 fn nom_connu(id: &str) -> Option<String> {
     FOURNISSEURS.iter().find(|f| f.0 == id).map(|f| f.1.to_string())
@@ -190,8 +192,9 @@ pub fn analyser_cli(brut: &str, maintenant_s: i64) -> Result<Vec<Releve>, String
             }
         }
         let c = &u["providerCost"];
+        let solde = c["balance"].as_f64().filter(|_| id != "claude").map(|b| (b, c["currencyCode"].as_str().unwrap_or("USD").to_string()));
         let cout = c["used"].as_f64().zip(c["limit"].as_f64()).map(|(x, l)| (x, l, c["currencyCode"].as_str().unwrap_or("EUR").to_string(), c["period"].as_str().unwrap_or("").to_string()));
-        sortie.push(Releve { id: id.to_string(), nom: nom_connu(id), compte, plan, usage: Usage { fenetres, credits }, cout, lignes, erreur: None });
+        sortie.push(Releve { id: id.to_string(), nom: nom_connu(id), compte, plan, usage: Usage { fenetres, credits }, cout, lignes, erreur: None, solde });
     }
     Ok(sortie)
 }
@@ -235,6 +238,9 @@ pub fn corps(maj_s: i64, relevés: &[Releve]) -> Value {
             }
             if let Some(e) = &r.erreur {
                 f["erreur"] = json!(e);
+            }
+            if let Some((m, dev)) = &r.solde {
+                f["solde"] = json!({"texte": format!("Balance: {m:.2} {dev}"), "montant": m, "devise": dev});
             }
             if let Some(c) = &r.compte {
                 f["compte"] = json!(c);
@@ -379,7 +385,7 @@ fn cycle_interne() -> Issue {
         let Ok((id, r)) = f.join() else { continue };
         match r.and_then(|b| analyser_cli(&b, t)) {
             Ok(mut v) => {
-                journal(&format!("{id} : {}", v.iter().map(|x| match &x.erreur { Some(_) => "erreur fournisseur".to_string(), None => format!("{} fenêtre(s)", x.usage.fenetres.len()) }).collect::<Vec<_>>().join(", ")));
+                journal(&format!("{id} : {}", v.iter().map(|x| match &x.erreur { Some(m) => format!("erreur fournisseur : {m}"), None => format!("{} fenêtre(s)", x.usage.fenetres.len()) }).collect::<Vec<_>>().join(", ")));
                 relevés.append(&mut v);
             }
             Err(e) => journal(&format!("{id} : {e}")),
@@ -514,6 +520,17 @@ mod tests {
         let r = analyser_cli(r#"[{"provider":"grok","usage":{"primary":{"usedPercent":10}}}]"#, 0).unwrap();
         assert_eq!(r[0].usage.fenetres[0].duree_min, 0);
         assert!(corps(0, &r)["fournisseurs"][0]["fenetres"][0].get("duree_min").is_none());
+    }
+
+    #[test]
+    fn solde_hors_claude() {
+        let j = r#"[{"provider":"kimi","usage":{"primary":{"usedPercent":1},"providerCost":{"used":0,"limit":0,"balance":4.5,"currencyCode":"USD"}}},
+                    {"provider":"claude","usage":{"primary":{"usedPercent":1},"providerCost":{"used":0,"limit":0,"balance":0,"currencyCode":"EUR"}}}]"#;
+        let r = analyser_cli(j, 0).unwrap();
+        let b = corps(0, &r);
+        assert_eq!(b["fournisseurs"][0]["solde"]["montant"], 4.5);
+        assert_eq!(b["fournisseurs"][0]["solde"]["devise"], "USD");
+        assert!(b["fournisseurs"][1].get("solde").is_none(), "pas de solde pour Claude");
     }
 
     #[test]
