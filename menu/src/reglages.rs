@@ -84,6 +84,11 @@ const O_PCT: &[(&str, &str)] = &[("5", k("5 %")), ("10", k("10 %")), ("15", k("1
 const O_JOURS: &[(&str, &str)] = &[("7", k("7 days")), ("14", k("14 days")), ("30", k("30 days"))];
 const O_PERIODE: &[(&str, &str)] = &[("7j", k("7d")), ("30j", k("30d")), ("mois", k("Month to date"))];
 const O_VENTIL: &[(&str, &str)] = &[("fournisseurs", k("Providers")), ("modeles", k("Models"))];
+const O_TAILLE: &[(&str, &str)] = &[("petite", k("menu_bar_layout_size_small")), ("normale", k("menu_bar_layout_size_regular")), ("grande", k("menu_bar_layout_size_large"))];
+const O_ESPACE: &[(&str, &str)] = &[("serre", k("menu_bar_layout_gap_tight")), ("normal", k("menu_bar_layout_gap_regular"))];
+const O_JOURS_OUVRES: &[(&str, &str)] = &[("auto", k("Automatic")), ("4", k("4 days")), ("5", k("5 days")), ("7", k("7 days"))];
+const O_TICKS: &[(&str, &str)] = &[("hidden", k("workday_tick_appearance_hidden")), ("subtle", k("workday_tick_appearance_subtle")), ("high", k("workday_tick_appearance_high_contrast"))];
+const O_CONFETTIS: &[(&str, &str)] = &[("off", k("confetti_option_off")), ("session", k("confetti_option_session")), ("weekly", k("confetti_option_weekly")), ("both", k("confetti_option_both"))];
 const O_VUE_ACT: &[(&str, &str)] = &[("jour", k("Daily")), ("semaine", k("Weekly")), ("cumul", k("Cumulative"))];
 const O_COUT: &[(&str, &str)] = &[("les_deux", k("cost_summary_style_both")), ("ligne", k("cost_summary_style_inline")), ("sous_menu", k("cost_summary_style_submenu"))];
 
@@ -134,6 +139,15 @@ pub const DEFS: &[Def] = &[
     b("notif_texte", k("quota_warning_onscreen_alert"), None, false),
     // 40 Usage et dépenses
     ch("activite_vue", k("Activity view"), None, O_VUE_ACT, "jour"),
+    ch("jours_ouvres", k("weekly_progress_work_days_title"), Some(k("weekly_progress_work_days_subtitle")), O_JOURS_OUVRES, "auto"),
+    ch("ticks_jours", k("workday_tick_appearance_title"), Some(k("workday_tick_appearance_subtitle")), O_TICKS, "subtle"),
+    b("liens_changelog", k("show_provider_changelog_links_title"), Some(k("show_provider_changelog_links_subtitle")), false),
+    ch("confettis", k("confetti_on_reset_title"), Some(k("confetti_on_reset_subtitle")), O_CONFETTIS, "off"),
+    b("surprise_me", k("surprise_me_title"), Some(k("surprise_me_subtitle")), false),
+    ch("barre_taille", k("menu_bar_layout_size"), None, O_TAILLE, "normale"),
+    ch("barre_espace", k("menu_bar_layout_gap"), None, O_ESPACE, "normal"),
+    b("barre_chiffres_mono", k("menu_bar_layout_monospaced_digits"), None, false),
+    b("barre_libelles", k("menu_bar_layout_show_window_labels"), None, false),
     ch("depenses_periode", k("Time range"), None, O_PERIODE, "30j"),
     ch("depenses_ventilation", k("Usage & Spend"), None, O_VENTIL, "fournisseurs"),
     // 41 Avancé
@@ -401,10 +415,17 @@ pub struct ContexteBande {
     pub cout_fenetre: f64,
     /// Fenêtre choisie pour ce fournisseur (Réglages › Métrique de la barre) ; `None` = automatique.
     pub metrique: Option<usize>,
+    /// Étiquettes de fenêtre devant les pourcentages (« S 76 % ») et espacement serré entre valeurs.
+    pub libelles: bool,
+    pub serre: bool,
+    pub fr: bool,
 }
 fn signe(x: f64, deficit: bool) -> String {
     let x = if deficit { x } else { -x };
     format!("{}{}%", if x >= 0.0 { "+" } else { "-" }, x.abs().round() as i64)
+}
+fn etiquette(cx: &ContexteBande, lettre: char, valeur: String) -> String {
+    if cx.libelles { format!("{lettre} {valeur}") } else { valeur }
 }
 /// Texte d'un jeton pour un fournisseur ; `None` = rien à afficher (jeton ignoré).
 pub fn texte_jeton(jeton: &str, p: &Fournisseur, cx: &ContexteBande) -> Option<String> {
@@ -417,8 +438,8 @@ pub fn texte_jeton(jeton: &str, p: &Fournisseur, cx: &ContexteBande) -> Option<S
     Some(match jeton {
         "nom" => p.nom.clone(),
         "compte" => p.compte.clone()?,
-        "session_pct" => pct(fen(0)?.utilise),
-        "hebdo_pct" => pct(fen(1)?.utilise),
+        "session_pct" => etiquette(cx, 'S', pct(fen(0)?.utilise)),
+        "hebdo_pct" => etiquette(cx, if cx.fr { 'H' } else { 'W' }, pct(fen(1)?.utilise)),
         "depense_pct" => pct(budget.map(|b| b.utilise / b.limite * 100.0)?),
         "auto_pct" => pct(auto()?),
         "barre_usage" => {
@@ -461,7 +482,7 @@ pub fn bande_texte(jetons: &[String], p: &Fournisseur, cx: &ContexteBande) -> (b
         let sep = matches!(m.as_str(), "·" | "|" | "/" | "-" | "•" | " ");
         let prec_sep = i > 0 && matches!(morceaux[i - 1].as_str(), "·" | "|" | "/" | "-" | "•" | " ");
         if i > 0 && !sep && !prec_sep {
-            out.push(' ');
+            out.push(if cx.serre { '\u{2009}' } else { ' ' });
         }
         if sep && m != " " {
             out.push(' ');
@@ -780,6 +801,17 @@ mod tests {
     }
 
     #[test]
+    fn libelles_et_espacement_de_la_bande() {
+        let fen = |l: &str, u: f64| crate::carte::Fenetre { libelle: l.into(), utilise: u, remise: None, duree_s: None, attendu: None, ecart: None, tient: None, epuise_s: None };
+        let p = Fournisseur { id: "claude".into(), nom: "Claude".into(), fenetres: vec![fen("Session", 24.0), fen("Weekly", 40.0)], ..Default::default() };
+        let jetons: Vec<String> = vec!["session_pct".into(), "hebdo_pct".into()];
+        let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 0, cout_fenetre: 0.0, metrique: None, libelles: false, serre: false, fr: false };
+        assert_eq!(bande_texte(&jetons, &p, &cx).1, "76% 60%");
+        assert_eq!(bande_texte(&jetons, &p, &ContexteBande { libelles: true, ..cx }).1, "S 76% W 60%", "étiquettes de fenêtre");
+        assert_eq!(bande_texte(&jetons, &p, &ContexteBande { libelles: true, fr: true, ..cx }).1, "S 76% H 60%");
+        assert_eq!(bande_texte(&jetons, &p, &ContexteBande { serre: true, ..cx }).1, "76%\u{2009}60%", "espacement serré");
+    }
+    #[test]
     fn bande_par_defaut_edition_et_texte() {
         let mut m = magasin();
         let v = Valeurs::charge(&m);
@@ -800,7 +832,7 @@ mod tests {
         assert_eq!(b.len(), 12);
         // Texte : « 76 % restant » + signe de rythme selon la convention choisie.
         let p = fourn();
-        let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 10_000, cout_fenetre: 12.0, metrique: None };
+        let cx = ContexteBande { utilise: false, rythme_signe_deficit: true, now: 10_000, cout_fenetre: 12.0, metrique: None, libelles: false, serre: false, fr: false };
         let j = |l: &[&str]| bande_texte(&l.iter().map(|s| s.to_string()).collect::<Vec<_>>(), &p, &cx);
         assert_eq!(j(&["icone", "auto_pct"]), (true, "76%".into()));
         assert_eq!(j(&["auto_pct", "sep_barre", "hebdo_pct"]), (false, "76% | 40%".into()));

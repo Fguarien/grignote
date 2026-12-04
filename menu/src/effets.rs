@@ -41,10 +41,13 @@ pub struct PlanBarre {
     /// Icône teintée aux couleurs du fournisseur.
     pub colore: bool,
     pub contraste: bool,
+    /// Corps du titre (petite 11, normale 13, grande 15) et chiffres à chasse fixe.
+    pub taille: f64,
+    pub chiffres_mono: bool,
 }
 /// `bande` = (icône dans la bande ?, texte, déficit ?) ; `teinte` = le fournisseur de l'icône a une couleur.
 pub fn plan_barre(v: &Valeurs, bande: Option<&(bool, String, Option<bool>)>, teinte: bool) -> PlanBarre {
-    let mut p = PlanBarre { position: 1, titre: String::new(), couleur_rythme: None, colore: v.bool("barre_couleur_fournisseur") && teinte, contraste: v.bool("barre_contraste") };
+    let mut p = PlanBarre { position: 1, titre: String::new(), couleur_rythme: None, colore: v.bool("barre_couleur_fournisseur") && teinte, contraste: v.bool("barre_contraste"), taille: match v.texte("barre_taille").as_str() { "petite" => 11.0, "grande" => 15.0, _ => 13.0 }, chiffres_mono: v.bool("barre_chiffres_mono") };
     if v.texte("barre_style") == "icone_pct" {
         if let Some((avec_icone, texte, deficit)) = bande {
             p.titre = texte.clone();
@@ -84,6 +87,16 @@ pub fn action_lien(id: u16) -> Option<ActionLien> {
 pub fn survolable(survol: bool, z: &crate::carte::Zone) -> bool {
     use crate::carte::Zone;
     survol && matches!(z, Zone::Fournisseur(_) | Zone::Apercu | Zone::Partager | Zone::Tableau)
+}
+
+/// « Surprise me » : l'icône de barre cligne parfois. Rend `Some(n)` = nombre de clignements à jouer
+/// au battement de la minute `minute` (aucun si désactivé, ~1 minute sur 4 sinon).
+pub fn surprise(actif: bool, minute: i64) -> Option<u8> {
+    if !actif {
+        return None;
+    }
+    let h = (minute as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 60; // 0..16
+    (h < 4).then_some(1 + (h % 2) as u8)
 }
 
 /// Jour choisi dans le graphique des dépenses.
@@ -160,6 +173,12 @@ mod tests {
         assert!(!plan_barre(&vals(&[("barre_contraste", "0")]), None, false).contraste);
     }
     #[test]
+    fn taille_et_chiffres_du_titre() {
+        let t = |p: &[(&str, &str)]| plan_barre(&vals(p), None, false);
+        assert_eq!((t(&[]).taille, t(&[("barre_taille", "petite")]).taille, t(&[("barre_taille", "grande")]).taille), (13.0, 11.0, 15.0));
+        assert!(!t(&[]).chiffres_mono && t(&[("barre_chiffres_mono", "1")]).chiffres_mono);
+    }
+    #[test]
     fn ligne_cout_selon_suivi_et_style() {
         assert_eq!(plan_cout(true, true, true), (true, true));
         assert_eq!(plan_cout(true, false, true), (true, false), "style en ligne : pas de sous-menu");
@@ -181,6 +200,14 @@ mod tests {
         let z = Zone::Apercu;
         assert!(survolable(true, &z) && !survolable(false, &z));
         assert!(!survolable(true, &Zone::Option(0, 0)), "seules les cartes s'allument");
+    }
+    #[test]
+    fn surprise_cligne_parfois() {
+        assert!((0..500).all(|m| surprise(false, m).is_none()), "désactivé : jamais");
+        let n = (0..400).filter(|m| surprise(true, *m).is_some()).count();
+        assert!((60..140).contains(&n), "environ une minute sur quatre : {n}");
+        assert!((0..400).filter_map(|m| surprise(true, m)).all(|c| (1..=2).contains(&c)));
+        assert_eq!(surprise(true, 123), surprise(true, 123), "déterministe");
     }
     #[test]
     fn jour_choisi_navigue_et_s_efface() {

@@ -594,7 +594,7 @@ impl<'a> Colonne<'a> {
     fn notifications(&mut self) {
         let t = self.t("section_alerts");
         self.titre(&t);
-        let mut rangs: Vec<Rang> = ["notif_identifiants", "notif_epuise", "notif_seuils", "notif_rythme", "notif_remise", "notif_credits", "notif_avant_remise"].iter().map(|c| Rang::Reglage(id_de(c) as usize)).collect();
+        let mut rangs: Vec<Rang> = ["notif_identifiants", "notif_epuise", "notif_seuils", "notif_rythme", "notif_remise", "notif_credits", "notif_avant_remise", "confettis"].iter().map(|c| Rang::Reglage(id_de(c) as usize)).collect();
         rangs.push(Rang::Bouton { id: L_ESSAI_NOTIF, titre: self.t("notif_test_title"), sous: Some(self.t("notif_test_subtitle")), bouton: self.t("notif_test_button") });
         self.groupe(rangs);
         let t = self.t("quota_warnings_title");
@@ -629,7 +629,7 @@ impl<'a> Colonne<'a> {
     fn barre(&mut self) {
         let t = self.t("section_icon");
         self.titre(&t);
-        let rangs = ["barre_style", "barre_contraste", "barre_rythme_couleur", "signe_rythme", "barre_couleur_fournisseur", "icone_utilise"].iter().map(|c| Rang::Reglage(id_de(c) as usize)).collect();
+        let rangs = ["barre_style", "barre_contraste", "barre_rythme_couleur", "signe_rythme", "barre_couleur_fournisseur", "icone_utilise", "surprise_me", "barre_taille", "barre_espace", "barre_chiffres_mono", "barre_libelles"].iter().map(|c| Rang::Reglage(id_de(c) as usize)).collect();
         self.groupe(rangs);
         let t = self.t("menu_bar_layout_title");
         self.titre(&t);
@@ -733,7 +733,7 @@ impl<'a> Colonne<'a> {
     fn menu(&mut self) {
         let t = self.t("section_usage");
         self.titre(&t);
-        let rangs = ["remplissage", "marqueurs_alerte", "afficher_rythme", "heures_remise", "survol_cartes"].iter().map(|c| Rang::Reglage(id_de(c) as usize)).collect();
+        let rangs = ["remplissage", "marqueurs_alerte", "afficher_rythme", "heures_remise", "survol_cartes", "jours_ouvres", "ticks_jours", "liens_changelog"].iter().map(|c| Rang::Reglage(id_de(c) as usize)).collect();
         self.groupe(rangs);
         let t = self.t("section_content");
         self.titre(&t);
