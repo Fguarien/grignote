@@ -1,0 +1,2 @@
+Hetzner, OVH, Infomaniak : simple-icons (CC0 1.0), https://github.com/simple-icons/simple-icons
+Autres ProviderIcon-*.svg : CodexBar (MIT, voir CODEXBAR-LICENSE-MIT.txt). Marques : propriété de leurs titulaires.
