@@ -277,3 +277,7 @@ button { font-family: inherit; }
 .g-p-sec .btn { font-weight: 400 !important; }
 .g-p-sep-champs .g-p-champ { width: 100%; box-sizing: border-box; }
 .g-p-regle { flex-direction: row; flex-wrap: wrap; align-items: center; }
+
+.cb-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 4px; }
+.cb-kv-v { display: flex; gap: 6px; align-items: baseline; }
+.cb-src { margin: 4px 0 0; font-size: 10px; opacity: .7; }

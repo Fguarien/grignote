@@ -89,6 +89,48 @@ pub fn valider(corps: &[u8]) -> Result<Value, String> {
         if let Some(r) = iso(f, "renouvellement")? {
             o.insert("renouvellement".into(), json!(r));
         }
+        // Contrat v2 (facultatif) : libellé, coût, lignes de détail, erreur.
+        if let Some(n) = texte(f, "nom", 60)?.filter(|n| !n.is_empty()) {
+            o.insert("nom".into(), json!(n));
+        }
+        if let Some(e) = texte(f, "erreur", 300)?.filter(|e| !e.is_empty()) {
+            o.insert("erreur".into(), json!(e));
+        }
+        if let Some(c) = f.get("cout").filter(|c| !c.is_null()) {
+            let utilise = nombre(c, "utilise", 0.0, 1e9)?.ok_or(format!("{id} : `cout.utilise` requis"))?;
+            let mut k = Map::new();
+            k.insert("utilise".into(), json!(utilise));
+            if let Some(l) = nombre(c, "limite", 0.0, 1e9)? {
+                k.insert("limite".into(), json!(l));
+            }
+            if let Some(d) = texte(c, "devise", 8)? {
+                k.insert("devise".into(), json!(d));
+            }
+            if let Some(d) = texte(c, "periode", 40)? {
+                k.insert("periode".into(), json!(d));
+            }
+            o.insert("cout".into(), Value::Object(k));
+        }
+        if let Some(ls) = f.get("lignes").filter(|l| !l.is_null()) {
+            let ls = ls.as_array().ok_or(format!("{id} : `lignes` : tableau attendu"))?;
+            if ls.len() > 20 {
+                return Err(format!("{id} : 20 lignes au plus"));
+            }
+            let mut sortie_l = Vec::new();
+            for l in ls {
+                let libelle = texte(l, "libelle", 80)?.ok_or(format!("{id} : ligne sans `libelle`"))?;
+                let mut k = Map::new();
+                k.insert("libelle".into(), json!(libelle));
+                if let Some(v) = texte(l, "valeur", 120)? {
+                    k.insert("valeur".into(), json!(v));
+                }
+                if let Some(s) = texte(l, "secondaire", 120)? {
+                    k.insert("secondaire".into(), json!(s));
+                }
+                sortie_l.push(Value::Object(k));
+            }
+            o.insert("lignes".into(), json!(sortie_l));
+        }
         if let Some(c) = f.get("credits_remise").filter(|c| !c.is_null()) {
             let dispo = nombre(c, "disponibles", 0.0, 1000.0)?.ok_or(format!("{id} : `credits_remise.disponibles` requis"))?;
             let delais = c.get("delais").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[]);
@@ -130,31 +172,80 @@ pub fn fusionner(vue: &mut Value, poste: &Value, maintenant: i64) {
     let source = poste.get("source").cloned().unwrap_or(Value::Null);
     let Some(entrees) = poste.get("fournisseurs").and_then(|x| x.as_array()) else { return };
     let Some(cats) = vue.get_mut("categories").and_then(|x| x.as_array_mut()) else { return };
-    for c in cats {
-        let Some(fs) = c.get_mut("fournisseurs").and_then(|x| x.as_array_mut()) else { continue };
-        for f in fs {
-            let id = f.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
-            let Some(e) = entrees.iter().find(|e| e.get("id").and_then(|x| x.as_str()) == Some(id.as_str())) else { continue };
-            for k in ["compte", "plan", "renouvellement", "credits_remise"] {
-                if let Some(x) = e.get(k).filter(|x| !x.is_null()) {
-                    f[k] = x.clone();
-                }
+    for e in entrees {
+        let Some(id) = e.get("id").and_then(|x| x.as_str()) else { continue };
+        let mut trouve = false;
+        for c in cats.iter_mut() {
+            let Some(fs) = c.get_mut("fournisseurs").and_then(|x| x.as_array_mut()) else { continue };
+            for f in fs.iter_mut().filter(|f| f.get("id").and_then(|x| x.as_str()) == Some(id)) {
+                trouve = true;
+                appliquer_entree(f, e, false, &maj_txt, &source);
             }
-            let ws: Vec<Value> = e.get("fenetres").and_then(|x| x.as_array()).map(|a| a.iter().map(|w| {
-                let u = w.get("utilise_pct").and_then(|x| x.as_f64()).unwrap_or(0.0);
-                let mut o = w.clone();
-                o["restant_pct"] = json!(100.0 - u);
-                o["genre"] = json!("poste");
-                o
-            }).collect()).unwrap_or_default();
-            if !ws.is_empty() {
-                f["fenetres"] = json!(ws);
-                f["erreur"] = Value::Null;
+        }
+        if !trouve {
+            // Id absent du relevé serveur : la carte est créée (catégorie « frontier », ou la première ;
+            // les réglages la déplacent ensuite comme n'importe quelle carte).
+            let mut f = json!({"id": id, "nom": e.get("nom").cloned().unwrap_or_else(|| json!(id)),
+                "fenetres": [], "conso": {}, "etat": Value::Null, "erreur": Value::Null, "source": "mac"});
+            appliquer_entree(&mut f, e, true, &maj_txt, &source);
+            let i = cats.iter().position(|c| c.get("id").and_then(|x| x.as_str()) == Some("frontier")).unwrap_or(0);
+            if let Some(fs) = cats.get_mut(i).and_then(|c| c.get_mut("fournisseurs")).and_then(|x| x.as_array_mut()) {
+                fs.push(f);
             }
-            f["maj"] = maj_txt.clone();
-            f["poste"] = source.clone();
         }
     }
+}
+
+/// Dépose une entrée du poste sur une carte. Contrat v1 (compte, plan, fenêtres, crédits, renouvellement) :
+/// le poste remplace. Contrat v2 (nom, coût, lignes, erreur) : le serveur prime, le poste ne comble
+/// que les champs absents ; sur une carte créée par le poste il pose tout.
+fn appliquer_entree(f: &mut Value, e: &Value, creee: bool, maj: &Value, source: &Value) {
+    for k in ["compte", "plan", "renouvellement", "credits_remise"] {
+        if let Some(x) = e.get(k).filter(|x| !x.is_null()) {
+            f[k] = x.clone();
+        }
+    }
+    let ws: Vec<Value> = e.get("fenetres").and_then(|x| x.as_array()).map(|a| a.iter().map(|w| {
+        let u = w.get("utilise_pct").and_then(|x| x.as_f64()).unwrap_or(0.0);
+        let mut o = w.clone();
+        o["restant_pct"] = json!(100.0 - u);
+        o["genre"] = json!("poste");
+        o
+    }).collect()).unwrap_or_default();
+    let muette = f.get("fenetres").and_then(|x| x.as_array()).is_none_or(|a| a.is_empty()) && f.get("etat").is_none_or(|x| x.is_null());
+    if !ws.is_empty() {
+        f["fenetres"] = json!(ws);
+        f["erreur"] = Value::Null;
+    }
+    if creee || muette {
+        if let Some(x) = e.get("erreur").filter(|x| !x.is_null()).filter(|_| ws.is_empty()) {
+            f["erreur"] = x.clone();
+        }
+    }
+    if f.get("nom").is_none_or(|x| x.is_null()) {
+        if let Some(n) = e.get("nom") {
+            f["nom"] = n.clone();
+        }
+    }
+    for k in ["cout", "lignes"] {
+        if f.get(k).is_none_or(|x| x.is_null()) {
+            if let Some(x) = e.get(k).filter(|x| !x.is_null()) {
+                f[k] = x.clone();
+            }
+        }
+    }
+    // Un coût borné se lit comme un budget (« utilisé / limite »), si le serveur n'en a pas.
+    if f.get("etat").is_none_or(|x| x.is_null()) {
+        if let Some(c) = e.get("cout") {
+            if let (Some(u), Some(l)) = (c.get("utilise").and_then(|x| x.as_f64()), c.get("limite").and_then(|x| x.as_f64())) {
+                f["etat"] = json!({"utilise": u, "limite": l, "restant": l - u,
+                    "libelle": c.get("periode").cloned().unwrap_or(Value::Null), "source": "poste"});
+            }
+        }
+    }
+    f["maj"] = maj.clone();
+    f["poste"] = source.clone();
+    let _ = creee;
 }
 
 #[cfg(test)]
@@ -236,6 +327,50 @@ mod tests {
         let mut v2 = vue();
         fusionner(&mut v2, &doc, iso_en_secondes("2026-12-04T12:29:00Z").unwrap());
         assert_eq!(v2["categories"][0]["fournisseurs"][0]["plan"], "Max 20x");
+    }
+
+    fn corps_v2() -> Value {
+        valider(json!({"source": "mac-pro", "maj": MAJ, "fournisseurs": [
+            {"id": "perplexity", "nom": "Perplexity", "fenetres": [], "cout": {"utilise": 3.5, "limite": 50.0, "devise": "USD", "periode": "mois"},
+             "lignes": [{"libelle": "Crédits", "valeur": "46,50 $", "secondaire": "recharge auto"}]},
+            {"id": "kimi", "fenetres": [], "erreur": "cookie absent"},
+            {"id": "grok", "nom": "Autre nom", "fenetres": [], "erreur": "poste", "lignes": [{"libelle": "L", "valeur": "1"}]}]})
+            .to_string().as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn v2_cree_les_cartes_absentes_et_le_serveur_prime() {
+        let now = iso_en_secondes("2026-12-04T12:05:00Z").unwrap();
+        let mut v = vue();
+        fusionner(&mut v, &corps_v2(), now);
+        let fs = v["categories"][0]["fournisseurs"].as_array().unwrap();
+        let get = |id: &str| fs.iter().find(|f| f["id"] == id).unwrap().clone();
+        let p = get("perplexity");
+        assert_eq!(p["source"], "mac");
+        assert_eq!(p["nom"], "Perplexity");
+        assert_eq!(p["etat"]["limite"], 50.0);
+        assert_eq!(p["lignes"][0]["valeur"], "46,50 $");
+        assert_eq!(get("kimi")["nom"], "kimi");
+        assert_eq!(get("kimi")["erreur"], "cookie absent");
+        // carte serveur existante : nom du serveur gardé, lignes comblées, pas de « source »
+        let g = get("grok");
+        assert_eq!(g["nom"], "Grok");
+        assert_eq!(g["lignes"][0]["libelle"], "L");
+        assert!(g.get("source").is_none());
+        crate::codexbar::enrichir(&mut v, now);
+    }
+
+    #[test]
+    fn v2_validation() {
+        for mauvais in [
+            json!({"id": "x", "fenetres": [], "cout": {"limite": 3}}),
+            json!({"id": "x", "fenetres": [], "lignes": [{"valeur": "v"}]}),
+            json!({"id": "x", "fenetres": [], "lignes": "non"}),
+            json!({"id": "x", "fenetres": [], "erreur": 5}),
+        ] {
+            let c = json!({"source": "m", "maj": MAJ, "fournisseurs": [mauvais]});
+            assert!(valider(c.to_string().as_bytes()).is_err(), "{c}");
+        }
     }
 
     #[test]

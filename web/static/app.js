@@ -199,6 +199,16 @@
       ms.forEach(function (mt) { zone.appendChild(ligneMetrique(mt, tint)); });
       c.appendChild(zone);
     }
+    (f.lignes || []).forEach(function (l) {
+      var r = el('div', 'cb-kv');
+      r.appendChild(el('span', 'cb-note', lib(l.libelle)));
+      var d = el('span', 'cb-kv-v');
+      if (l.valeur) d.appendChild(el('span', 'cb-strong', lib(l.valeur)));
+      if (l.secondaire) d.appendChild(el('span', 'cb-note', lib(l.secondaire)));
+      r.appendChild(d);
+      c.appendChild(r);
+    });
+    if (f.source === 'mac') c.appendChild(el('p', 'cb-note cb-src', T('cb.src_mac')));
     if (f.renouvellement) c.appendChild(el('p', 'cb-note cb-renew', T('cb.renews', { d: dateLongue(f.renouvellement) })));
     if (f.credits_remise && f.credits_remise.disponibles) {
       var cr = el('div', 'cb-credits');
