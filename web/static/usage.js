@@ -123,6 +123,16 @@
       r.appendChild(el('span', null, f.nom + ' ' + G().eur(v.eur)));
       box.appendChild(r);
     });
+    var ms = (j.par_modele || []).filter(function (m) { return m.eur > 0 || m.jetons > 0 || m.requetes > 0; });
+    if (ms.length) {
+      box.appendChild(el('h4', 'cb-dday-models', T('cb.u.models_day')));
+      ms.slice(0, 20).forEach(function (m) {
+        var s = el('div', 'cb-subrow');
+        s.appendChild(el('span', 'cb-note', m.modele + (m.fournisseur ? ' · ' + m.fournisseur : '')));
+        s.appendChild(el('span', 'cb-note cb-mono', G().eur(m.eur) + (m.jetons ? ' · ' + sd(m.jetons) : '') + (m.requetes ? ' · ' + sd(m.requetes) + ' ' + T('cb.requests') : '')));
+        box.appendChild(s);
+      });
+    }
     return box;
   }
 
