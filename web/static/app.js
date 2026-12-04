@@ -38,6 +38,7 @@
   function loc() { return langue() === 'fr' ? 'fr-BE' : 'en-IE'; }
   function eur(v, approx) {
     if (v === null || v === undefined || isNaN(v)) return '—';
+    if (Math.abs(v) < 0.005) v = 0;   // jamais « -0,00 € »
     return (approx ? '~' : '') + new Intl.NumberFormat(loc(), { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
   }
   function eurCourt(v) {
@@ -71,6 +72,15 @@
     }
     if (!s || langue() !== 'en') return s;
     LIB_EN.forEach(function (r) { s = s.replace(r[0], r[1]); });
+    return s;
+  }
+  // Erreurs connues des sources : message lisible, texte brut en info-bulle / section Statut.
+  function erreurLisible(brut) {
+    if (!brut) return brut;
+    var s = String(brut).replace(/^\s*Provider plugin script failed:\s*/i, '');
+    if (/coding plan|不存在/i.test(s)) return T('cb.err.zai_plan');
+    if (/keychain|trousseau/i.test(s)) return T('cb.err.keychain');
+    if (ERREUR_SESSION.test(s)) return T('cb.err.session');
     return s;
   }
   function dateLongue(iso) {
@@ -200,7 +210,7 @@
     var l2 = el('div', 'cb-line2');
     var sous;
     if (rafraichit) sous = el('span', 'cb-note', T('cb.refreshing'));
-    else if (f.erreur && !(f.fenetres || []).length) sous = el('span', 'cb-note cb-err', f.erreur);
+    else if (f.erreur && !(f.fenetres || []).length) { sous = el('span', 'cb-note cb-err', erreurLisible(f.erreur)); sous.title = f.erreur; }
     else {
       var maj = f.maj || (vue && vue.maj);
       sous = el('span', 'cb-note', maj ? T('cb.updated', { t: ilYa(maj) }) : T('cb.updated_never'));
@@ -559,10 +569,11 @@
     h.appendChild(ctl);
     return h;
   }
-  function tuilesJetons(det) {
+  function tuilesJetons(det, masquerVides) {
     var g = el('div', 'cb-stats cb-stats2');
     [['cb.input', det && det.entree], ['cb.output', det && det.sortie], ['cb.cache_read', det && det.cache_lu],
       ['cb.cache_write', det && det.cache_ecrit], ['cb.reasoning', det && det.raisonnement]].forEach(function (x) {
+      if (masquerVides && !x[1]) return;   // mobile : entrées vides masquées, comme CodexBar
       g.appendChild(stat(T(x[0]), x[1] ? nombre(x[1]) : '—'));
     });
     return g;
@@ -626,9 +637,14 @@
 
   function dashboardFournisseur(f) {
     var box = el('div', 'cb-dash');
-    var h = entete(f.nom, [f.compte, f.plan].filter(Boolean).join(' · '), false);
-    box.appendChild(h);
     var c = f.conso || {};
+    if (mobile()) {
+      // Smartphone : le détail est dans la carte, en sections dépliables ; pas de 2e titre ni de 2e bloc de chiffres.
+      box.className = 'cb-dash cb-dash-mob';
+      var tj = tuilesJetons(f.jetons, true);
+      if (tj.children.length) { var cj = carteDash(T('cb.tracked_tokens'), true); cj.appendChild(tj); box.appendChild(cj); }
+    } else {
+    box.appendChild(entete(f.nom, [f.compte, f.plan].filter(Boolean).join(' · '), false));
     var c1 = carteDash();
     var g = el('div', 'cb-stats');
     g.appendChild(stat(T('cb.today'), eur((c.aujourdhui || {}).eur)));
@@ -637,13 +653,25 @@
     c1.appendChild(g);
     c1.appendChild(tuilesJetons(f.jetons));
     box.appendChild(c1);
+    }
 
     var c2 = carteDash(T('cb.per_period'), true);
-    var tab = el('table', 'cb-table');
+    var tab = el(mobile() ? 'div' : 'table', mobile() ? 'cb-plist' : 'cb-table');
     var tr = el('tr'); ['', T('cb.consumption')].concat(f.facture ? [T('cb.invoiced')] : []).concat([T('cb.tracked_tokens'), T('cb.requests')]).forEach(function (x) { tr.appendChild(el('th', null, x)); });
-    tab.appendChild(tr);
+    if (!mobile()) tab.appendChild(tr);
     [['aujourdhui', 'cb.today'], ['recent', 'cb.yesterday'], ['7j', 'cb.last7'], ['30j', 'cb.last30'], ['mois', 'cb.month']].forEach(function (p) {
       var x = c[p[0]]; if (!x) return;
+      if (mobile()) {
+        var it = el('div', 'cb-pitem');
+        var hd = el('div', 'cb-phead'); hd.appendChild(el('span', null, T(p[1]))); hd.appendChild(el('b', 'cb-mono', eur(x.eur))); it.appendChild(hd);
+        var det2 = [];
+        if (f.facture && f.facture[p[0]] !== undefined) det2.push(T('cb.invoiced') + ' ' + eur(f.facture[p[0]]));
+        if (x.jetons) det2.push(nombre(x.jetons) + ' ' + T('cb.tracked_tokens').toLowerCase());
+        if (x.requetes) det2.push(nombre(x.requetes) + ' ' + T('cb.requests'));
+        if (det2.length) it.appendChild(el('div', 'cb-note cb-mono', det2.join(' · ')));
+        tab.appendChild(it);
+        return;
+      }
       var r = el('tr'); r.appendChild(el('td', null, T(p[1])));
       r.appendChild(el('td', 'n', eur(x.eur)));
       if (f.facture) r.appendChild(el('td', 'n', f.facture[p[0]] !== undefined ? eur(f.facture[p[0]]) : '—'));
@@ -680,7 +708,7 @@
     }
     var c6 = carteDash(T('cb.status'), true);
     var rows = [[T('cb.account'), f.compte], [T('cb.plan'), f.plan], [T('cb.source'), (f.codexbar || {}).source || (f.etat || {}).source],
-      [T('cb.error'), f.erreur], [T('cb.status'), (f.codexbar || {}).statut ? JSON.stringify(f.codexbar.statut) : null]].filter(function (r) { return r[1]; });
+      [T('cb.error'), erreurLisible(f.erreur)], [T('cb.error_raw'), f.erreur && erreurLisible(f.erreur) !== f.erreur ? f.erreur : null], [T('cb.status'), (f.codexbar || {}).statut ? JSON.stringify(f.codexbar.statut) : null]].filter(function (r) { return r[1]; });
     if (!rows.length) c6.appendChild(el('p', 'cb-note', T('cb.no_data')));
     rows.forEach(function (r) { c6.appendChild(rang(null, null, r[0], null, String(r[1]), true)); });
     box.appendChild(c6);
@@ -706,7 +734,12 @@
     var f = route.sel === 'overview' ? null : fs.filter(function (x) { return x.id === route.sel; })[0];
     if (route.sel !== 'overview' && !f) { location.hash = '#/'; return; }
     var det = el('div', 'cb-detail');
-    det.appendChild(f ? dashboardFournisseur(f) : dashboardOverview());
+    var dash = f ? dashboardFournisseur(f) : dashboardOverview();
+    var pied0 = grille.querySelector('.cb-foot');
+    if (f && mobile() && pied0) {
+      var avant = pied0.previousElementSibling && pied0.previousElementSibling.tagName === 'HR' ? pied0.previousElementSibling : pied0;
+      avant.parentNode.insertBefore(dash, avant);
+    } else det.appendChild(dash);
     var note = el('footer', 'cb-footnote');
     note.appendChild(el('p', null, T('cb.updated', { t: new Date(vue.maj).toLocaleString(loc(), { timeZone: 'Europe/Brussels', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) })));
     if (vue.taux) note.appendChild(el('p', null, T('cb.rate', { d: vue.taux.date, t: vue.taux.usd_par_eur })));
@@ -724,7 +757,7 @@
     else if ((m = h.match(/^#\/f\/(.+)$/))) route = { vue: 'app', sel: decodeURIComponent(m[1]) };
     else route = { vue: 'app', sel: 'overview' };
   }
-  function surRoute() { lireRoute(); rendre(); window.scrollTo(0, 0); }
+  function surRoute() { lireRoute(); rendre(); window.scrollTo(0, 0); if (window.requestAnimationFrame) requestAnimationFrame(function () { window.scrollTo(0, 0); }); }
 
   function charger(manuel) {
     if (manuel && rafraichit) return Promise.resolve();
