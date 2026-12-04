@@ -658,24 +658,45 @@ impl<'a> Colonne<'a> {
         let y_seg = self.y + 34.0;
         self.segments("activite_vue", x0 + 12.0, y_seg, 90.0, 13.0);
         if let Some(u) = self.cx.usage.filter(|u| !u.heatmap.is_empty() && !u.aujourdhui.is_empty()) {
-            // Carte d'activité 365 jours (objet `usage`) : 53 semaines, lundi en haut.
+            // Carte d'activité 365 jours (objet `usage`) : 53 semaines, lundi en haut, vue choisie.
             let cols = 53usize;
             let cases = crate::tableau::cellules_activite(&u.heatmap, &u.aujourdhui, cols);
+            let mode = self.cx.v.texte("activite_vue");
+            let plan = crate::tableau::plan_activite(&cases, &mode);
             let pas = (w - 28.0) / cols as f64;
             let (gx, gy) = (x0 + 14.0, y_seg + 52.0);
             let fr = self.cx.lang == Lang::Fr;
-            for (col, nom) in crate::tableau::mois_de_la_carte(&cases, fr) {
-                self.ops.push(tx(gx + col as f64 * pas, y_seg + 44.0, nom, 9.0, 0.0, c(Base::Secondaire), Align::G));
+            if plan.vide {
+                self.ops.push(tx(gx, gy + 30.0, self.t("No activity in the last 12 months"), 12.0, 0.0, c(Base::Secondaire), Align::G));
+            } else if plan.colonnes.is_empty() {
+                for (col, nom) in crate::tableau::mois_de_la_carte(&cases, fr) {
+                    self.ops.push(tx(gx + col as f64 * pas, y_seg + 44.0, nom, 9.0, 0.0, c(Base::Secondaire), Align::G));
+                }
+                for cell in &cases {
+                    self.ops.push(Op::Rect { r: r(gx + cell.col as f64 * pas, gy + cell.ligne as f64 * 14.0, (pas - 2.0).max(3.0), 12.0), rayon: 2.0, coul: niveau_activite(cell.niveau) });
+                }
+                // Légende « Less … More » à droite, sous la grille.
+                let ly = gy + 7.0 * 14.0 + 9.0;
+                let lx = x0 + w - 14.0 - 5.0 * 14.0 - 46.0;
+                self.ops.push(tx(lx - 4.0, ly, self.t("Less"), 10.0, 0.0, c(Base::Secondaire), Align::D));
+                for n in 0..5u8 {
+                    self.ops.push(Op::Rect { r: r(lx + n as f64 * 14.0, ly - 6.0, 12.0, 12.0), rayon: 2.0, coul: niveau_activite(n) });
+                }
+                self.ops.push(tx(lx + 5.0 * 14.0 + 2.0, ly, self.t("More"), 10.0, 0.0, c(Base::Secondaire), Align::G));
+            } else {
+                let max = plan.colonnes.iter().cloned().fold(0.0, f64::max).max(1.0);
+                let haut = 7.0 * 14.0 - 2.0;
+                for (col, v) in plan.colonnes.iter().enumerate() {
+                    let h = (v / max * haut).max(if *v > 0.0 { 2.0 } else { 0.0 });
+                    self.ops.push(Op::Rect { r: r(gx + col as f64 * pas, gy + haut - h, (pas - 2.0).max(3.0), h), rayon: 2.0, coul: c(Base::Rgb(0.25, 0.77, 0.39)) });
+                }
+                let legende = self.t(plan.legende);
+                self.ops.push(tx(gx, gy + 7.0 * 14.0 + 9.0, legende, 10.0, 0.0, c(Base::Secondaire), Align::G));
             }
-            for cell in &cases {
-                let coul = match cell.niveau {
-                    0 => ca(Base::Label, 0.07),
-                    1 => c(Base::Rgb(0.62, 0.89, 0.61)),
-                    2 => c(Base::Rgb(0.25, 0.77, 0.39)),
-                    3 => c(Base::Rgb(0.15, 0.6, 0.27)),
-                    _ => c(Base::Rgb(0.08, 0.43, 0.2)),
-                };
-                self.ops.push(Op::Rect { r: r(gx + cell.col as f64 * pas, gy + cell.ligne as f64 * 14.0, (pas - 2.0).max(3.0), 12.0), rayon: 2.0, coul });
+            if plan.inconnu && !plan.vide {
+                let n = cases.iter().filter(|c| !c.connu).count();
+                let t = format!("{} · {}/{}", self.t("Unavailable"), n, cases.len());
+                self.ops.push(tx(x0 + w - 14.0, y_seg + 14.0, t, 10.0, 0.0, c(Base::Secondaire), Align::D));
             }
         } else {
             let graphe = graphique(self.cx.jours, &self.cx.v.texte("activite_vue"), x0 + 14.0, y_seg + 38.0, w - 28.0, 7.0 * 16.0);
@@ -1219,6 +1240,17 @@ impl Ctx<'_> {
 }
 
 /// Graphique d'activité : jours (carrés d'intensité, colonnes de 7), semaines ou cumul (barres).
+/// Teinte d'une case de la carte d'activité (niveau 0 à 4).
+fn niveau_activite(n: u8) -> Coul {
+    match n {
+        0 => ca(Base::Label, 0.07),
+        1 => c(Base::Rgb(0.62, 0.89, 0.61)),
+        2 => c(Base::Rgb(0.25, 0.77, 0.39)),
+        3 => c(Base::Rgb(0.15, 0.6, 0.27)),
+        _ => c(Base::Rgb(0.08, 0.43, 0.2)),
+    }
+}
+
 pub fn graphique(jours: &[f64], mode: &str, x: f64, y: f64, w: f64, h: f64) -> Vec<Op> {
     let mut ops = vec![];
     let max = jours.iter().cloned().fold(0.0, f64::max);
@@ -1845,6 +1877,40 @@ mod tests {
         for k in 0..5 {
             assert!(zones.contains(&Zone::Option(id_de("depenses_periode"), k)), "période {k}");
         }
+    }
+    #[test]
+    fn carte_d_activite_selon_la_vue() {
+        use serde_json::json;
+        let p = |debut: &str| json!({"debut": debut, "fin": "2026-12-04", "eur": 5.0, "total_eur": 5.0, "jetons": 300, "requetes": 12, "couverture": {"jours": 2, "sur": 2},
+            "abonnements": {"avec_depense": 1, "total": 2}, "tarification": {"tarifes": 1, "estimes": 0, "non_tarifes": 0, "non_mesures": 0},
+            "jetons_detail": {"entree": 200, "sortie": 100, "cache_lu": 0, "cache_ecrit": 0, "raisonnement": 0}, "par_fournisseur": [], "par_modele": []});
+        let usage = |jours: serde_json::Value| crate::carte::analyser(&json!({"usage": {"aujourdhui": "2026-12-04", "fuseau": "Europe/Brussels",
+            "periodes": {"7j": p("2026-11-28"), "30j": p("2026-11-04"), "90j": p("2026-09-06"), "mois": p("2026-12-01"), "tout": p("2026-01-01")},
+            "jours": [], "heatmap": {"jours": jours, "jours_releves": 2, "sur": 365, "total_jetons": 300}, "echecs_releve": {"liste": [], "nombre": 0, "par_fournisseur": []}}}));
+        let ps = provs();
+        let tout_le_texte = |d: &crate::carte::Donnees, mode: &str| {
+            let m: std::collections::HashMap<String, String> = [("activite_vue".to_string(), mode.to_string())].into_iter().collect();
+            let v = Valeurs::charge(&m);
+            let rendu = |defil: f64| rendre(&Ctx { lang: Lang::En, v: &v, provs: &ps, volet: Volet::Reglage(V_USAGE), usage: d.usage.as_ref(), recherche: "", defil, defil_barre: 0.0, demarrage: false, relais: "", version: "1", build: "1", peut_reculer: false, peut_avancer: false, barre_visible: true, tableau: None, jour: None, jours: &[], jeton_apercu: "", sources: &[], dessiner_recherche: false });
+            let max = rendu(0.0).defil_max;
+            let mut out = vec![];
+            for k in 0..=6 {
+                out.extend(textes(&rendu(max * k as f64 / 6.0)));
+            }
+            out
+        };
+        let d = usage(json!([{"jour": "2026-12-04", "jetons": 200}, {"jour": "2026-12-03", "jetons": 100}]));
+        let jour = tout_le_texte(&d, "jour");
+        assert!(jour.iter().any(|x| x == "Less") && jour.iter().any(|x| x == "More"), "légende de la grille quotidienne");
+        assert!(jour.iter().any(|x| x.starts_with("Unavailable")), "jours sans relevé signalés");
+        assert!(!jour.iter().any(|x| x == "Each column = 1 week" || x == "Running total"));
+        let sem = tout_le_texte(&d, "semaine");
+        assert!(sem.iter().any(|x| x == "Each column = 1 week") && !sem.iter().any(|x| x == "Less"));
+        let cum = tout_le_texte(&d, "cumul");
+        assert!(cum.iter().any(|x| x == "Running total") && !cum.iter().any(|x| x == "Each column = 1 week"));
+        let vide = tout_le_texte(&usage(json!([{"jour": "2026-12-04", "jetons": 0}])), "jour");
+        assert!(vide.iter().any(|x| x == "No activity in the last 12 months"));
+        assert!(!vide.iter().any(|x| x == "Less"));
     }
     #[test]
     fn tableau_de_bord_des_depenses() {

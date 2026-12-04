@@ -198,6 +198,37 @@ pub fn cellules_activite(heat: &[(String, f64)], aujourdhui: &str, cols: usize) 
     }
     out
 }
+/// Ce que dessine la carte d'activité selon « View » (CodexBar `SpendActivityViewMode`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlanActivite {
+    /// Aucun jeton sur les 12 mois : texte « No activity in the last 12 months », pas de grille.
+    pub vide: bool,
+    /// Au moins un jour sans relevé : mention « Unavailable ».
+    pub inconnu: bool,
+    /// Valeur par colonne (semaine) en modes Weekly et Cumulative ; vide en mode Daily.
+    pub colonnes: Vec<f64>,
+    /// Légende sous la carte : clé de texte (« Each column = 1 week », « Running total ») ou vide.
+    pub legende: &'static str,
+}
+pub fn plan_activite(cases: &[Cellule], mode: &str) -> PlanActivite {
+    let vide = cases.iter().all(|c| c.jetons <= 0.0);
+    let inconnu = cases.iter().any(|c| !c.connu);
+    let cols = cases.iter().map(|c| c.col + 1).max().unwrap_or(0);
+    let mut semaine = vec![0.0; cols];
+    for c in cases {
+        semaine[c.col] += c.jetons;
+    }
+    let (colonnes, legende) = match mode {
+        "semaine" => (semaine, "Each column = 1 week"),
+        "cumul" => {
+            let mut acc = 0.0;
+            (semaine.into_iter().map(|v| { acc += v; acc }).collect(), "Running total")
+        }
+        _ => (vec![], ""),
+    };
+    PlanActivite { vide, inconnu, colonnes, legende }
+}
+
 /// Étiquettes de mois au-dessus de la carte : (colonne, « janv. »…) à chaque changement de mois.
 pub fn mois_de_la_carte(cases: &[Cellule], fr: bool) -> Vec<(usize, String)> {
     let mut out: Vec<(usize, String)> = vec![];
@@ -404,5 +435,23 @@ mod tests {
         assert_eq!(compact(1_234_567.0), "1,2M");
         assert_eq!(compact(2_078_137_298.0), "2,1G");
         assert_eq!(compact(1_000_000.0), "1M");
+    }
+
+    #[test]
+    fn plan_de_la_carte_d_activite_par_vue() {
+        let heat: Vec<(String, f64)> = vec![("2026-12-03".into(), 30.0), ("2026-12-02".into(), 10.0), ("2026-11-20".into(), 5.0)];
+        let cases = cellules_activite(&heat, "2026-12-03", 53);
+        let jour = plan_activite(&cases, "jour");
+        assert!(!jour.vide && jour.colonnes.is_empty() && jour.legende.is_empty());
+        assert!(jour.inconnu, "les jours sans relevé sont signalés");
+        let sem = plan_activite(&cases, "semaine");
+        assert_eq!(sem.legende, "Each column = 1 week");
+        assert_eq!(sem.colonnes.len(), 53);
+        assert!((sem.colonnes.iter().sum::<f64>() - 45.0).abs() < 1e-9);
+        let cum = plan_activite(&cases, "cumul");
+        assert_eq!(cum.legende, "Running total");
+        assert!((cum.colonnes[52] - 45.0).abs() < 1e-9, "le cumul finit sur le total");
+        assert!(cum.colonnes.windows(2).all(|w| w[0] <= w[1]), "cumul croissant");
+        assert!(plan_activite(&cellules_activite(&[], "2026-12-03", 53), "jour").vide, "aucune activité");
     }
 }
