@@ -157,7 +157,7 @@ fn separateur(menu: Id) {
 }
 /// Élément de menu à vue dessinée : rend (élément, vue) pour pouvoir remplacer le contenu en place.
 fn ligne_vue(menu: Id, vue: carte::Vue) -> (Id, Id) {
-    let v = dessin::creer_vue(vue, carte::LARGEUR, None);
+    let v = dessin::creer_vue_menu(vue, carte::LARGEUR);
     let it = alloc_init("NSMenuItem");
     m1(it, "setView:", v);
     m1(menu, "addItem:", it);
@@ -1510,6 +1510,23 @@ fn autotest_reglages() {
         let (codexbar, s_c) = dessin::contraste_icone(&carte::icone_teinte(vide, Some(carte::c(carte::Base::Blanc)), false, Some(true)), violet);
         let gabarit = send!(bool, dessin::icone_barre(&carte::icone_barre(Some(50.0), Some(50.0), true)), "isTemplate");
         j("icône colorée sur barre sombre violette : contraste ≥ CodexBar, gabarit", nouveau >= codexbar * 0.99 && nouveau > ancien * 1.5 && gabarit, format!("avant {ancien:.4} ({s_a:+.4}), après {nouveau:.4} ({s_n:+.4}), CodexBar {codexbar:.4} ({s_c:+.4}), gabarit {gabarit}"));
+    }
+    // Vue de menu à calque vibrant : libellés dans une sous-vue `allowsVibrancy`, pastille hors vibrancy,
+    // calque transparent aux clics.
+    {
+        let d = ETAT.lock().unwrap().donnees.clone();
+        if let Some(d) = d {
+            let vis = carte::visibles(&d);
+            let vue = dessin::creer_vue_menu(carte::commutateur(&vis, 1), carte::LARGEUR);
+            let sous = m0(vue, "subviews");
+            let n = send!(usize, sous, "count");
+            let calque = if n == 1 { send!(Id, sous, "objectAtIndex:", usize: 0) } else { NIL };
+            let vibrant = !calque.is_null() && send!(bool, calque, "allowsVibrancy");
+            let base_vibrante = send!(bool, vue, "allowsVibrancy");
+            let atteint = if calque.is_null() { NIL } else { send!(Id, calque, "hitTest:", NSPoint: NSPoint { x: 10.0, y: 10.0 }) };
+            let touche = !atteint.is_null();
+            j("vue de menu : calque vibrant, base hors vibrancy, calque transparent aux clics", vibrant && !base_vibrante && !touche, format!("sous-vues {n}, calque vibrant {vibrant}, base vibrante {base_vibrante}, calque cliquable {touche}"));
+        }
     }
     // Fusionner les icônes : le clic sur la case écrit la préférence ET applique le plan à chaud.
     let fus0 = cle_def("fusionner_icones");
