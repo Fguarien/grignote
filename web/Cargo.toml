@@ -9,7 +9,7 @@
 # HTTP/1.1 client et serveur, base64, scrypt, formulaires : écrits à la main (src/).
 [package]
 name = "grignote"
-version = "0.3.0"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.99"
 license = "MIT"
