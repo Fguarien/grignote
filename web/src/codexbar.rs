@@ -170,6 +170,7 @@ fn par_jour_fournisseur(f: &Value) -> Vec<(String, f64, i64)> {
 
 /// Ajoute à chaque fournisseur : `compte`, `maj`, `couleur`, `jetons{}`, `renouvellement`, `credits_remise`,
 /// `jours_couverts`, `tarification`, et le rythme de chaque fenêtre ; ajoute `depenses` à la vue.
+#[cfg(test)]
 pub fn enrichir(vue: &mut Value, maintenant: i64) {
     enrichir_tz(vue, maintenant, crate::fuseau::DEFAUT)
 }

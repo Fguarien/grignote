@@ -14,7 +14,7 @@ pub const PEREMPTION_S: i64 = 30 * 60;
 pub fn jeton_valide(entete: Option<&str>, secret: &str) -> bool {
     let Some(h) = entete else { return false };
     let Some(t) = h.strip_prefix("Bearer ").or_else(|| h.strip_prefix("bearer ")) else { return false };
-    !secret.is_empty() && ring::constant_time::verify_slices_are_equal(t.trim().as_bytes(), secret.as_bytes()).is_ok()
+    !secret.is_empty() && crate::oidc_gate::egal(t.trim().as_bytes(), secret.as_bytes())
 }
 
 fn texte(v: &Value, k: &str, max: usize) -> Result<Option<String>, String> {
@@ -355,6 +355,7 @@ pub fn historique_lire(chemin: &Path) -> Vec<Value> {
 }
 
 /// Jour calendaire Europe/Brussels de l'instant `t` (epoch s).
+#[cfg(test)]
 pub fn jour_bruxelles(t: i64) -> String {
     crate::fuseau::jour_local(t, crate::fuseau::DEFAUT).unwrap_or_default()
 }

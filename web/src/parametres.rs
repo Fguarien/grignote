@@ -651,8 +651,7 @@ mod tests {
 
     #[test]
     fn aller_retour_json_et_disque() {
-        let mut p = Parametres::default();
-        p.conservation_jours = 120;
+        let mut p = Parametres { conservation_jours: 120, ..Default::default() };
         p.comptes.push(Compte { id: "perso".into(), nom: Some("Perso".into()), personnalise: true, famille: Some("groq".into()), masque: true, ..Default::default() });
         p.regles.push(Regle { id: "q".into(), cible: "compte:perso".into(), genre: "quota_pct".into(), seuil: 80.0, periode: "mois".into(), active: true });
         p.revision = 7;

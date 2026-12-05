@@ -174,7 +174,7 @@ fn flux_complet_pkce_state_nonce() {
     assert_eq!((c.statut, c.lieu()), (302, Some("/i/agent-ada")));
     let session = session.expect("cookie de session posé");
     assert!(idp.etat.lock().unwrap().basic_vu.starts_with("Basic "), "client authentifié au token endpoint");
-    match porte.traiter(&get("/", &[session.clone()])) {
+    match porte.traiter(&get("/", std::slice::from_ref(&session))) {
         Decision::Passe(Some(u)) => {
             assert_eq!(u["name"], "Jean");
             assert_eq!(u["is_admin"], true);
@@ -222,8 +222,8 @@ fn hors_groupe_refuse_cote_appli() {
     let (porte, session, c) = connexion(&idp, &["autre"]);
     assert_eq!(c.lieu(), Some("/auth/denied"));
     let s = session.unwrap();
-    assert_eq!(reponse(porte.traiter(&get("/", &[s.clone()]))).lieu(), Some("/auth/denied"));
-    assert_eq!(reponse(porte.traiter(&get("/api/inventaire", &[s.clone()]))).statut, 403);
+    assert_eq!(reponse(porte.traiter(&get("/", std::slice::from_ref(&s)))).lieu(), Some("/auth/denied"));
+    assert_eq!(reponse(porte.traiter(&get("/api/inventaire", std::slice::from_ref(&s)))).statut, 403);
     assert_eq!(reponse(porte.traiter(&get("/auth/denied", &[s]))).statut, 403);
 }
 
@@ -264,7 +264,8 @@ fn safe_next_et_ip() {
     }
     let confiance = reseaux(DEFAULT_TRUSTED_PROXIES).unwrap();
     assert_eq!(client_ip("127.0.0.1", "198.51.100.7", &confiance), "198.51.100.7");
-    assert_eq!(client_ip("127.0.0.1", "198.51.100.7, 203.0.113.10", &confiance), "198.51.100.7");
+    let avec_edge = reseaux("127.0.0.1/32,::1/128,203.0.113.10/32").unwrap();
+    assert_eq!(client_ip("127.0.0.1", "198.51.100.7, 203.0.113.10", &avec_edge), "198.51.100.7");
     // Forgé par un voisin non déclaré : on s'arrête au pair.
     assert_eq!(client_ip("192.0.2.9", "198.51.100.7", &confiance), "192.0.2.9");
     // Tout est proxy de confiance : le plus à gauche, l'edge, refusé ensuite.

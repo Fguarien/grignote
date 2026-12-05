@@ -514,7 +514,7 @@ mod tests_app {
         assert_eq!(fuseau_demande(&avec("")).ok().unwrap(), "Europe/Brussels");
         assert_eq!(fuseau_demande(&avec("fuseau=America%2FLos_Angeles")).ok().unwrap(), "America/Los_Angeles");
         for mauvais in ["fuseau=Mars%2FOlympus", "fuseau=..%2F..%2Fetc", "fuseau=%3Cscript%3E"] {
-            let e = fuseau_demande(&avec(mauvais)).err().expect("refusé");
+            let e = fuseau_demande(&avec(mauvais)).expect_err("refusé");
             assert_eq!(e.statut, 400, "{mauvais}");
         }
     }

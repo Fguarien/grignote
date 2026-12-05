@@ -47,6 +47,7 @@ fn block_mix(b: &mut [u32], y: &mut [u32], r: usize) {
     b.copy_from_slice(y);
 }
 
+#[allow(clippy::chunks_exact_to_as_chunks)]
 fn ro_mix(bloc: &mut [u8], n: usize, r: usize) {
     let mots = 32 * r;
     let mut x: Vec<u32> = bloc.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();

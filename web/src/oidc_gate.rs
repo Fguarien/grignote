@@ -459,7 +459,7 @@ impl Porte {
             (_, "POST", "/auth/breakglass") => return self.secours_entree(req),
             _ => {}
         }
-        if self.publics.iter().any(|p| *p == req.chemin) {
+        if self.publics.contains(&req.chemin) {
             return Decision::Passe(None);
         }
         if self.appel_service(req) {

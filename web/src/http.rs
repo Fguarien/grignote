@@ -323,6 +323,7 @@ impl Sortie {
         self.entetes.push((k.into(), v));
         self
     }
+    #[cfg(test)]
     pub fn lieu(&self) -> Option<&str> {
         self.entetes.iter().find(|(k, _)| k == "Location").map(|(_, v)| v.as_str())
     }
