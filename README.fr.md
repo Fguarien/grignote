@@ -6,8 +6,8 @@ dans un **tableau de bord web** et une **app de barre des menus macOS**. Adaptat
 
 [English](README.md) · Français
 
-> **État : alpha (0.5.0).** Le projet tourne tous les jours chez son auteur, mais le contrat de données et les
-> réglages peuvent encore changer entre versions mineures. Aucun collecteur n'est fourni pour l'instant (voir [Données](#données)).
+> **État : alpha (0.6.0).** Le projet tourne tous les jours chez son auteur, mais le contrat de données et les
+> réglages peuvent encore changer entre versions mineures. Un collecteur générique minimal (LiteLLM, OpenRouter) est fourni dans [`collector/`](collector/README.fr.md).
 
 ![Grignote web, aperçu](docs/screenshots/web-overview.png)
 
@@ -42,7 +42,8 @@ Barre des menus (macOS) :
 
 - `web/` ne fait que lire vos données : il ne collecte rien et ne conserve aucun identifiant de fournisseur.
   Il n'écrit que son fichier de paramètres.
-- Le collecteur est à écrire chez vous : tout processus qui écrit périodiquement `vue.json` selon le schéma
+- [`collector/`](collector/README.fr.md) est un collecteur générique minimal (LiteLLM, OpenRouter). Pour le reste, le
+  collecteur est à écrire chez vous : tout processus qui écrit périodiquement `vue.json` selon le schéma
   ([docs/vue-schema.md](docs/vue-schema.md)). Un exemple fictif complet : `web/examples/vue.json`.
 - `menu/` lit `/api/barre` sur votre serveur Grignote en HTTPS (via `curl`) et peut relayer ce que seul un
   CodexBar du Mac voit (Claude Max par exemple) vers `POST /api/poste/releve`.
@@ -59,6 +60,17 @@ GRIGNOTE_POSTE=/tmp/grignote-poste.json GRIGNOTE_POSTE_HISTORIQUE=/tmp/grignote-
 PORT=8080 ./target/release/grignote
 # ouvrir http://127.0.0.1:8080
 ```
+
+## Collecter vos données (collecteur)
+
+```bash
+cargo build --release -p grignote-collector --locked
+LITELLM_BASE_URL=http://litellm.example.org:4000 LITELLM_API_KEY=... OPENROUTER_API_KEY=... \
+  target/release/grignote-collector --out web/data/vue.json      # ou --demo pour des données fictives
+```
+
+LiteLLM et OpenRouter, une exécution par collecte (cron, timer systemd, ou `--every`). Fichier de configuration, clés
+(environnement seulement), exemples systemd, cron et Docker Compose : [collector/README.fr.md](collector/README.fr.md).
 
 ## Déploiement (web)
 

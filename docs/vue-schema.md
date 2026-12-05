@@ -1,6 +1,6 @@
 # Grignote — data schema and HTTP API / Schéma des données et API HTTP
 
-> Reference (in French, field names are French). Produced by a collector; this repo ships no collector yet, see the root README.
+> Reference (in French, field names are French). Produced by a collector; the repo ships a minimal generic one (`collector/`: LiteLLM, OpenRouter), the rest of this schema describes what a fuller collector can add.
 
 ## Schéma ajouté à `/api/barre` (et `/api/vue`) — pour l'app Mac `grignote-menu` et les widgets de barre
 

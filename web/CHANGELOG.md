@@ -2,6 +2,10 @@
 
 Une seule version pour Grignote, web et app Mac. Mineure +1 pour un lot de fonctions visibles, patch +1 pour un correctif.
 
+## 0.6.0 — 2026-12-05
+
+- Aucun changement fonctionnel dans l'appli web : version alignée. Nouveau dans le dépôt : `collector/`, un collecteur générique minimal (LiteLLM, OpenRouter) qui écrit le `vue.json` que le web sert.
+
 ## 0.5.0 — 2026-12-05
 
 - Usage & Spend complet dans l'Aperçu : périodes 7 j / 30 j / 90 j / mois / tout, Providers / Models, graphique cliquable avec détail du jour et « Modèles de ce jour », tableau quotidien, activité en jetons sur 365 jours (Daily / Weekly / Cumulative) avec couverture, échecs de relevé.

@@ -1,0 +1,7 @@
+[
+  {"request_id": "demo-0001", "call_type": "acompletion", "spend": 0.0123, "total_tokens": 1500, "prompt_tokens": 1200, "completion_tokens": 300, "startTime": "2026-12-04T09:15:02.123456+00:00", "endTime": "2026-12-04T09:15:04.000000+00:00", "model": "acme-large-1", "status": "success"},
+  {"request_id": "demo-0002", "call_type": "acompletion", "spend": 0.0198, "total_tokens": 2400, "prompt_tokens": 2000, "completion_tokens": 400, "startTime": "2026-12-04T11:40:30.000000+00:00", "endTime": "2026-12-04T11:40:33.000000+00:00", "model": "acme-large-1", "status": "success"},
+  {"request_id": "demo-0003", "call_type": "acompletion", "spend": 0.0004, "total_tokens": 700, "prompt_tokens": 600, "completion_tokens": 100, "startTime": "2026-12-04T14:02:11.000000+00:00", "endTime": "2026-12-04T14:02:12.000000+00:00", "model": "acme-small-1", "status": "failure"},
+  {"request_id": "demo-0004", "call_type": "aembedding", "spend": 0.0001, "total_tokens": 300, "prompt_tokens": 300, "completion_tokens": 0, "startTime": "2026-12-04T16:20:00.000000+00:00", "endTime": "2026-12-04T16:20:00.000000+00:00", "model": "", "status": "success"},
+  {"request_id": "demo-0005", "call_type": "acompletion", "spend": 0.5, "total_tokens": 9999, "prompt_tokens": 9000, "completion_tokens": 999, "startTime": "2026-12-05T00:00:00.000000+00:00", "endTime": "2026-12-05T00:00:01.000000+00:00", "model": "acme-large-1", "status": "success"}
+]

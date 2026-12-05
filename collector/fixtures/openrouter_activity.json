@@ -1,0 +1,7 @@
+{"data": [
+  {"date": "2026-12-04", "model": "demo/coder-32b", "model_permaslug": "demo/coder-32b-20261101", "endpoint_id": "demo-endpoint-1", "provider_name": "DemoProvider", "usage": 0.6, "byok_usage_inference": 0.0, "requests": 25, "prompt_tokens": 50000, "completion_tokens": 12000, "reasoning_tokens": 0},
+  {"date": "2026-12-04", "model": "demo/llama-70b", "model_permaslug": "demo/llama-70b-20261001", "endpoint_id": "demo-endpoint-2", "provider_name": "DemoProvider", "usage": 0.3, "byok_usage_inference": 0.0, "requests": 10, "prompt_tokens": 20000, "completion_tokens": 5000, "reasoning_tokens": 500},
+  {"date": "2026-12-01", "model": "demo/coder-32b", "model_permaslug": "demo/coder-32b-20261101", "endpoint_id": "demo-endpoint-1", "provider_name": "DemoProvider", "usage": 0.2, "byok_usage_inference": 0.0, "requests": 5, "prompt_tokens": 9000, "completion_tokens": 2000, "reasoning_tokens": 0},
+  {"date": "2026-10-01", "model": "demo/old-model", "usage": 7.0, "requests": 70, "prompt_tokens": 1, "completion_tokens": 1, "reasoning_tokens": 0},
+  {"date": "bientôt", "model": "demo/no-date", "usage": 3.0, "requests": 3}
+]}

@@ -1,0 +1,4 @@
+[
+  {"startTime": "2026-12-04", "spend": 1.25, "users": {"demo-user": 1.25}, "models": {"acme-large-1": 1.0, "acme-small-1": 0.25}},
+  {"startTime": "2026-12-03", "spend": 9.99, "users": {"demo-user": 9.99}, "models": {"acme-large-1": 9.99}}
+]
