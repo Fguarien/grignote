@@ -1,0 +1,18 @@
+# /etc/systemd/system/grignote-collector.service
+# One collection per start; grignote-collector.timer starts it every 5 minutes.
+[Unit]
+Description=Grignote collector (writes vue.json)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=grignote
+# LITELLM_API_KEY=..., OPENROUTER_API_KEY=... (root:grignote 0640)
+EnvironmentFile=/etc/grignote/collector.env
+ExecStart=/usr/local/bin/grignote-collector --config /etc/grignote/collector.toml
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/grignote

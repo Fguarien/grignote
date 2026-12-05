@@ -8,6 +8,7 @@ Thanks for your interest. Grignote is alpha software maintained on a best-effort
 |---|---|
 | `web/` | web dashboard (Rust, no framework, hand-written HTTP/1.1) |
 | `menu/` | macOS menu bar app (Rust, hand-written AppKit FFI; builds and tests on Linux except the AppKit parts) |
+| `collector/` | generic collector: LiteLLM and OpenRouter to `vue.json` (Rust, `curl` for HTTP, one dependency) |
 | `docs/` | data schema and HTTP API |
 
 ## Build and test
@@ -32,8 +33,8 @@ GRIGNOTE_AUTH=none GRIGNOTE_BIND=127.0.0.1 GRIGNOTE_VUE=web/examples/vue.json \
 
 ## Versioning
 
-Semantic Versioning, **one version for the web app and the menu app**, written in `web/Cargo.toml` and
-`menu/Cargo.toml` (a test fails if the menu bundle version differs from its `Cargo.toml` or if its changelog has
+Semantic Versioning, **one version for the web app, the menu app and the collector**, written in `web/Cargo.toml`,
+`menu/Cargo.toml` and `collector/Cargo.toml` (a test fails if the menu bundle version differs from its `Cargo.toml` or if its changelog has
 no section for it). While the major version is 0, the API (`/api/barre`, `/api/vue`, `vue.json`) may still change:
 
 - **minor** +1: a batch of user-visible features, or any change to the data schema;

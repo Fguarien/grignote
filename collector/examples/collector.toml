@@ -1,0 +1,23 @@
+# Example configuration for grignote-collector. Copy it, edit it, pass it with --config.
+# Exemple de configuration. Aucune clé d'API ici : le fichier nomme la VARIABLE D'ENVIRONNEMENT
+# qui la porte. Une clé écrite dans ce fichier est refusée au démarrage.
+
+# Where vue.json is written (the web app reads the same path through GRIGNOTE_VUE).
+# Environment override: GRIGNOTE_VUE.
+sortie = "/data/vue.json"
+
+# Fixed exchange rate: LiteLLM and OpenRouter bill in US dollars, vue.json counts in euros.
+# Environment override: GRIGNOTE_USD_PAR_EUR. Set the rate you want to see.
+usd_par_eur = 1.08
+
+# LiteLLM proxy (admin key: variable LITELLM_API_KEY by default). Remove the section to disable.
+# Environment: LITELLM_BASE_URL, LITELLM_API_KEY.
+[litellm]
+base_url = "http://litellm.example.org:4000"
+cle_env = "LITELLM_API_KEY"
+
+# OpenRouter (a *management* key is needed for /activity: variable OPENROUTER_API_KEY by default).
+# Environment: OPENROUTER_BASE_URL, OPENROUTER_API_KEY. An empty [openrouter] section enables it.
+[openrouter]
+base_url = "https://openrouter.ai/api/v1"
+cle_env = "OPENROUTER_API_KEY"

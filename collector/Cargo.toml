@@ -1,0 +1,13 @@
+[package]
+name = "grignote-collector"
+version = "0.6.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Minimal generic collector for Grignote: reads LiteLLM and OpenRouter usage and writes the vue.json the web app serves."
+
+# One dependency (serde_json). HTTP goes through the system `curl` (secret on stdin, never in argv);
+# the TOML subset used by the config file is parsed by hand (src/config.rs).
+[dependencies]
+serde_json = "=1.0.154"

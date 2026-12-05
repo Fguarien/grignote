@@ -7,12 +7,13 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY web/Cargo.toml web/Cargo.toml
 COPY menu/Cargo.toml menu/Cargo.toml
-# Cache des dépendances : le crate menu (app Mac) n'est pas construit ici, un stub suffit au workspace.
-RUN mkdir -p web/src menu/src && echo 'fn main() {}' > web/src/main.rs && echo 'fn main() {}' > menu/src/main.rs \
- && cargo fetch --locked && rm -r web/src menu/src
+COPY collector/Cargo.toml collector/Cargo.toml
+# Cache des dépendances : menu (app Mac) et collector ne sont pas construits ici, un stub suffit au workspace.
+RUN mkdir -p web/src menu/src collector/src && echo 'fn main() {}' > web/src/main.rs && echo 'fn main() {}' > menu/src/main.rs && echo 'fn main() {}' > collector/src/main.rs \
+ && cargo fetch --locked && rm -r web/src menu/src collector/src
 COPY web/src web/src
 COPY web/static web/static
-RUN mkdir -p menu/src && echo 'fn main() {}' > menu/src/main.rs \
+RUN mkdir -p menu/src collector/src && echo 'fn main() {}' > menu/src/main.rs && echo 'fn main() {}' > collector/src/main.rs \
  && cargo test -p grignote --release --locked --offline --quiet \
  && cargo build -p grignote --release --locked --offline \
  && cp target/release/grignote /grignote

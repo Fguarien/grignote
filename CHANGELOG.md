@@ -7,6 +7,18 @@ Detailed notes per component (French): [web/CHANGELOG.md](web/CHANGELOG.md), [me
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-05
+
+### Added
+- `collector/` (`grignote-collector`): a minimal, generic collector that writes `vue.json` from **LiteLLM**
+  (`/spend/logs`) and **OpenRouter** (`/credits`, `/activity`). TOML file plus environment variables
+  (API keys are read from the environment only), `--demo` mode with fictitious data, example systemd
+  unit/timer, cron line and Docker Compose (web + collector), English and French README, CI job and image.
+
+### Changed
+- The version of the web app and of the menu app is aligned on 0.6.0 (no functional change in them).
+- The menu's no-leak test compares SHA-256 fingerprints instead of listing the forbidden patterns.
+
 ## [0.5.0] - 2026-12-05
 
 First public release (alpha).
@@ -36,6 +48,7 @@ First public release (alpha).
 
 Web and Mac app share one version number from here on. Initial CodexBar-style interface.
 
-[Unreleased]: https://github.com/Fguarien/grignote/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Fguarien/grignote/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Fguarien/grignote/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Fguarien/grignote/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Fguarien/grignote/releases/tag/v0.4.0

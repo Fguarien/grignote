@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["web", "menu"]
+members = ["web", "menu", "collector"]
 
 [workspace.package]
 edition = "2021"

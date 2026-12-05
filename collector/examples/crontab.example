@@ -1,0 +1,2 @@
+# Alternative to the systemd timer: every 5 minutes. The environment file holds the keys (chmod 600).
+*/5 * * * * set -a; . /etc/grignote/collector.env; set +a; /usr/local/bin/grignote-collector --config /etc/grignote/collector.toml >/dev/null

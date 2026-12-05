@@ -1,0 +1,58 @@
+# Example: Grignote web + collector. From the repository root:
+#   cp web/.env.example web/.env                    # OIDC client + session secret (see README)
+#   cp collector/examples/collector.env.example collector/collector.env   # then fill in the API keys
+#   mkdir -p data params && chown 1000:1000 data params
+#   docker compose -f collector/docker-compose.yml up -d --build
+# Try it without any key first: set `command: ["--demo", "--every", "300"]` on the collector service.
+#  - The collector writes ./data/vue.json (atomically); the web app reads it, read-only.
+#  - ./params is the only volume the web app writes.
+name: grignote
+
+services:
+  collector:
+    build:
+      context: ..
+      dockerfile: collector/Dockerfile
+    image: grignote-collector:local
+    container_name: grignote-collector
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file: collector.env            # LITELLM_BASE_URL, LITELLM_API_KEY, OPENROUTER_API_KEY, ...
+    environment:
+      GRIGNOTE_VUE: /data/vue.json
+    command: ["--every", "300"]        # one collection every 5 minutes
+    volumes:
+      - ../data:/data
+    mem_limit: 32m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  grignote-web:
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    image: grignote-web:local
+    container_name: grignote-web
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file: ../web/.env
+    environment:
+      OIDC_SLUG: grignote
+      BASE_URL: ${BASE_URL:-https://grignote.example.org}
+      GRIGNOTE_VUE: /data/vue.json
+      GRIGNOTE_PARAMS: /params/parametres.json
+      PORT: "8080"
+    ports:
+      - "127.0.0.1:8080:8080"          # put a TLS reverse proxy in front
+    volumes:
+      - ../data:/data:ro
+      - ../params:/params
+    depends_on:
+      - collector
+    mem_limit: 48m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

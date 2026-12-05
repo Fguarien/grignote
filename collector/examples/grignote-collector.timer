@@ -1,0 +1,10 @@
+# /etc/systemd/system/grignote-collector.timer
+[Unit]
+Description=Grignote collector, every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

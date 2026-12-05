@@ -4,6 +4,11 @@ Règle de version : mineure +1 pour chaque lot qui ajoute des fonctions visibles
 seul. La version de `Cargo.toml` est celle du bundle (`Info.plist`), affichée dans « À propos » et dans le
 menu ; un test échoue si elles diffèrent ou si cette page n'a pas de section pour la version courante.
 
+## 0.6.0 (2026-12-05)
+
+- Aucun changement fonctionnel : version alignée sur celle du web, qui reçoit un collecteur générique (`collector/`).
+- Le test de non-fuite compare des empreintes SHA-256 au lieu de lister les motifs interdits.
+
 ## 0.5.0 (2026-12-05)
 
 - Sélecteur de fournisseurs aux métriques de CodexBar : rangées et répartition (`switcherRowCount`,
