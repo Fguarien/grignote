@@ -94,7 +94,7 @@ Put a TLS reverse proxy in front of port 8080. Configuration is by environment v
 
 ```bash
 cargo build --release -p grignote-menu --locked
-./target/release/grignote-menu bundle ~/Applications --install     # assembles and signs "Grignote Menu.app"
+./target/release/grignote-menu bundle build/ --install   # assembles "Grignote Menu.app" in build/, signs it, copies it to ~/Applications and adds a login item
 ```
 
 The app has no built-in server address. It reads, in this order, an environment variable then the macOS

@@ -79,7 +79,7 @@ Mettez un reverse proxy TLS devant le port 8080. Variables d'environnement (list
 
 ```bash
 cargo build --release -p grignote-menu --locked
-./target/release/grignote-menu bundle ~/Applications --install
+./target/release/grignote-menu bundle build/ --install   # assemble dans build/, signe, copie dans ~/Applications
 ```
 
 L'app n'embarque aucune adresse de serveur. Elle lit une variable d'environnement, puis le domaine `defaults`
