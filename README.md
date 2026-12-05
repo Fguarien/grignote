@@ -27,6 +27,12 @@ English · [Français](README.fr.md)
 |---|---|
 | ![Provider detail](docs/screenshots/web-claude.png) | ![Settings](docs/screenshots/web-settings.png) |
 
+Menu bar app (macOS):
+
+| | |
+|---|---|
+| ![Menu, light](docs/screenshots/menu-overview-light.png) | ![Menu, dark](docs/screenshots/menu-claude-dark.png) |
+
 ## Architecture
 
 ```

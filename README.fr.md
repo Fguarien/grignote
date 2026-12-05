@@ -23,6 +23,12 @@ dans un **tableau de bord web** et une **app de barre des menus macOS**. Adaptat
 - **Catalogue** : 113 fournisseurs connus de CodexBar (clé API, cookie, CLI, OAuth, local) ajoutables depuis les
   réglages ; la page indique la variable d'environnement dont le collecteur a besoin.
 
+Barre des menus (macOS) :
+
+| | |
+|---|---|
+| ![Menu, clair](docs/screenshots/menu-overview-light.png) | ![Menu, sombre](docs/screenshots/menu-claude-dark.png) |
+
 ## Architecture
 
 ```
