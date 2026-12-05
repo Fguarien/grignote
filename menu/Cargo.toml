@@ -1,0 +1,12 @@
+[package]
+name = "grignote-menu"
+version = "0.3.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Grignote dans la barre des menus du Mac : NSStatusItem à deux jauges + NSMenu à vues dessinées (onglets de fournisseurs, cartes de quota), FFI AppKit écrite à la main, données de /api/barre. Design inspiré de CodexBar (Peter Steinberger, MIT), qu'elle remplace."
+
+# JSON seulement (déjà en quarantaine). AppKit, Foundation, libobjc : FFI à la main (modèle releve).
+[dependencies]
+serde_json = "=1.0.154"
