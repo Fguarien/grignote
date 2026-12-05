@@ -56,7 +56,7 @@
   // Fournisseurs lus par cookie de session du navigateur distant (grignote-cookies) et erreurs de session.
   var CONSOLES_WEB = ['mistral', 'claudeplatform', 'perplexity', 'kimi', 'typesafe'];
   var ERREUR_SESSION = /session|cookie|not logged|log ?in|sign in|expired|unauthori[sz]ed|credential/i;
-  // Libellés écrits en français par le collecteur (the collector) : traduits en EN à l'affichage.
+  // Libellés écrits en français par le collecteur : traduits en EN à l'affichage.
   var LIB_EN = [[/Crédit API : (\d+),(\d+) \$/, 'API credit: $$$1.$2'], [/Crédits API · cycle depuis le/, 'API credits · cycle since'], [/Cloud : /, 'Cloud: '], [/€\/mois au tarif courant/, '€/month at current rate'],
     [/ · palier /, ' · tier '], [/dépassés le/, 'exceeded on'], [/^Crédits$/, 'Credits'], [/\bmois\b/g, 'month'], [/\bCrédits\b/g, 'Credits']];
   // Ligne « Last 30 days $x » du relais /usage : dépense Extra usage facturée par la source, dans SA devise ($).

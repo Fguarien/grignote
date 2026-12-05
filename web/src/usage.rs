@@ -1,6 +1,6 @@
 //! Tableau de bord « Usage & Spend » (copie du volet de CodexBar) : agrégats par période, série quotidienne par
 //! fournisseur et par modèle, heatmap de jetons, échecs de relevé. Calculé à partir de `historique[]` de chaque carte
-//! (écrit par the collector, 365 j, un jour par fichier relevé), donc APRÈS masques et réglages : une carte masquée
+//! (écrit par le collecteur, 365 j, un jour par fichier relevé), donc APRÈS masques et réglages : une carte masquée
 //! n'y figure pas, la passerelle (LiteLLM) non plus (son trafic est déjà dans les cartes des fournisseurs).
 //! Les jours sont ceux du relevé : Europe/Brussels. Schéma : README, § `usage`.
 
@@ -323,7 +323,7 @@ pub fn fusionner_fenetres_poste(usage: &mut Value, points: &[Value], ids_visible
     }
 }
 
-/// Courbe live (jetons/minute, 60 min) écrite par the collector : `usage.live[id]`, cartes visibles seulement,
+/// Courbe live (jetons/minute, 60 min) écrite par le collecteur : `usage.live[id]`, cartes visibles seulement,
 /// sinon vide. Un fichier de plus de 5 min est ignoré (relevé arrêté) : mieux vaut pas de courbe qu'une courbe figée.
 pub fn fusionner_live(usage: &mut Value, live: &Value, ids_visibles: &[String], maintenant: i64) {
     let maj = live.get("maj").and_then(|x| x.as_i64()).unwrap_or(0);

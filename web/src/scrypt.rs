@@ -1,6 +1,6 @@
 //! scrypt (RFC 7914) écrit à la main sur le PBKDF2-HMAC-SHA256 de `ring` : c'est le hash de la
 //! porte de secours d'`oidc_gate` (format `scrypt:<n>:<r>:<p>:<sel b64url>:<clé b64url>`, fabriqué
-//! par `docs` avec `hashlib.scrypt`). Vérifié contre les vecteurs
+//! par `hashlib.scrypt` de Python, voir docs/break-glass.md). Vérifié contre les vecteurs
 //! de la RFC et contre une sortie de `hashlib.scrypt` (tests en bas).
 
 use std::num::NonZeroU32;

@@ -59,7 +59,7 @@
     'cb.tab.general': 'Général', 'cb.tab.providers': 'Fournisseurs', 'cb.tab.usage': 'Utilisation et dépenses', 'cb.tab.notifications': 'Notifications',
     'cb.tab.menu': 'Menu', 'cb.tab.about': 'À propos', 'cb.sys': 'Système', 'cb.language': 'Langue', 'cb.language.d': 'Change la langue d’affichage.',
     'cb.theme': 'Apparence', 'cb.theme.d': 'Auto suit le système ; Clair et Sombre forcent le thème.', 'cb.refreshing_sec': 'Actualisation',
-    'cb.interval': 'Intervalle d’actualisation', 'cb.interval.v': '30 min', 'cb.interval.d': 'Fixé par le collecteur the collector (timers :12 et :42) ; la page relit toutes les 5 min.',
+    'cb.interval': 'Intervalle d’actualisation', 'cb.interval.v': '30 min', 'cb.interval.d': 'Fixé par le collecteur (timers :12 et :42) ; la page relit toutes les 5 min.',
     'cb.shortcuts': 'Raccourcis clavier', 'cb.sc.refresh': 'Actualiser', 'cb.sc.settings': 'Réglages', 'cb.back': 'Retour à l’aperçu',
     'cb.session': 'Session', 'cb.signed': 'Session', 'cb.updated_ago': 'il y a {d}', 'cb.just_now': 'à l’instant'
   };
@@ -120,7 +120,7 @@
     'cb.tab.general': 'General', 'cb.tab.providers': 'Providers', 'cb.tab.usage': 'Usage & Spend', 'cb.tab.notifications': 'Notifications',
     'cb.tab.menu': 'Menu', 'cb.tab.about': 'About', 'cb.sys': 'System', 'cb.language': 'Language', 'cb.language.d': 'Change the display language.',
     'cb.theme': 'Appearance', 'cb.theme.d': 'Auto follows the system; Light and Dark force the theme.', 'cb.refreshing_sec': 'Refreshing',
-    'cb.interval': 'Refresh interval', 'cb.interval.v': '30 min', 'cb.interval.d': 'Set by the the collector collector (timers at :12 and :42); the page re-reads every 5 min.',
+    'cb.interval': 'Refresh interval', 'cb.interval.v': '30 min', 'cb.interval.d': 'Set by the collector (timers at :12 and :42); the page re-reads every 5 min.',
     'cb.shortcuts': 'Keyboard shortcut', 'cb.sc.refresh': 'Refresh', 'cb.sc.settings': 'Settings', 'cb.back': 'Back to overview',
     'cb.session': 'Session', 'cb.signed': 'Session', 'cb.updated_ago': '{d} ago', 'cb.just_now': 'just now'
   };

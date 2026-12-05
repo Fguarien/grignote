@@ -4,7 +4,7 @@
  * être posé avant que le navigateur peigne, sinon une page choisie « claire »
  * clignote en sombre au chargement.
  *
- *   <script src="theme.js" data-key="dashboard">  (+ sa balise fermante)
+ *   <script src="theme.js" data-key="grignote">  (+ sa balise fermante)
  *
  * La balise fermante n'est PAS ecrite ici, et ce n'est pas une coquetterie :
  * ce fichier est parfois INLINE dans un <script> par les generateurs du parc,
@@ -57,7 +57,7 @@
     try {
       mode === 'auto' ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, mode);
     } catch (e) {}
-    // Une page peut porter PLUSIEURS boutons — dashboard en a deux, un dans la
+    // Une page peut porter PLUSIEURS boutons — une page peut en avoir deux, un dans la
     // barre latérale et un dans l'entête. Un id ne se duplique pas : le second
     // se marque data-themebtn, et les deux affichent le même mot.
     var bs = document.querySelectorAll('#themebtn, [data-themebtn]');

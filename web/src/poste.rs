@@ -1,5 +1,5 @@
-//! Relais d'un poste (le Mac) : `POST /api/poste/releve` dépose ce que le CodexBar du poste voit
-//! (compte, plan, fenêtres Session/Weekly, crédits de remise, renouvellement) et que le serve de collector-host
+//! Relais d'un poste (un Mac) : `POST /api/poste/releve` dépose ce que le CodexBar du poste voit
+//! (compte, plan, fenêtres Session/Weekly, crédits de remise, renouvellement) et que le serve de serveur
 //! ne voit pas. Authentification par jeton porteur (`GRIGNOTE_POSTE_TOKEN`, comparaison en temps constant) ;
 //! le filtre d'IP est dans Caddy. Le dépôt est écrit atomiquement ; il est fusionné dans la vue pour le
 //! fournisseur `id` tant que son `maj` a moins de 30 minutes (au-delà, la donnée du serve reprend la main).

@@ -51,7 +51,7 @@
   var listeners = [];
   document.documentElement.setAttribute('lang', LANG);   // avant peinture
 
-  // Anti-bascule (2026-12-03, grignote) : une page servie en FR et lue en EN était PEINTE en FR puis
+  // Anti-bascule (2026-12-03) : une page servie en FR et lue en EN était PEINTE en FR puis
   // traduite à DOMContentLoaded — à chaque changement de menu, le FR apparaissait puis passait en EN.
   // Langue du HTML servi : `data-page-lang` du <script>, sinon fr. Si elle diffère, le corps reste masqué
   // jusqu'à la traduction ; filet de 1,5 s : jamais de page blanche si la traduction échoue.

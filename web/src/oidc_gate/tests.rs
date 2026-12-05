@@ -1,5 +1,5 @@
 //! Contrat d'oidc_gate rejoué contre un faux Authentik local (discovery, token, userinfo),
-//! même liste que `docs*.py` : anonyme fermé, PKCE + state + nonce,
+//! même liste de contrôles que les tests de référence : anonyme fermé, PKCE + state + nonce,
 //! groupe exigé, cookie falsifié, jeton de service, porte de secours (cinq conditions).
 
 use super::*;

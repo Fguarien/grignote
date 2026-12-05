@@ -92,7 +92,7 @@ fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
         "/static/i18n.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/i18n.js")),
         "/static/session.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/session.js")),
         "/favicon.ico" => (svg, include_bytes!("../static/favicon.svg")),
-        // Écran d'accueil iOS : PNG à une vraie URL, servi sans session (docs…).
+        // Écran d'accueil iOS : PNG à une vraie URL, servi sans session.
         "/apple-touch-icon.png" | "/apple-touch-icon-precomposed.png" => ("image/png", include_bytes!("../static/apple-touch-icon.png")),
         "/icon-512.png" => ("image/png", include_bytes!("../static/icon-512.png")),
         "/manifest.webmanifest" => ("application/manifest+json", include_bytes!("../static/manifest.webmanifest")),
@@ -121,7 +121,7 @@ fn vue_effective(etat: &Etat, v: &serde_json::Value, fuseau: &str) -> serde_json
     eff
 }
 
-/// `live.json` écrit chaque minute par the collector (jetons/minute, LiteLLM) à côté de `vue.json`.
+/// `live.json` écrit chaque minute par le collecteur (jetons/minute, LiteLLM) à côté de `vue.json`.
 fn lire_live(etat: &Etat) -> serde_json::Value {
     etat.vue.parent().map(|d| d.join("live.json")).and_then(|p| std::fs::read(p).ok())
         .and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(serde_json::Value::Null)

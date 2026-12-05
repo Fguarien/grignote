@@ -207,7 +207,7 @@
   /* Le parc a DEJA trois niveaux de trait — --line-soft, --line, --border.
      phoenix-weber en a redeclare un quatrieme faute de l'avoir vu. */
   --border-2: var(--border); --fg-soft-2: var(--fg-soft);
-  /* Ajouts du recensement dashboard (2026-09-02) : 5 palettes, 97 variables. */
+  /* Ajouts du recensement (2026-09-02) : 5 palettes, 97 variables. */
   --elev: var(--elevated);  --elev2: var(--surface);
   --fg-dim: var(--fg-soft); --faint: var(--muted);
   --border-soft: var(--line-soft);
@@ -284,7 +284,7 @@ pre code { background: none; padding: 0; }
 
 /* Bouton de bascule tri-état. Le thème le style lui-même : les pages du parc
    ont chacune un bouton d'entête aux dimensions fixes (`.iconbtn` fait 38x38
-   dans dashboard) et le libellé est un MOT — Auto / Clair / Sombre — jamais une
+   ailleurs) et le libellé est un MOT — Auto / Clair / Sombre — jamais une
    icône seule. Les width/height forcés ici défont la contrainte carrée sans
    avoir à retoucher chaque page. */
 #themebtn, [data-themebtn] {
