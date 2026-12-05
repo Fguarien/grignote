@@ -1456,6 +1456,8 @@ pub fn carte_avec(p: &Fournisseur, d: &Donnees, now: i64, actualisation: bool, c
 
 /// Fournisseurs à CLI pour lesquels CodexBar ajoute un lien de notes de version.
 pub const CLI_CHANGELOG: [&str; 3] = ["claude", "openai", "gemini"];
+/// Notes de version de Grignote Menu (CHANGELOG.md du dépôt).
+pub const URL_NOTES: &str = "https://github.com/Fguarien/grignote/blob/main/menu/CHANGELOG.md";
 /// Lien des notes de version (fork Fguarien de CodexBar).
 pub const URL_CHANGELOG: &str = "https://github.com/Fguarien/CodexBar/releases";
 pub fn est_hebdo(libelle: &str) -> bool {

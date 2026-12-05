@@ -1039,6 +1039,7 @@ impl<'a> Colonne<'a> {
         self.groupe(vec![
             Rang::Bouton { id: L_DEPOT, titre: self.t("link_grignote"), sous: None, bouton: self.t("relay_open") },
             Rang::Bouton { id: L_GITEA, titre: "Gitea".into(), sous: Some("Fguarien/grignote".into()), bouton: self.t("relay_open") },
+            Rang::Bouton { id: L_NOTES, titre: self.t("link_release_notes"), sous: Some(self.t("link_release_notes_sub").replace("%@", self.cx.version)), bouton: self.t("relay_open") },
             Rang::Bouton { id: L_ETAT, titre: self.t("link_status"), sous: None, bouton: self.t("relay_open") },
             Rang::Bouton { id: L_CODEXBAR, titre: self.t("link_acknowledgements"), sous: Some(self.t("acknowledgements_codexbar")), bouton: self.t("relay_open") },
         ]);

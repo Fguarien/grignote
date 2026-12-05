@@ -231,6 +231,25 @@ mod tests {
 }
 
 #[cfg(test)]
+mod tests_version {
+    use super::*;
+
+    #[test]
+    fn version_du_bundle_egale_cargo_toml_et_le_changelog_la_documente() {
+        let cargo = include_str!("../Cargo.toml");
+        let v = cargo.lines().find_map(|l| l.strip_prefix("version = ")).map(|s| s.trim().trim_matches('"').to_string()).expect("version dans Cargo.toml");
+        assert_eq!(v, env!("CARGO_PKG_VERSION"));
+        // Le bundle écrit exactement cette version dans Info.plist (la fonction appelée par `bundle`).
+        let plist = info_plist(env!("CARGO_PKG_VERSION"));
+        assert!(plist.contains(&format!("<key>CFBundleShortVersionString</key><string>{v}</string>")));
+        assert!(plist.contains(&format!("<key>CFBundleVersion</key><string>{v}</string>")));
+        let notes = include_str!("../CHANGELOG.md");
+        assert!(notes.contains(&format!("## {v} (")), "CHANGELOG.md sans section pour {v}");
+        assert!(crate::carte::URL_NOTES.ends_with("grignote-menu/CHANGELOG.md"));
+    }
+}
+
+#[cfg(test)]
 mod tests_signature {
     use super::*;
 

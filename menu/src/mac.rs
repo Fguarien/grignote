@@ -1189,6 +1189,7 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
                 reglages::L_GITEA => ouvrir_url("https://github.com/Fguarien/grignote"),
                 reglages::L_ETAT => ouvrir_url(URL_ETAT),
                 reglages::L_CODEXBAR => ouvrir_url("https://github.com/Fguarien/CodexBar"),
+                reglages::L_NOTES => ouvrir_url(carte::URL_NOTES),
                 x if crate::effets::action_lien(x) == Some(crate::effets::ActionLien::Actualiser) => rafraichir(),
                 reglages::L_COPIER_JSON => {
                     if let Some(j) = json_depenses() {

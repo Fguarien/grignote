@@ -41,6 +41,8 @@ pub static EXTRA: &[(&str, &str, &str)] = &[
     ("No activity in the last 12 months", "No activity in the last 12 months", "Aucune activité au cours des 12 derniers mois"),
     ("Each column = 1 week", "Each column = 1 week", "Chaque colonne = 1 semaine"),
     ("Running total", "Running total", "Total cumulé"),
+    ("link_release_notes", "Release notes", "Notes de version"),
+    ("link_release_notes_sub", "Grignote Menu, version %@", "Grignote Menu, version %@"),
     ("merge_icons_subtitle", "Uses a single menu bar icon with a provider switcher.", "Une seule icône dans la barre des menus, avec un sélecteur de fournisseurs."),
     ("about_tagline_grignote", "Spend and quotas of the whole fleet, in your menu bar.", "Dépenses et quotas de tout le parc, dans la barre des menus."),
     ("updates_by_fleet", "Updates are handled by the fleet", "Mises à jour par le parc"),
