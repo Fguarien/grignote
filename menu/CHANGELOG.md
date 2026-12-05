@@ -19,7 +19,9 @@ menu ; un test échoue si elles diffèrent ou si cette page n'a pas de section p
 - Configuration de déploiement : serveur, page d'état, dépôt du relevé, notes de version, dépôt du code et texte
   d'aide sur les identifiants se lisent dans l'environnement puis dans les préférences de l'app, plus aucune
   adresse dans le source ; sans serveur configuré, l'app invite à le configurer. Identifiant de bundle fixé
-  à la compilation par `GRIGNOTE_BUNDLE_ID` (défaut `io.github.fguarien.grignote-menu`).
+  au bundling : `~/Library/Application Support/Grignote/installation.toml` (`bundle_id = "…"`), sinon
+  `io.github.fguarien.grignote-menu` ; `bundle` refuse si une app Grignote est installée sous un autre
+  identifiant sans ce fichier (pas de seconde app silencieuse).
 
 ## 0.4.0 (2026-12-04)
 

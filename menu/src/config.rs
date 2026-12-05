@@ -63,7 +63,7 @@ pub fn obtenir(cle: &str) -> Option<String> {
 
 /// Adresse du serveur, ou le message d'invite quand elle manque.
 pub fn serveur() -> Result<String, String> {
-    obtenir("serveur_url").ok_or_else(|| format!("Configurer le serveur Grignote : defaults write {} serveur_url https://…", crate::bundle::ID))
+    obtenir("serveur_url").ok_or_else(|| format!("Configurer le serveur Grignote : defaults write {} serveur_url https://…", crate::bundle::id_courant()))
 }
 
 /// Adresse relative au serveur (`/#/parametres`), vide si le serveur n'est pas configuré.
