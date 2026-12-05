@@ -1498,6 +1498,23 @@ fn autotest_reglages() {
     j("lancer à l'ouverture : bascule 1", apres != avant && plist.contains(if apres { "<key>RunAtLoad</key><true/>" } else { "<key>RunAtLoad</key><false/>" }), format!("{avant} -> {apres}"));
     clic_zone_v(Zone::Bascule(reglages::id_de("demarrage")), z0, NIL);
     j("lancer à l'ouverture : bascule 2 (retour)", crate::bundle::demarrage_actif() == avant, format!("{}", crate::bundle::demarrage_actif()));
+    // Fusionner les icônes : le clic sur la case écrit la préférence ET applique le plan à chaud.
+    let fus0 = cle_def("fusionner_icones");
+    clic_zone_v(Zone::Bascule(reglages::id_de("fusionner_icones")), z0, NIL);
+    let non_fusionne = !vals().bool("fusionner_icones");
+    maj_vues(); // apres_changement reconstruit en différé ; ici on force pour lire l'effet
+    let n_extras = EXTRAS.lock().unwrap().len();
+    let visibles = ETAT.lock().unwrap().donnees.as_ref().map(|d| carte::visibles(d).len()).unwrap_or(0);
+    let principal = ETAT.lock().unwrap().item as Id;
+    let visible_principal = send!(bool, principal, "isVisible");
+    clic_zone_v(Zone::Bascule(reglages::id_de("fusionner_icones")), z0, NIL);
+    maj_vues();
+    let retour = vals().bool("fusionner_icones") && EXTRAS.lock().unwrap().is_empty();
+    j("fusionner les icônes : clic = préférence + items", non_fusionne && n_extras == visibles && visibles > 1 && retour, format!("décoché : {n_extras} items pour {visibles} fournisseurs (icône principale visible : {visible_principal}) ; recoché : {retour}"));
+    match fus0 {
+        Some(x) => Defauts.ecrire("fusionner_icones", &x),
+        None => Defauts.ecrire("fusionner_icones", "1"),
+    }
     // Devise.
     poser("devise", "usd");
     let usd = carte::eur(1.0);
