@@ -1036,13 +1036,25 @@ impl<'a> Colonne<'a> {
         self.titre(&t);
         self.groupe(vec![Rang::Info(self.t("updates_by_fleet"), String::new()), Rang::Info(self.t("version_format").replace("%@", self.cx.version), self.cx.build.to_string())]);
         self.titre("Links");
-        self.groupe(vec![
-            Rang::Bouton { id: L_DEPOT, titre: self.t("link_grignote"), sous: None, bouton: self.t("relay_open") },
-            Rang::Bouton { id: L_GITEA, titre: "Gitea".into(), sous: Some("Fguarien/grignote".into()), bouton: self.t("relay_open") },
-            Rang::Bouton { id: L_NOTES, titre: self.t("link_release_notes"), sous: Some(self.t("link_release_notes_sub").replace("%@", self.cx.version)), bouton: self.t("relay_open") },
-            Rang::Bouton { id: L_ETAT, titre: self.t("link_status"), sous: None, bouton: self.t("relay_open") },
-            Rang::Bouton { id: L_CODEXBAR, titre: self.t("link_acknowledgements"), sous: Some(self.t("acknowledgements_codexbar")), bouton: self.t("relay_open") },
-        ]);
+        // Liens de déploiement : présents seulement si l'adresse est configurée (config.rs).
+        let ouvrir = self.t("relay_open");
+        let a_lien = |cle: &str| crate::config::obtenir(cle).is_some();
+        let mut liens = Vec::new();
+        if a_lien("serveur_url") {
+            liens.push(Rang::Bouton { id: L_DEPOT, titre: self.t("link_grignote"), sous: None, bouton: ouvrir.clone() });
+        }
+        if a_lien("depot_url") {
+            let titre = crate::config::obtenir("depot_libelle").unwrap_or_else(|| self.t("link_source"));
+            liens.push(Rang::Bouton { id: L_SOURCE, titre, sous: None, bouton: ouvrir.clone() });
+        }
+        if a_lien("notes_url") {
+            liens.push(Rang::Bouton { id: L_NOTES, titre: self.t("link_release_notes"), sous: Some(self.t("link_release_notes_sub").replace("%@", self.cx.version)), bouton: ouvrir.clone() });
+        }
+        if a_lien("etat_url") {
+            liens.push(Rang::Bouton { id: L_ETAT, titre: self.t("link_status"), sous: None, bouton: ouvrir.clone() });
+        }
+        liens.push(Rang::Bouton { id: L_CODEXBAR, titre: self.t("link_acknowledgements"), sous: Some(self.t("acknowledgements_codexbar")), bouton: ouvrir });
+        self.groupe(liens);
     }
 
     fn fournisseur(&mut self, i: usize) {
@@ -1125,9 +1137,10 @@ impl<'a> Colonne<'a> {
         }
         self.accent(i);
         self.alertes(i);
-        let t = self.t("credentials_the secret store_title");
+        let t = self.t("credentials_help_title");
         self.titre(&t);
-        self.groupe(vec![Rang::Info(self.t("credentials_the secret store"), String::new())]);
+        let aide = crate::config::obtenir("aide_secrets").unwrap_or_else(|| self.t("credentials_help"));
+        self.groupe(vec![Rang::Info(aide, String::new())]);
         self.groupe(vec![Rang::Bouton { id: L_PROV_OUVRIR + i as u16, titre: self.t("server_hidden"), sous: Some(self.t("server_settings_sub")), bouton: self.t("relay_open") }]);
     }
 }
@@ -1558,6 +1571,34 @@ mod tests {
         }
     }
     #[test]
+    fn liens_et_aide_de_deploiement_viennent_de_la_config() {
+        let v = Valeurs::charge(&std::collections::HashMap::<String, String>::new());
+        let zones_de = |p: &[(&str, &str)]| {
+            crate::config::poser_pour_test(p);
+            let mut z: Vec<Zone> = vec![];
+            let mut defil = 0.0;
+            let max = rendre_avec(&v, Volet::Reglage(V_APROPOS_I), "", 0.0).defil_max;
+            loop {
+                z.extend(rendre_avec(&v, Volet::Reglage(V_APROPOS_I), "", defil).vue.zones.into_iter().map(|(_, z)| z));
+                if defil >= max {
+                    break;
+                }
+                defil += 200.0;
+            }
+            z
+        };
+        let nu = zones_de(&[]);
+        for l in [L_DEPOT, L_SOURCE, L_NOTES, L_ETAT] {
+            assert!(!nu.contains(&Zone::Lien(l)), "lien {l} absent sans config");
+        }
+        assert!(nu.contains(&Zone::Lien(L_CODEXBAR)), "remerciements toujours là");
+        let tout = zones_de(&[("serveur_url", "https://s.example"), ("depot_url", "https://d.example"), ("notes_url", "https://n.example"), ("etat_url", "https://e.example")]);
+        for l in [L_DEPOT, L_SOURCE, L_NOTES, L_ETAT] {
+            assert!(tout.contains(&Zone::Lien(l)), "lien {l} présent avec config");
+        }
+    }
+
+    #[test]
     fn la_case_fusionner_les_icones_est_dans_la_barre_et_son_clic_agit() {
         let id = id_de("fusionner_icones");
         let mut m: std::collections::HashMap<String, String> = Default::default();
@@ -1698,7 +1739,16 @@ mod tests {
             assert!(textes_vus.iter().any(|x| x == t), "{t} absent : {textes_vus:?}");
         }
         assert!(textes_vus.iter().any(|t| t.contains("Uses the global quota warning settings")));
-        assert!(textes_vus.iter().any(|t| t.contains("set-secret <host>/<stack> <KEY>")), "identifiants : commande the secret store affichée");
+        assert!(textes_vus.iter().any(|t| t.contains("Secrets are configured on the server: see the documentation.")), "identifiants : texte générique");
+        assert!(!textes_vus.iter().any(|t| t.contains("set-secret")), "aucune commande propre au parc par défaut");
+        // Le texte d'aide de la config remplace le générique (la commande propre à un parc y vit, pas dans le source).
+        crate::config::poser_pour_test(&[("aide_secrets", "Voir le gestionnaire interne")]);
+        let mut avec = vec![];
+        for haut in [0.0, max / 2.0, max] {
+            avec.extend(textes(&rendre(&Ctx { defil: haut, ..cx })));
+        }
+        assert!(avec.iter().any(|t| t == "Voir le gestionnaire interne") && !avec.iter().any(|t| t.contains("Secrets are configured on the server")));
+        crate::config::poser_pour_test(&[]);
         assert!(textes_vus.iter().any(|t| t == "Menu bar metric") && zones.contains(&Zone::Metrique(0, 1)), "métrique de barre");
         for k in 0..3 {
             assert!(zones.contains(&Zone::Alerte(0, 0, k)) && zones.contains(&Zone::Alerte(0, 1, k)));

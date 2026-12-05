@@ -15,8 +15,6 @@ use std::ffi::c_void;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const URL_GRIGNOTE: &str = "https://example.org";
-const URL_ETAT: &str = "https://example.org";
 
 struct Etat {
     donnees: Option<Donnees>,
@@ -62,7 +60,7 @@ pub fn maintenant() -> i64 {
 
 /// `curl` sur l'API de Grignote (le Mac est la seule machine admise par le filtre Caddy).
 pub fn telecharger() -> Result<Donnees, String> {
-    let url = std::env::var("GRIGNOTE_URL").unwrap_or_else(|_| URL_GRIGNOTE.into());
+    let url = crate::config::serveur()?;
     let fuseau = vals().texte("fuseau_stats");
     let appel = |u: &str| std::process::Command::new("curl").args(["-sS", "-f", "-m", "20", u]).output().map_err(|e| format!("curl : {e}"));
     let mut o = appel(&crate::effets::url_barre(&url, &fuseau))?;
@@ -1182,14 +1180,14 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
             let i = id as usize;
             match id {
                 x if crate::effets::action_lien(x) == Some(crate::effets::ActionLien::Quitter) => quitter_app(),
-                reglages::L_SERVEUR => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres")),
-                reglages::L_AFFICHAGE => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres/affichage")),
-                reglages::L_FOURNISSEURS => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres/fournisseurs")),
-                reglages::L_DEPOT => ouvrir_url(URL_GRIGNOTE),
-                reglages::L_GITEA => ouvrir_url("https://github.com/Fguarien/grignote"),
-                reglages::L_ETAT => ouvrir_url(URL_ETAT),
+                reglages::L_SERVEUR => ouvrir_opt(crate::config::sur_serveur("/#/parametres")),
+                reglages::L_AFFICHAGE => ouvrir_opt(crate::config::sur_serveur("/#/parametres/affichage")),
+                reglages::L_FOURNISSEURS => ouvrir_opt(crate::config::sur_serveur("/#/parametres/fournisseurs")),
+                reglages::L_DEPOT => ouvrir_opt(crate::config::obtenir("serveur_url")),
+                reglages::L_SOURCE => ouvrir_opt(crate::config::obtenir("depot_url")),
+                reglages::L_ETAT => ouvrir_opt(crate::config::obtenir("etat_url")),
                 reglages::L_CODEXBAR => ouvrir_url("https://github.com/Fguarien/CodexBar"),
-                reglages::L_NOTES => ouvrir_url(carte::URL_NOTES),
+                reglages::L_NOTES => ouvrir_opt(crate::config::obtenir("notes_url")),
                 x if crate::effets::action_lien(x) == Some(crate::effets::ActionLien::Actualiser) => rafraichir(),
                 reglages::L_COPIER_JSON => {
                     if let Some(j) = json_depenses() {
@@ -1230,8 +1228,8 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
                         liste_ecrire("fenetres_masquees", &l);
                     }
                 }
-                x if (reglages::L_PROV_OUVRIR..reglages::L_PROV_OUVRIR + 100).contains(&x) => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres/fournisseurs")),
-                _ => ouvrir_url(URL_GRIGNOTE),
+                x if (reglages::L_PROV_OUVRIR..reglages::L_PROV_OUVRIR + 100).contains(&x) => ouvrir_opt(crate::config::sur_serveur("/#/parametres/fournisseurs")),
+                _ => ouvrir_opt(crate::config::obtenir("serveur_url")),
             }
         }
         _ => {}
@@ -1269,7 +1267,7 @@ fn clic_zone_v(z: Zone, zone: carte::R, vue: Id) {
             }
         }
         Zone::Tableau => {
-            ouvrir_url(URL_GRIGNOTE);
+            ouvrir_opt(crate::config::obtenir("serveur_url"));
             let m = ETAT.lock().unwrap().menu as Id;
             if !m.is_null() {
                 m0(m, "cancelTracking");
@@ -1279,6 +1277,15 @@ fn clic_zone_v(z: Zone, zone: carte::R, vue: Id) {
     }
 }
 
+fn ouvrir_opt(u: Option<String>) {
+    if let Some(u) = u {
+        ouvrir_url(&u);
+    }
+}
+/// Charge la configuration de déploiement (variables d'environnement, puis préférences de l'app).
+pub fn charger_config() {
+    crate::config::charger(&Defauts);
+}
 fn ouvrir_url(u: &str) {
     let url = m1(cls("NSURL"), "URLWithString:", nss(u));
     let ws = m0(cls("NSWorkspace"), "sharedWorkspace");
@@ -1325,10 +1332,10 @@ extern "C" fn actualiser(_: Id, _: Sel, _: Id) {
     rafraichir();
 }
 extern "C" fn ouvrir(_: Id, _: Sel, _: Id) {
-    ouvrir_url(URL_GRIGNOTE);
+    ouvrir_opt(crate::config::obtenir("serveur_url"));
 }
 extern "C" fn etat(_: Id, _: Sel, _: Id) {
-    ouvrir_url(URL_ETAT);
+    ouvrir_opt(crate::config::obtenir("etat_url"));
 }
 extern "C" fn reglages_action(_: Id, _: Sel, _: Id) {
     ouvrir_reglages();

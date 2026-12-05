@@ -15,7 +15,6 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 const CLI: &str = "/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI";
-const URL_POSTE: &str = "https://example.org/api/poste/releve";
 pub const PERIODE_S: u64 = 300;
 
 /// Résumé du dernier tour (sans secret), lu par la fenêtre Réglages.
@@ -396,7 +395,9 @@ fn cycle_interne() -> Issue {
         return Issue::Saute("CLI : aucune fenêtre (session web expirée ?)".into());
     }
     let corps = corps(t, &relevés).to_string();
-    let url = std::env::var("GRIGNOTE_POSTE_URL").unwrap_or_else(|_| URL_POSTE.into());
+    let Some(url) = crate::config::obtenir("poste_url").or_else(|| crate::config::sur_serveur("/api/poste/releve")) else {
+        return Issue::Saute("serveur Grignote non configuré".into());
+    };
     let h = vec![format!("Authorization: Bearer {poste}"), "Content-Type: application/json".to_string(), "Accept: application/json".to_string()];
     let mut envoi = curl(&config_curl(&url, &h, Some(&corps)));
     if matches!(envoi, Ok((422, _))) {

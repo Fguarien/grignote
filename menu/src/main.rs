@@ -14,6 +14,7 @@ mod alertes;
 mod bundle;
 mod carte;
 mod conditions;
+mod config;
 mod effets;
 mod erreurs;
 mod fenetre;
@@ -53,6 +54,8 @@ fn apercu(args: &[String]) -> Result<(), String> {
 }
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    mac::charger_config();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let r = match args.first().map(String::as_str) {
         Some("apercu") => apercu(&args[1..]),

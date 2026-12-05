@@ -16,6 +16,10 @@ menu ; un test échoue si elles diffèrent ou si cette page n'a pas de section p
 - Signature stable (certificat « Grignote Local Signing », trousseau dédié) : l'exigence désignée ne change
   plus d'un build à l'autre, les règles d'un pare-feu applicatif survivent.
 - Lien « Notes de version » dans « À propos ».
+- Configuration de déploiement : serveur, page d'état, dépôt du relevé, notes de version, dépôt du code et texte
+  d'aide sur les identifiants se lisent dans l'environnement puis dans les préférences de l'app, plus aucune
+  adresse dans le source ; sans serveur configuré, l'app invite à le configurer. Identifiant de bundle fixé
+  à la compilation par `GRIGNOTE_BUNDLE_ID` (défaut `io.github.fguarien.grignote-menu`).
 
 ## 0.4.0 (2026-12-04)
 

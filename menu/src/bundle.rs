@@ -7,10 +7,23 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const APP: &str = "Grignote Menu.app";
-pub const ID: &str = "io.github.fguarien.grignote-menu";
+/// Identifiant du bundle quand `GRIGNOTE_BUNDLE_ID` n'est pas fixée à la compilation.
+pub const ID_PUBLIC: &str = "io.github.fguarien.grignote-menu";
+/// Identifiant du bundle : variable de compilation `GRIGNOTE_BUNDLE_ID`, sinon `ID_PUBLIC`. Il fixe le domaine
+/// des préférences, le label du LaunchAgent et l'exigence désignée : le changer fait repartir l'app de zéro.
+pub const ID: &str = identifiant(option_env!("GRIGNOTE_BUNDLE_ID"));
+pub const fn identifiant(var: Option<&'static str>) -> &'static str {
+    match var {
+        Some(v) if !v.is_empty() => v,
+        _ => ID_PUBLIC,
+    }
+}
 
 pub fn info_plist(version: &str) -> String {
-    format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleName</key><string>Grignote Menu</string>\n  <key>CFBundleIdentifier</key><string>{ID}</string>\n  <key>CFBundleExecutable</key><string>grignote-menu</string>\n  <key>CFBundlePackageType</key><string>APPL</string>\n  <key>CFBundleShortVersionString</key><string>{version}</string>\n  <key>CFBundleVersion</key><string>{version}</string>\n  <key>LSMinimumSystemVersion</key><string>12.0</string>\n  <key>LSUIElement</key><true/>\n  <key>NSHighResolutionCapable</key><true/>\n</dict>\n</plist>\n")
+    info_plist_pour(ID, version)
+}
+pub fn info_plist_pour(id: &str, version: &str) -> String {
+    format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleName</key><string>Grignote Menu</string>\n  <key>CFBundleIdentifier</key><string>{id}</string>\n  <key>CFBundleExecutable</key><string>grignote-menu</string>\n  <key>CFBundlePackageType</key><string>APPL</string>\n  <key>CFBundleShortVersionString</key><string>{version}</string>\n  <key>CFBundleVersion</key><string>{version}</string>\n  <key>LSMinimumSystemVersion</key><string>12.0</string>\n  <key>LSUIElement</key><true/>\n  <key>NSHighResolutionCapable</key><true/>\n</dict>\n</plist>\n")
 }
 
 /// Agent de connexion : lance l'app à l'ouverture de session et la relance si elle tombe (pas
@@ -201,7 +214,7 @@ mod tests {
         assert!(i.contains(&format!("<key>CFBundleShortVersionString</key><string>{v}</string>")));
         assert!(i.contains(&format!("<key>CFBundleVersion</key><string>{v}</string>")));
         assert!(i.contains("<key>LSUIElement</key><true/>"));
-        assert!(i.contains("<string>io.github.fguarien.grignote-menu</string>"));
+        assert!(i.contains(&format!("<string>{ID}</string>")), "l'Info.plist porte l'identifiant compilé");
         assert!(i.contains("<key>CFBundleExecutable</key><string>grignote-menu</string>"));
         let a = launch_agent("/Users/x/Applications/Grignote Menu.app/Contents/MacOS/grignote-menu");
         assert!(a.contains("<string>/Users/x/Applications/Grignote Menu.app/Contents/MacOS/grignote-menu</string>"));
@@ -235,6 +248,20 @@ mod tests_version {
     use super::*;
 
     #[test]
+    fn identifiant_du_bundle_variable_de_compilation_ou_defaut_neutre() {
+        assert_eq!(identifiant(None), "io.github.fguarien.grignote-menu", "défaut public neutre");
+        assert_eq!(identifiant(Some("")), ID_PUBLIC, "variable vide = défaut");
+        assert_eq!(identifiant(Some("org.exemple.local")), "org.exemple.local", "variable fixée = utilisée");
+        assert_eq!(ID, identifiant(option_env!("GRIGNOTE_BUNDLE_ID")), "ID = la variable vue à la compilation");
+        // Les deux fabrications donnent un Info.plist qui porte leur identifiant, et lui seul.
+        for (id, autre) in [(ID_PUBLIC, "org.exemple.local"), ("org.exemple.local", ID_PUBLIC)] {
+            let p = info_plist_pour(id, "1.0.0");
+            assert!(p.contains(&format!("<key>CFBundleIdentifier</key><string>{id}</string>")) && !p.contains(autre));
+        }
+        assert_eq!(info_plist("1.0.0"), info_plist_pour(ID, "1.0.0"));
+    }
+
+    #[test]
     fn version_du_bundle_egale_cargo_toml_et_le_changelog_la_documente() {
         let cargo = include_str!("../Cargo.toml");
         let v = cargo.lines().find_map(|l| l.strip_prefix("version = ")).map(|s| s.trim().trim_matches('"').to_string()).expect("version dans Cargo.toml");
@@ -245,7 +272,6 @@ mod tests_version {
         assert!(plist.contains(&format!("<key>CFBundleVersion</key><string>{v}</string>")));
         let notes = include_str!("../CHANGELOG.md");
         assert!(notes.contains(&format!("## {v} (")), "CHANGELOG.md sans section pour {v}");
-        assert!(crate::carte::URL_NOTES.ends_with("grignote-menu/CHANGELOG.md"));
     }
 }
 
