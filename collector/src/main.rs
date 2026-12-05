@@ -37,7 +37,7 @@ fn aide() -> String {
     )
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Args {
     config: Option<String>,
     out: Option<String>,
