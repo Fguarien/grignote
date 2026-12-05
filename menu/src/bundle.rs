@@ -167,7 +167,7 @@ pub fn bundle(args: &[String]) -> Result<(), String> {
     lance(Command::new("codesign").args(&sig).arg(app.join("Contents/Helpers/grignote-barre")))?;
     lance(Command::new("codesign").args(&sig).arg(&app))?;
     if let Ok(o) = Command::new("codesign").args(["-d", "-r-"]).arg(&app).output() {
-        println!("exigence désignée : {}", String::from_utf8_lossy(&o.stderr).lines().find(|l| l.starts_with("designated")).unwrap_or("?"));
+        println!("exigence désignée : {}", String::from_utf8_lossy(&o.stderr).lines().find(|l| l.trim_start_matches(|c: char| c == '#' || c.is_whitespace()).starts_with("designated")).unwrap_or("?"));
     }
     println!("assemblé : {}", app.display());
     if !installer {
