@@ -180,6 +180,8 @@ mod tests {
     use serde_json::json;
     use std::collections::BTreeSet;
 
+    type Chemin = (&'static str, fn(&Value) -> Value);
+
     const T: Jour = Jour(20_792); // 2026-12-05
     const CLE: &str = "cle-de-test-ne-doit-jamais-sortir";
 
@@ -267,7 +269,7 @@ mod tests {
         let carte_ex = exemple["categories"].as_array().unwrap().iter().flat_map(|c| c["fournisseurs"].as_array().unwrap().iter()).find(|f| f["id"] == "openrouter").unwrap().clone();
         let (v, _) = produire(&cfg_deux_sources(), true, &faux(), T, "x", &env_avec_cles);
         let carte = v["categories"][0]["fournisseurs"][1].clone();
-        let chemins: [(&str, fn(&Value) -> Value); 9] = [
+        let chemins: [Chemin; 9] = [
             ("racine", |c: &Value| c.clone()),
             ("conso", |c: &Value| c["conso"].clone()),
             ("conso.30j", |c: &Value| c["conso"]["30j"].clone()),
