@@ -1557,6 +1557,37 @@ mod tests {
         }
     }
     #[test]
+    fn la_case_fusionner_les_icones_est_dans_la_barre_et_son_clic_agit() {
+        let id = id_de("fusionner_icones");
+        let mut m: std::collections::HashMap<String, String> = Default::default();
+        let v = Valeurs::charge(&m);
+        assert!(v.bool("fusionner_icones"), "fusionnées par défaut");
+        // La case porte le libellé CodexBar et se trouve dans le volet « Barre des menus », zone Bascule.
+        let mut trouve = false;
+        let mut libelle = false;
+        let mut defil = 0.0;
+        let max = rendre_avec(&v, Volet::Reglage(V_BARRE), "", 0.0).defil_max;
+        loop {
+            let r = rendre_avec(&v, Volet::Reglage(V_BARRE), "", defil);
+            trouve |= r.vue.zones.iter().any(|(_, z)| *z == Zone::Bascule(id));
+            libelle |= textes(&r).iter().any(|t| t == "Fusionner les icônes");
+            if defil >= max {
+                break;
+            }
+            defil += 200.0;
+        }
+        assert!(trouve && libelle, "case « Fusionner les icônes » dans la Barre des menus : zone {trouve}, libellé {libelle}");
+        // Le clic (même chemin que mac.rs : `basculer`) écrit la préférence, et le plan d'items suit à chaud.
+        let actifs: Vec<String> = ["claude", "grok", "ovh"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(crate::effets::plan_items(Valeurs::charge(&m).bool("fusionner_icones"), &actifs), vec![None]);
+        let apres = crate::reglages::basculer(&mut m, "fusionner_icones");
+        assert!(!apres);
+        assert_eq!(m.get("fusionner_icones").map(String::as_str), Some("0"), "préférence écrite");
+        assert_eq!(crate::effets::plan_items(Valeurs::charge(&m).bool("fusionner_icones"), &actifs).len(), 3, "un item par fournisseur");
+        crate::reglages::basculer(&mut m, "fusionner_icones");
+        assert_eq!(crate::effets::plan_items(Valeurs::charge(&m).bool("fusionner_icones"), &actifs), vec![None], "recoché : icône unique");
+    }
+    #[test]
     fn defilement_borne_et_zones_rognees() {
         let v = Valeurs::default();
         let haut = rendre_avec(&v, Volet::Reglage(V_BARRE), "", 0.0);

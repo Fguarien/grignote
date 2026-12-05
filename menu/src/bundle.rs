@@ -68,6 +68,70 @@ fn lance(cmd: &mut Command) -> Result<(), String> {
     if o.status.success() { Ok(()) } else { Err(format!("{cmd:?} : {}", String::from_utf8_lossy(&o.stderr).trim())) }
 }
 
+/// Identité de signature stable : certificat auto-signé « Grignote Local Signing » dans un trousseau
+/// dédié (sans lien avec le trousseau de connexion, donc utilisable en SSH). Le mot de passe du trousseau
+/// ne protège qu'une clé locale sans valeur : il n'est pas un secret du parc.
+const NOM_IDENTITE: &str = "Grignote Local Signing";
+const MDP_TROUSSEAU: &str = "grignote";
+
+fn trousseau(home: &str) -> PathBuf {
+    Path::new(home).join(".grignote-signing/grignote-signing.keychain-db")
+}
+
+/// Arguments de `codesign` : identité stable si le trousseau existe, sinon adhoc (le cdhash change à
+/// chaque build, ce qui invalide les règles des pare-feux applicatifs).
+pub fn args_signature(trousseau: Option<&Path>) -> Vec<String> {
+    match trousseau {
+        Some(k) => vec!["--force".into(), "--keychain".into(), k.display().to_string(), "-s".into(), NOM_IDENTITE.into()],
+        None => vec!["--force".into(), "-s".into(), "-".into()],
+    }
+}
+
+/// Crée (une seule fois) le certificat et son trousseau ; rend le trousseau déverrouillé, ou `None`.
+fn identite_stable(home: &str) -> Option<PathBuf> {
+    let k = trousseau(home);
+    let dir = k.parent()?.to_path_buf();
+    let sec = |a: &[&str]| Command::new("security").args(a).output().map(|o| o.status.success()).unwrap_or(false);
+    let kc = k.display().to_string();
+    if !k.exists() {
+        fs::create_dir_all(&dir).ok()?;
+        let cnf = dir.join("ext.cnf");
+        fs::write(&cnf, "[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=Grignote Local Signing\n[v3]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n").ok()?;
+        let (kp, cp, p12) = (dir.join("k.pem"), dir.join("c.pem"), dir.join("c.p12"));
+        let ok = Command::new("/usr/bin/openssl").args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"]).arg(&kp).arg("-out").arg(&cp).args(["-days", "3650", "-config"]).arg(&cnf).output().map(|o| o.status.success()).unwrap_or(false)
+            && Command::new("/usr/bin/openssl").args(["pkcs12", "-export", "-inkey"]).arg(&kp).arg("-in").arg(&cp).arg("-out").arg(&p12).args(["-passout", &format!("pass:{MDP_TROUSSEAU}")]).output().map(|o| o.status.success()).unwrap_or(false)
+            && sec(&["create-keychain", "-p", MDP_TROUSSEAU, &kc])
+            && sec(&["set-keychain-settings", &kc])
+            && sec(&["unlock-keychain", "-p", MDP_TROUSSEAU, &kc])
+            && sec(&["import", &p12.display().to_string(), "-k", &kc, "-P", MDP_TROUSSEAU, "-T", "/usr/bin/codesign"]);
+        let _ = sec(&["set-key-partition-list", "-S", "apple-tool:,apple:", "-s", "-k", MDP_TROUSSEAU, &kc]);
+        for f in [kp, cp, p12, cnf] {
+            let _ = fs::remove_file(f);
+        }
+        if !ok {
+            let _ = fs::remove_file(&k);
+            return None;
+        }
+    }
+    if !sec(&["unlock-keychain", "-p", MDP_TROUSSEAU, &kc]) {
+        return None;
+    }
+    // codesign ne trouve l'identité que si le trousseau est dans la liste de recherche de l'utilisateur.
+    let liste = Command::new("security").args(["list-keychains", "-d", "user"]).output().ok()?;
+    let texte = String::from_utf8_lossy(&liste.stdout).to_string();
+    let mut chemins: Vec<String> = texte.lines().map(|l| l.trim().trim_matches('"').to_string()).filter(|l| !l.is_empty()).collect();
+    if !chemins.contains(&kc) {
+        chemins.insert(0, kc.clone());
+        let mut a = vec!["list-keychains".to_string(), "-d".into(), "user".into(), "-s".into()];
+        a.extend(chemins);
+        let a: Vec<&str> = a.iter().map(String::as_str).collect();
+        if !sec(&a) {
+            return None;
+        }
+    }
+    Some(k)
+}
+
 pub fn bundle(args: &[String]) -> Result<(), String> {
     let mut dossier: Option<PathBuf> = None;
     let mut barre: Option<PathBuf> = None;
@@ -95,8 +159,16 @@ pub fn bundle(args: &[String]) -> Result<(), String> {
     fs::write(app.join("Contents/Info.plist"), info_plist(env!("CARGO_PKG_VERSION"))).map_err(|e| e.to_string())?;
     copie_exec(&exe, &app.join("Contents/MacOS/grignote-menu"))?;
     copie_exec(&barre, &app.join("Contents/Helpers/grignote-barre"))?;
-    lance(Command::new("codesign").args(["--force", "-s", "-"]).arg(app.join("Contents/Helpers/grignote-barre")))?;
-    lance(Command::new("codesign").args(["--force", "-s", "-"]).arg(&app))?;
+    let stable = std::env::var("HOME").ok().and_then(|h| identite_stable(&h));
+    if stable.is_none() {
+        eprintln!("avertissement : identité « {NOM_IDENTITE} » indisponible, signature adhoc (le cdhash change à chaque build)");
+    }
+    let sig = args_signature(stable.as_deref());
+    lance(Command::new("codesign").args(&sig).arg(app.join("Contents/Helpers/grignote-barre")))?;
+    lance(Command::new("codesign").args(&sig).arg(&app))?;
+    if let Ok(o) = Command::new("codesign").args(["-d", "-r-"]).arg(&app).output() {
+        println!("exigence désignée : {}", String::from_utf8_lossy(&o.stderr).lines().find(|l| l.starts_with("designated")).unwrap_or("?"));
+    }
     println!("assemblé : {}", app.display());
     if !installer {
         return Ok(());
@@ -155,5 +227,21 @@ mod tests {
         assert_eq!(ecrire_agent(&agent, exe, false), Ok(false));
         assert!(!lire_agent(&agent));
         let _ = fs::remove_dir_all(&dossier);
+    }
+}
+
+#[cfg(test)]
+mod tests_signature {
+    use super::*;
+
+    #[test]
+    fn signature_stable_si_le_trousseau_existe_sinon_adhoc() {
+        let k = Path::new("/h/.grignote-signing/x.keychain-db");
+        let stable = args_signature(Some(k));
+        assert!(stable.windows(2).any(|w| w[0] == "-s" && w[1] == NOM_IDENTITE));
+        assert!(stable.contains(&"--keychain".to_string()) && stable.contains(&k.display().to_string()));
+        let adhoc = args_signature(None);
+        assert_eq!(adhoc, vec!["--force", "-s", "-"]);
+        assert_eq!(trousseau("/h"), Path::new("/h/.grignote-signing/grignote-signing.keychain-db"));
     }
 }
