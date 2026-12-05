@@ -413,7 +413,9 @@ fn synchroniser_items(d: Option<&carte::Donnees>, v: &Valeurs, now: i64, en_cour
 fn habiller_bouton(item: Id, icone: carte::Vue, tint: Option<carte::Coul>, bulle: &str, bande_barre: Option<&(bool, String, Option<bool>)>, v: &Valeurs) {
     let bouton = m0(item, "button");
     let plan_b = crate::effets::plan_barre(v, bande_barre, tint.is_some());
-    let icone = carte::icone_teinte(icone, if plan_b.colore { tint } else { None }, plan_b.contraste);
+    let nom_apparence = to_string(m0(m0(bouton, "effectiveAppearance"), "name"));
+    let barre_sombre = Some(nom_apparence.contains("Dark"));
+    let icone = carte::icone_teinte(icone, if plan_b.colore { tint } else { None }, plan_b.contraste, barre_sombre);
     let colore = plan_b.colore && tint.is_some();
     m1(bouton, "setImage:", if colore { dessin::icone_barre_couleur(&icone) } else { dessin::icone_barre(&icone) });
     // Style « Icône et pourcentage » : la bande de jetons s'écrit à côté (ou à la place) de l'icône.
@@ -1498,6 +1500,17 @@ fn autotest_reglages() {
     j("lancer à l'ouverture : bascule 1", apres != avant && plist.contains(if apres { "<key>RunAtLoad</key><true/>" } else { "<key>RunAtLoad</key><false/>" }), format!("{avant} -> {apres}"));
     clic_zone_v(Zone::Bascule(reglages::id_de("demarrage")), z0, NIL);
     j("lancer à l'ouverture : bascule 2 (retour)", crate::bundle::demarrage_actif() == avant, format!("{}", crate::bundle::demarrage_actif()));
+    // Icône colorée sur barre sombre teintée (violet) : piste et contour lisibles, comme le gabarit de CodexBar.
+    {
+        let violet = (0.57, 0.43, 0.80);
+        let vide = carte::icone_barre(None, None, true);
+        let tint = Some(carte::c(carte::Base::Rgb(0.45, 0.30, 0.75)));
+        let (ancien, s_a) = dessin::contraste_icone(&carte::icone_teinte(vide.clone(), tint, false, None), violet);
+        let (nouveau, s_n) = dessin::contraste_icone(&carte::icone_teinte(vide.clone(), tint, false, Some(true)), violet);
+        let (codexbar, s_c) = dessin::contraste_icone(&carte::icone_teinte(vide, Some(carte::c(carte::Base::Blanc)), false, Some(true)), violet);
+        let gabarit = send!(bool, dessin::icone_barre(&carte::icone_barre(Some(50.0), Some(50.0), true)), "isTemplate");
+        j("icône colorée sur barre sombre violette : contraste ≥ CodexBar, gabarit", nouveau >= codexbar * 0.99 && nouveau > ancien * 1.5 && gabarit, format!("avant {ancien:.4} ({s_a:+.4}), après {nouveau:.4} ({s_n:+.4}), CodexBar {codexbar:.4} ({s_c:+.4}), gabarit {gabarit}"));
+    }
     // Fusionner les icônes : le clic sur la case écrit la préférence ET applique le plan à chaud.
     let fus0 = cle_def("fusionner_icones");
     clic_zone_v(Zone::Bascule(reglages::id_de("fusionner_icones")), z0, NIL);

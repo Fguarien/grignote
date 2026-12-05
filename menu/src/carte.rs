@@ -1172,16 +1172,26 @@ pub fn export_json(d: &Donnees, exclus: &[String], cfg: &Config) -> String {
 
 /// Icône de barre recolorée : jauges à la teinte du fournisseur, contraste renforcé pour les
 /// écrans inactifs. Sans option, l'icône reste en gabarit noir.
-pub fn icone_teinte(mut v: Vue, tint: Option<Coul>, contraste: bool) -> Vue {
+/// `barre_sombre` : apparence du bouton de la barre (`Some(true)` = barre sombre). Une image en couleur
+/// n'est pas un gabarit : macOS ne l'adapte pas à la barre. Seul le remplissage prend donc la teinte du
+/// fournisseur ; la piste et le contour restent dans la couleur du texte de la barre (blanc sur barre
+/// sombre, noir sur barre claire), comme le gabarit de CodexBar, sinon ils disparaissent sur un fond
+/// de teinte proche (violet sur violet).
+pub fn icone_teinte(mut v: Vue, tint: Option<Coul>, contraste: bool, barre_sombre: Option<bool>) -> Vue {
     for o in &mut v.ops {
         if let Op::Jauge { piste, plein, contour, .. } = o {
             if let Some(t) = tint {
                 let k = plein.a;
-                piste.base = t.base;
+                let encre = match barre_sombre {
+                    Some(true) => Some(Base::Blanc),
+                    Some(false) => Some(Base::Noir),
+                    None => None,
+                };
+                piste.base = encre.unwrap_or(t.base);
                 plein.base = t.base;
                 plein.a = k;
                 if let Some(c) = contour {
-                    c.base = t.base;
+                    c.base = encre.unwrap_or(t.base);
                 }
             }
             if contraste {
@@ -2369,14 +2379,24 @@ mod tests_reglages {
     #[test]
     fn icone_teinte_et_contraste() {
         let base = icone_barre(Some(50.0), Some(50.0), true);
-        let intacte = icone_teinte(base.clone(), None, false);
+        let intacte = icone_teinte(base.clone(), None, false, None);
         assert_eq!(intacte, base);
         let t = c(Base::Rgb(0.8, 0.4, 0.2));
-        let col = icone_teinte(base.clone(), Some(t), false);
+        let col = icone_teinte(base.clone(), Some(t), false, None);
         assert!(col.ops.iter().all(|o| matches!(o, Op::Jauge { plein, .. } if plein.base == t.base)));
-        let fort = icone_teinte(base.clone(), None, true);
+        let fort = icone_teinte(base.clone(), None, true, None);
         let (Op::Jauge { piste: p1, .. }, Op::Jauge { piste: p2, .. }) = (&base.ops[0], &fort.ops[0]) else { panic!() };
         assert!(p2.a > p1.a);
+        // Barre sombre : piste et contour en blanc (lisibles), remplissage à la teinte ; barre claire : noir.
+        for (sombre, encre) in [(true, Base::Blanc), (false, Base::Noir)] {
+            let v = icone_teinte(base.clone(), Some(t), false, Some(sombre));
+            for o in &v.ops {
+                let Op::Jauge { piste, plein, contour, .. } = o else { panic!() };
+                assert_eq!(piste.base, encre);
+                assert_eq!(contour.as_ref().unwrap().base, encre);
+                assert_eq!(plein.base, t.base, "le remplissage garde la teinte");
+            }
+        }
     }
     #[test]
     fn couleur_locale_prime_sur_l_api_et_marqueurs_par_fenetre() {
