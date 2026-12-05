@@ -6,6 +6,8 @@ dans un **tableau de bord web** et une **app de barre des menus macOS**. Adaptat
 
 [English](README.md) · Français
 
+Page du projet : https://grignote.savethemall.app
+
 > **État : alpha (0.6.0).** Le projet tourne tous les jours chez son auteur, mais le contrat de données et les
 > réglages peuvent encore changer entre versions mineures. Un collecteur générique minimal (LiteLLM, OpenRouter) est fourni dans [`collector/`](collector/README.fr.md).
 

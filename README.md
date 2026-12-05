@@ -6,6 +6,8 @@ in one **web dashboard** and one **macOS menu bar app**. Inspired by, and a desi
 
 English · [Français](README.fr.md)
 
+Project page: https://grignote.savethemall.app
+
 > **Status: alpha (0.6.0).** It runs every day for its author, but the data contract and the settings may still
 > change between minor versions. A minimal generic collector (LiteLLM, OpenRouter) ships in [`collector/`](collector/README.md).
 
