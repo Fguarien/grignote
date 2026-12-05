@@ -863,8 +863,7 @@ fn texte_op(x: f64, y: f64, t: impl Into<String>, taille: f64, poids: f64, coul:
 /// Libellé d'onglet (CodexBar : le nom du fournisseur, sur 58 pt à 10 pt).
 pub fn nom_onglet(p: &Fournisseur) -> String {
     match p.id.as_str() {
-        "claudeplatform" => "Console".into(),
-        "moonshot" => "Kimi".into(),
+        "moonshot" => "Moonshot".into(),
         _ => p.nom.split(" (").next().unwrap_or(&p.nom).into(),
     }
 }
@@ -874,12 +873,27 @@ pub fn nom_onglet(p: &Fournisseur) -> String {
 /// i + 1 = fournisseur i.
 pub const PLAQUE_RAYON: f64 = 6.0;
 
-/// Plaque d'une cellule de la grille (CodexBar : le bouton de 58 pt de large, centré dans sa colonne).
-/// UN seul calcul pour la plaque de sélection (bleue) ET celle du survol (grise) : même rectangle,
-/// seule la couleur change.
+/// Plaque d'une cellule : le bouton lui-même (CodexBar : `layer.cornerRadius = 6` sur le bouton de
+/// largeur uniforme). UN seul calcul pour la plaque de sélection (bleue) ET celle du survol (grise).
 pub fn rect_plaque(cellule: R) -> R {
-    let w = 58.0_f64.min(cellule.w - 2.0);
-    R { x: cellule.x + (cellule.w - w) / 2.0, y: cellule.y, w, h: cellule.h }
+    cellule
+}
+
+/// Corps du libellé d'un onglet (CodexBar : `smallSystemFontSize - 2` = 9 pt, et 8 pt dès 4 rangées).
+pub fn corps_onglet(rangees: usize) -> f64 {
+    if rangees >= 4 { 8.0 } else { 9.0 }
+}
+
+/// Libellé coupé en queue (« Claude Platf… ») pour tenir dans un bouton de `largeur` pt : chasse moyenne
+/// de la police système, 0,56 × le corps.
+pub fn titre_tronque(titre: &str, largeur: f64, corps: f64) -> String {
+    let max = ((largeur - 8.0) / (0.56 * corps)).floor().max(1.0) as usize;
+    let n = titre.chars().count();
+    if n <= max {
+        titre.to_string()
+    } else {
+        titre.chars().take(max.saturating_sub(1)).collect::<String>() + "…"
+    }
 }
 
 /// Marge extérieure du sélecteur (CodexBar `switcherOuterPadding` : 16, puis 10, puis 6 si les
@@ -923,20 +937,46 @@ pub fn repartition_rangees(n: usize, rangees: usize) -> Vec<usize> {
     (0..r).map(|i| n / r + usize::from(i < n % r)).collect()
 }
 
+/// Géométrie de la grille d'onglets (CodexBar `applyMultiRowLayout`) : largeur uniforme des boutons =
+/// plus long libellé + 9 pt, arrondie au pair et bornée par la place disponible ; colonnes réparties de la
+/// marge gauche à la marge droite.
+pub struct GrilleOnglets {
+    pub tailles: Vec<usize>,
+    pub largeur: f64,
+    pub ecart: f64,
+    pub marge: f64,
+    pub hauteur: f64,
+    pub corps: f64,
+}
+pub fn grille_onglets(titres: &[String]) -> GrilleOnglets {
+    let n = titres.len();
+    let tailles = repartition_rangees(n, nb_rangees(LARGEUR, n));
+    let colonnes = tailles.iter().copied().max().unwrap_or(1).max(1);
+    let corps = corps_onglet(tailles.len());
+    let marge = marge_commutateur(LARGEUR, colonnes);
+    let permis = largeur_max_segment(LARGEUR, colonnes, marge);
+    let pair = |x: f64| if x % 2.0 == 0.0 { x } else { x + 1.0 };
+    let voulu = pair((titres.iter().map(|t| t.chars().count()).max().unwrap_or(0) as f64 * 0.56 * corps + 9.0).ceil());
+    let permis_pair = if permis % 2.0 == 0.0 { permis } else { permis - 1.0 };
+    let largeur = if permis_pair > 0.0 { voulu.min(permis_pair) } else { voulu };
+    let ecart = if colonnes > 1 { ((LARGEUR - 2.0 * marge - largeur * colonnes as f64) / (colonnes - 1) as f64).max(1.0) } else { 0.0 };
+    let hauteur = if tailles.len() >= 3 { 39.0 } else { 36.0 };
+    GrilleOnglets { tailles, largeur, ecart, marge, hauteur, corps }
+}
+
+const ESPACE_RANGEES: f64 = 4.0;
+
 pub fn commutateur(v: &[&Fournisseur], sel: usize) -> Vue {
     let n = v.len() + 1;
-    let tailles = repartition_rangees(n, nb_rangees(LARGEUR, n));
-    let rangees = tailles.len();
-    let colonnes = tailles.iter().copied().max().unwrap_or(1).max(1);
+    let noms: Vec<String> = std::iter::once("Aperçu".to_string()).chain(v.iter().map(|p| nom_onglet(p))).collect();
+    let g = grille_onglets(&noms);
+    let rangees = g.tailles.len();
     let mut out = Vue::default();
-    let marge = marge_commutateur(LARGEUR, colonnes).min(8.0);
-    let pas = (LARGEUR - 2.0 * marge) / colonnes as f64;
-    let positions: Vec<(usize, usize)> =
-        tailles.iter().enumerate().flat_map(|(rg, t)| (0..*t).map(move |c| (rg, c))).collect();
+    let positions: Vec<(usize, usize)> = g.tailles.iter().enumerate().flat_map(|(rg, t)| (0..*t).map(move |c| (rg, c))).collect();
     for i in 0..n {
         let (rg, col) = positions[i];
-        let y = 5.0 + rg as f64 * 39.0;
-        let cellule = r(marge + col as f64 * pas, y, pas, 35.0);
+        let y = 5.0 + rg as f64 * (g.hauteur + ESPACE_RANGEES);
+        let cellule = r(g.marge + col as f64 * (g.largeur + g.ecart), y, g.largeur, g.hauteur);
         let plaque = rect_plaque(cellule);
         let (x, w) = (plaque.x, plaque.w);
         let choisi = i == sel;
@@ -944,26 +984,20 @@ pub fn commutateur(v: &[&Fournisseur], sel: usize) -> Vue {
             out.ops.push(Op::Rect { r: plaque, rayon: PLAQUE_RAYON, coul: c(Base::Accent) });
         }
         let texte = if choisi { c(Base::Blanc) } else { c(Base::Secondaire) };
-        let (icone, nom, p) = if i == 0 {
-            ("sf:square.grid.2x2".to_string(), "Aperçu".to_string(), None)
-        } else {
-            (nom_icone(&v[i - 1].id), nom_onglet(v[i - 1]), Some(v[i - 1]))
-        };
+        let (icone, p) = if i == 0 { ("sf:square.grid.2x2".to_string(), None) } else { (nom_icone(&v[i - 1].id), Some(v[i - 1])) };
         out.ops.push(Op::Icone { r: r(x + (w - 16.0) / 2.0, y + 2.0, 16.0, 16.0), nom: icone, coul: texte });
-        out.ops.push(texte_op(x + w / 2.0, y + 23.5, nom, 10.0, if choisi { 0.23 } else { 0.0 }, texte, Align::C));
+        out.ops.push(texte_op(x + w / 2.0, y + 18.0 + g.corps * 0.65, titre_tronque(&noms[i], w, g.corps), g.corps, 0.0, texte, Align::C));
         if let Some(p) = p {
-            let restant = voies(p).0;
-            let (piste, plein) = if choisi {
-                (ca(Base::Blanc, 0.3), c(Base::Blanc))
-            } else {
-                (ca(Base::Tertiaire, 0.5), teinte(p))
-            };
-            out.ops.push(Op::Jauge { r: r(x + 6.0, y + 30.0, w - 12.0, 3.0), piste, plein, frac: restant.unwrap_or(0.0) / 100.0, contour: None, marques: vec![] });
+            // Souligné d'usage (CodexBar `addQuotaIndicator`) : seulement s'il y a une mesure, 2 pt de haut,
+            // à 8 pt des bords et 2 pt du bas, piste tertiaire à 22 %, remplissage à la couleur du fournisseur.
+            if let Some(restant) = voies(p).0 {
+                out.ops.push(Op::Jauge { r: r(x + 8.0, y + g.hauteur - 4.0, w - 16.0, 2.0), piste: ca(Base::Tertiaire, 0.22), plein: teinte(p), frac: (restant / 100.0).clamp(0.0, 1.0), contour: None, marques: vec![] });
+            }
         }
         let zone = if i == 0 { Zone::Apercu } else { Zone::Fournisseur(i - 1) };
         out.zones.push((cellule, zone));
     }
-    out.h = 5.0 + rangees as f64 * 35.0 + (rangees - 1) as f64 * 4.0 + 7.0;
+    out.h = 5.0 + rangees as f64 * g.hauteur + (rangees - 1) as f64 * ESPACE_RANGEES + 7.0;
     out.ops.push(Op::Ligne { x1: PAD, x2: LARGEUR - PAD, y: out.h - 0.5, coul: c(Base::Separateur) });
     out
 }
@@ -1816,9 +1850,9 @@ mod tests {
         assert_eq!(s.zones.len(), 16);
         assert_eq!(s.zones[0].1, Zone::Apercu);
         assert_eq!(s.zones[1].1, Zone::Fournisseur(0));
-        assert!((s.h - (5.0 + 4.0 * 35.0 + 3.0 * 4.0 + 7.0)).abs() < 1e-9, "{}", s.h);
+        assert!((s.h - (5.0 + 4.0 * 39.0 + 3.0 * 4.0 + 7.0)).abs() < 1e-9, "{}", s.h);
         assert!(s.zones.iter().all(|(z, _)| z.x >= 0.0 && z.x + z.w <= LARGEUR));
-        assert_eq!(s.zones[4].0.y, s.zones[0].0.y + 39.0);
+        assert_eq!(s.zones[4].0.y, s.zones[0].0.y + 39.0 + 4.0);
         // Un seul fond accent, sur l'onglet choisi (ici l'Aperçu : pas de jauge sous lui).
         assert_eq!(s.ops.iter().filter(|o| matches!(o, Op::Rect { .. })).count(), 1);
         assert!(matches!(&s.ops[0], Op::Rect { r, .. } if r.x < s.zones[1].0.x));
@@ -1860,6 +1894,53 @@ mod tests {
         let vp = visibles(&p);
         let un = commutateur(&vp, 0);
         assert_eq!(un.zones.iter().map(|(z, _)| z.y as i64).collect::<std::collections::BTreeSet<_>>().len(), 1);
+    }
+
+    #[test]
+    fn onglets_aux_metriques_de_codexbar() {
+        // Corps : 9 pt, 8 pt dès 4 rangées ; libellé coupé en queue ; noms de CodexBar.
+        assert_eq!((corps_onglet(1), corps_onglet(3), corps_onglet(4)), (9.0, 9.0, 8.0));
+        let t = titre_tronque("Claude Platform", 54.0, 8.0);
+        assert!(t.ends_with('…') && t.chars().count() < "Claude Platform".chars().count(), "{t}");
+        assert_eq!(titre_tronque("Kimi Code", 54.0, 8.0), "Kimi Code");
+        let p = |id: &str, nom: &str| Fournisseur { id: id.into(), nom: nom.into(), ..Default::default() };
+        assert_eq!(nom_onglet(&p("claudeplatform", "Claude Platform")), "Claude Platform");
+        assert_eq!(nom_onglet(&p("moonshot", "Moonshot (Kimi)")), "Moonshot");
+        assert_eq!(nom_onglet(&p("kimi", "Kimi Code")), "Kimi Code");
+        // 20 onglets (19 fournisseurs) : 4 rangées de 5, boutons de 54 pt, hauteur 39, espacement 4.
+        let mut d = Donnees::default();
+        for i in 0..19 {
+            let mut f = p(&format!("f{i}"), &format!("F{i}"));
+            if i == 3 {
+                f.fenetres = vec![];
+            }
+            d.fournisseurs.push(f);
+        }
+        let v = visibles(&d);
+        let noms: Vec<String> = std::iter::once("Aperçu".to_string()).chain(v.iter().map(|x| nom_onglet(x))).collect();
+        let g = grille_onglets(&noms);
+        assert_eq!(g.tailles, vec![5, 5, 5, 5]);
+        assert_eq!((g.hauteur, g.corps, g.marge), (39.0, 8.0, 16.0));
+        assert!(g.largeur <= 54.0 && g.largeur % 2.0 == 0.0);
+        let s = commutateur(&v, 0);
+        // Sans mesure d'usage, aucun souligné (CodexBar n'en pose que là où il y a un quota).
+        assert_eq!(s.ops.iter().filter(|o| matches!(o, Op::Jauge { .. })).count(), 0);
+        assert!(s.ops.iter().all(|o| !matches!(o, Op::Texte { poids, .. } if *poids != 0.0)), "libellés en graisse regular");
+    }
+
+    #[test]
+    fn souligne_d_usage_fin_et_court_comme_codexbar() {
+        let d = analyser(&exemple());
+        let v = visibles(&d);
+        let s = commutateur(&v, 0);
+        let barres: Vec<(R, Coul, Coul)> = s.ops.iter().filter_map(|o| if let Op::Jauge { r, piste, plein, .. } = o { Some((*r, *piste, *plein)) } else { None }).collect();
+        assert!(!barres.is_empty());
+        for (rr, piste, _) in &barres {
+            assert_eq!(rr.h, 2.0, "2 pt de haut");
+            assert!((piste.a - 0.22).abs() < 1e-9 && piste.base == Base::Tertiaire, "piste tertiaire à 22 %");
+        }
+        let g = grille_onglets(&std::iter::once("Aperçu".to_string()).chain(v.iter().map(|x| nom_onglet(x))).collect::<Vec<_>>());
+        assert!(barres.iter().all(|(rr, ..)| (rr.w - (g.largeur - 16.0)).abs() < 1e-9), "à 8 pt des bords du bouton");
     }
 
     #[test]
@@ -2026,10 +2107,8 @@ mod tests {
             // Le survol dessine rect_plaque(cellule) : identique à la plaque de sélection.
             assert_eq!(rect_plaque(cellule), bleue, "cellule {sel}");
         }
-        for w in [40.0, 60.0, 69.5, 80.0] {
-            let p = rect_plaque(r(8.0, 5.0, w, 35.0));
-            assert!(p.w <= 58.0 && p.w <= w - 2.0 && (p.x + p.w / 2.0 - (8.0 + w / 2.0)).abs() < 1e-9 && p.h == 35.0);
-        }
+        let c0 = r(8.0, 5.0, 54.0, 39.0);
+        assert_eq!(rect_plaque(c0), c0, "la plaque est le bouton lui-même");
     }
 
     #[test]
