@@ -510,6 +510,38 @@ fn bitmap_dessin(vue: &Vue, l: f64, h: f64, k: f64, fond: Option<Coul>) -> (Id, 
     (rep, img)
 }
 
+/// Contraste moyen d'une icône de barre sur un fond uni : écart de luminance, moyenné sur les pixels, entre
+/// l'image avec les barres et la même image sans barres (rendu hors écran à 4×). Rend (écart absolu moyen,
+/// écart signé moyen : positif = les barres éclaircissent le fond).
+pub fn contraste_icone(vue: &Vue, fond: (f64, f64, f64)) -> (f64, f64) {
+    let pixels = |v: &Vue| -> Option<(usize, Vec<f64>)> {
+        let (rep, _) = bitmap_dessin(v, 18.0, 18.0, 4.0, Some(carte::c(Base::Rgb(fond.0, fond.1, fond.2))));
+        let (w, h) = (send!(isize, rep, "pixelsWide") as usize, send!(isize, rep, "pixelsHigh") as usize);
+        let pas = send!(isize, rep, "bytesPerRow") as usize;
+        let octets = send!(isize, rep, "samplesPerPixel") as usize;
+        let data = send!(*const u8, rep, "bitmapData");
+        if data.is_null() || octets < 3 {
+            return None;
+        }
+        let mut out = Vec::with_capacity(w * h);
+        for y in 0..h {
+            for x in 0..w {
+                // SAFETY : (x, y) reste dans le bitmap de `w × h` pixels, `pas` octets par ligne.
+                let p = unsafe { std::slice::from_raw_parts(data.add(y * pas + x * octets), octets) };
+                out.push(0.2126 * p[0] as f64 / 255.0 + 0.7152 * p[1] as f64 / 255.0 + 0.0722 * p[2] as f64 / 255.0);
+            }
+        }
+        Some((w * h, out))
+    };
+    let (Some((n, a)), Some((_, b))) = (pixels(vue), pixels(&Vue { h: vue.h, ops: vec![], zones: vec![] })) else { return (0.0, 0.0) };
+    let (mut abs, mut signe) = (0.0, 0.0);
+    for (x, y) in a.iter().zip(&b) {
+        abs += (x - y).abs();
+        signe += x - y;
+    }
+    (abs / n as f64, signe / n as f64)
+}
+
 /// PNG de l'icône (agrandie ×8 sur fond clair/sombre) pour contrôle visuel.
 pub fn png_icone(vue: &Vue, sombre: bool, chemin: &str) -> Result<(), String> {
     let (fond, encre) = if sombre { ((0.16, 0.16, 0.18), 1.0) } else { ((0.93, 0.93, 0.95), 0.0) };
