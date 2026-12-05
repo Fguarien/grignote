@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  web:
+    name: web (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable && rustc --version
+      - name: Clippy
+        run: cargo clippy -p grignote --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test -p grignote --locked
+      - name: Release build
+        run: cargo build -p grignote --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grignote-web-linux-x86_64
+          path: target/release/grignote
+
+  menu-linux:
+    name: menu (Linux, pure logic)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - name: Clippy
+        run: cargo clippy -p grignote-menu --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test -p grignote-menu --locked
+
+  menu-macos:
+    name: menu (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - name: Clippy
+        run: cargo clippy -p grignote-menu --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test -p grignote-menu --locked
+      - name: Release build
+        run: cargo build -p grignote-menu --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grignote-menu-macos
+          path: target/release/grignote-menu
+
+  docker:
+    name: web image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image (tests run inside the build)
+        run: docker build -f web/Dockerfile -t grignote-web:ci .

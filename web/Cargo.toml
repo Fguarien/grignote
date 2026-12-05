@@ -1,9 +1,8 @@
-# grignote — tableau des dépenses du parc, même socle que grignote.
-# Doctrine Rust du parc (docs) : dépendances justifiées une à une, versions
-# EXACTES et toutes déjà admises dans le Cargo.lock de fleet-tools (quarantaine-crates passée) :
-#   - serde_json : lire vue.json et les réponses d'Authentik ;
-#   - rustls (fournisseur ring) + webpki-roots : le discovery et le token endpoint d'Authentik sont
-#     en HTTPS, TLS écrit à la main exclu ;
+# grignote : tableau de bord des dépenses et quotas LLM.
+# Dépendances justifiées une à une, versions exactes :
+#   - serde_json : lire vue.json et les réponses du fournisseur OIDC ;
+#   - rustls (fournisseur ring) + webpki-roots : le discovery et le token endpoint OIDC sont en
+#     HTTPS, TLS écrit à la main exclu ;
 #   - ring : HMAC-SHA256 (cookie signé), SHA-256 (PKCE), PBKDF2 (scrypt de la porte de secours),
 #     aléa système. Déjà tiré par rustls : aucune crate de plus.
 # HTTP/1.1 client et serveur, base64, scrypt, formulaires : écrits à la main (src/).

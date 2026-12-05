@@ -1,0 +1,12 @@
+target/
+.env
+*.env
+!.env.example
+# Real data never goes in this repository
+web/data/
+web/params/
+vue.json
+!web/examples/vue.json
+*.log
+*.bak*
+.DS_Store

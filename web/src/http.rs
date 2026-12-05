@@ -1,7 +1,6 @@
 //! HTTP/1.1 minimal écrit à la main, client comme serveur.
 //!
-//! Client : repris de `fleet-tools/zulip-bridge/src/http.rs` (mêmes versions de rustls et
-//! webpki-roots). Une requête = une connexion, délai PAR OPÉRATION, réponses Content-Length,
+//! Client : écrit pour ce dépôt (rustls et webpki-roots). Une requête = une connexion, délai PAR OPÉRATION, réponses Content-Length,
 //! chunked ou lues jusqu'à la fermeture.
 //!
 //! Serveur : une requête par connexion (`Connection: close`), corps borné à 64 Kio (formulaire de la

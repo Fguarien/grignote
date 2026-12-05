@@ -1,37 +1,34 @@
-# grignote — clone de ce dépôt sur web-host : /opt/docker/grignote-web
-# (docs grignote --reel --build). Ticket 2511.
-#  - Données : ./data/vue.json, écrit toutes les 30 min par the collector (fleet-tools, timer
-#    système web-host) ; lecture seule ici.
-#  - Caddy joint le conteneur par son nom sur infrastructure_network : aucun port publié sur l'hôte.
-#  - Secrets : .env -> /run/sops/grignote-web.env (the secret store secrets/web-host/grignote-web).
-#  - restart on-failure:5 (docker-staggered = seule autorité de démarrage).
+# Exemple de déploiement. Depuis la racine du dépôt :
+#   cp web/.env.example web/.env   # puis le remplir
+#   docker compose -f web/docker-compose.yml up -d --build
+#  - Données : ./data/vue.json (écrit par votre collecteur), en lecture seule ici.
+#  - ./params : seul volume inscriptible (comptes, séparations, conservation, alertes). Propriétaire uid 1000.
+#  - Mettre un reverse proxy TLS devant (le port 8080 n'est publié que sur la boucle locale).
 name: grignote-web
 
 services:
   grignote-web:
-    build: .
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
     image: grignote-web:local
     container_name: grignote-web
-    restart: on-failure:5
+    restart: unless-stopped
     user: "1000:1000"
     env_file: .env
     environment:
       OIDC_SLUG: grignote
-      BASE_URL: https://example.org
-      OIDC_REQUIRE_GROUP: authentik Admins
-      OIDC_ADMIN_GROUP: authentik Admins
+      # URL publique de l'appli (sert à fabriquer l'URL de rappel OIDC).
+      BASE_URL: ${BASE_URL:-https://grignote.example.org}
       OIDC_SESSION_MAX_AGE: "28800"
-      OIDC_APP_NAME: grignote
       GRIGNOTE_VUE: /data/vue.json
       GRIGNOTE_PARAMS: /params/parametres.json
       PORT: "8080"
+    ports:
+      - "127.0.0.1:8080:8080"
     volumes:
       - ./data:/data:ro
-      # Seul volume inscriptible : paramètres (comptes, séparations, conservation, alertes).
-      # Lu aussi par the collector (conservation, comptes ajoutés). Propriétaire uid 1000.
       - ./params:/params
-    networks:
-      - infrastructure_network
     mem_limit: 48m
     read_only: true
     cap_drop: [ALL]
@@ -42,7 +39,3 @@ services:
       options:
         max-size: 10m
         max-file: "3"
-
-networks:
-  infrastructure_network:
-    external: true

@@ -1,4 +1,4 @@
-/* theme — bascule de thème tri-état : Auto / Clair / Sombre.
+/* Grignote — bascule de thème tri-état : Auto / Clair / Sombre.
  *
  * À charger dans <head>, AVANT le premier rendu : l'attribut data-theme doit
  * être posé avant que le navigateur peigne, sinon une page choisie « claire »
@@ -10,7 +10,7 @@
  * ce fichier est parfois INLINE dans un <script> par les generateurs du parc,
  * et un "</scr"+"ipt>" litteral, meme en commentaire, ferme la balise qui le
  * porte. Le reste du fichier s'affiche alors comme du texte en haut de page.
- * Mesure le 2026-09-02 sur ticket tool. Les inlineurs echappent aussi
+ * Mesuré. Les inlineurs echappent aussi
  * `</` par prudence — les deux defenses, parce que la seconde s'oublie.
  *   ...
  *   <button id="themebtn" onclick="cycleTheme()">Auto</button>

@@ -1,5 +1,6 @@
-//! oidc_gate — portage Rust du client OIDC Authentik des applis maison
-//! (`docs`, même contrat, même version, mêmes variables d'environnement).
+//! oidc_gate — client OIDC (Authorization Code + PKCE) pour une appli Rust sans framework :
+//! testé avec Authentik, valable pour tout fournisseur OpenID Connect avec discovery
+//! (Keycloak, Authelia, Zitadel…).
 //!
 //!     let cfg = oidc_gate::Config::depuis_env("grignote")?;
 //!     let porte = oidc_gate::install(app, cfg);   // /auth/login|callback|logout|me|denied|breakglass
@@ -15,15 +16,15 @@
 //! - La session survit à la révocation jusqu'à `OIDC_SESSION_MAX_AGE` (défaut 8 h), aucun refresh.
 //! - Jetons de service (`OIDC_SERVICE_TOKEN` + `OIDC_SERVICE_PATHS`), comparés en temps constant.
 //! - Porte de secours v4 : mêmes cinq conditions cumulatives (hash scrypt posé, IdP injoignable,
-//!   tailnet seul et jamais l'edge WAN 192.0.2.10, 5 échecs/IP et 20 au total par 15 min,
+//!   réseau de confiance seul (`OIDC_BREAKGLASS_CIDRS`) et jamais l'entrée WAN (`OIDC_WAN_EDGE`), 5 échecs/IP et 20 au total par 15 min,
 //!   alerte `security` à chaque succès et échec).
 //!
 //! ÉCART NOMMÉ avec la version Python : la signature de l'id_token n'est pas vérifiée (pas de
 //! JWKS ni de crate RSA). C'est la règle 6 d'OpenID Connect Core § 3.1.3.7 : un id_token reçu
 //! DIRECTEMENT du token endpoint sur TLS peut être authentifié par le certificat du serveur. Le
 //! module l'impose : token endpoint en `https://` (boucle locale seule exceptée, pour les tests),
-//! et `iss`, `aud`, `exp`, `nonce` restent vérifiés. Conséquence heureuse : le piège du issue
-//! (JWKS et algorithmes gardés en cache après un rebranchement de fournisseur) n'existe pas ici.
+//! et `iss`, `aud`, `exp`, `nonce` restent vérifiés. Conséquence heureuse : aucun JWKS ni algorithme
+//! n'est gardé en cache après un changement de fournisseur.
 //! Les métadonnées sont relues au plus tard toutes les 5 min.
 
 pub const OIDC_GATE_VERSION: u32 = 4;
@@ -34,8 +35,12 @@ use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const WAN_EDGE: &str = "192.0.2.10";
-const DEFAULT_TRUSTED_PROXIES: &str = "127.0.0.1/32,::1/128,127.0.0.1/32,192.0.2.10,192.0.2.10";
+/// Adresse d'entrée WAN du reverse proxy (`OIDC_WAN_EDGE`, facultative) : la porte de secours n'est
+/// jamais ouverte à une requête qui en vient, même si `OIDC_BREAKGLASS_CIDRS` la couvre.
+fn wan_edge() -> Option<IpAddr> {
+    std::env::var("OIDC_WAN_EDGE").ok().and_then(|v| v.trim().parse().ok())
+}
+const DEFAULT_TRUSTED_PROXIES: &str = "127.0.0.1/32,::1/128";
 const ALWAYS_PUBLIC: [&str; 5] = ["/auth/login", "/auth/callback", "/auth/logout", "/auth/denied", "/auth/breakglass"];
 const METADATA_MAX_AGE: Duration = Duration::from_secs(300);
 const TX_MAX_AGE: u64 = 600;
@@ -134,7 +139,7 @@ pub fn client_ip(pair: &str, xff: &str, confiance: &[Reseau]) -> String {
 
 pub fn ip_autorisee(ip: &str, cidrs: &[Reseau]) -> bool {
     let Ok(a) = ip.parse::<IpAddr>() else { return false };
-    if a == WAN_EDGE.parse::<IpAddr>().unwrap() {
+    if wan_edge() == Some(a) {
         return false;
     }
     cidrs.iter().any(|n| n.contient(&a))
@@ -226,7 +231,9 @@ impl Config {
     pub fn depuis_env(slug_defaut: &str) -> Result<Config, String> {
         let slug = env("OIDC_SLUG").filter(|s| !s.is_empty()).unwrap_or_else(|| slug_defaut.to_string());
         let base_url = exige("BASE_URL")?.trim_end_matches('/').to_string();
-        let issuer = env_ou("AUTHENTIK_ISSUER", &format!("https://auth.example.org/application/o/{slug}")).trim_end_matches('/').to_string();
+        let issuer = env("OIDC_ISSUER").or_else(|| env("AUTHENTIK_ISSUER")).filter(|s| !s.is_empty())
+            .ok_or("OIDC_ISSUER manquant (ex. https://auth.example.org/application/o/grignote)")?
+            .trim_end_matches('/').to_string();
         let mut entetes: Vec<String> = liste("OIDC_SERVICE_HEADERS").into_iter().map(|h| h.to_ascii_lowercase()).collect();
         if entetes.is_empty() {
             entetes.push("x-service-token".into());
@@ -250,10 +257,10 @@ impl Config {
             breakglass_hash: env_ou("OIDC_BREAKGLASS_HASH", "").trim().to_string(),
             breakglass_user: env_ou("OIDC_BREAKGLASS_USER", "secours"),
             breakglass_mode: env_ou("OIDC_BREAKGLASS_MODE", "idp-down"),
-            breakglass_cidrs: reseaux(&env_ou("OIDC_BREAKGLASS_CIDRS", "198.51.100.10"))?,
+            breakglass_cidrs: reseaux(&env_ou("OIDC_BREAKGLASS_CIDRS", ""))?,
             trusted_proxies: reseaux(&env_ou("OIDC_TRUSTED_PROXIES", DEFAULT_TRUSTED_PROXIES))?,
             breakglass_max_age: env_ou("OIDC_BREAKGLASS_MAX_AGE", "3600").parse().map_err(|_| "OIDC_BREAKGLASS_MAX_AGE illisible")?,
-            breakglass_alert_url: env_ou("OIDC_BREAKGLASS_ALERT_URL", "http://192.0.2.10:8099/alerts-notify"),
+            breakglass_alert_url: env_ou("OIDC_BREAKGLASS_ALERT_URL", ""),
             app_name: env_ou("OIDC_APP_NAME", &slug),
         };
         cfg.valider()?;
@@ -272,9 +279,10 @@ impl Config {
             return Err(format!("OIDC_BREAKGLASS_MODE invalide : {:?}", self.breakglass_mode));
         }
         analyser_hash(&self.breakglass_hash)?;
-        let edge: IpAddr = WAN_EDGE.parse().unwrap();
-        if self.breakglass_cidrs.iter().any(|n| n.contient(&edge)) {
-            return Err(format!("OIDC_BREAKGLASS_CIDRS couvre {WAN_EDGE} (edge WAN nas-caddy) : toute requête d'Internet passerait le filtre. Refusé."));
+        if let Some(edge) = wan_edge() {
+            if self.breakglass_cidrs.iter().any(|n| n.contient(&edge)) {
+                return Err(format!("OIDC_BREAKGLASS_CIDRS couvre {edge} (OIDC_WAN_EDGE) : toute requête d'Internet passerait le filtre. Refusé."));
+            }
         }
         Ok(())
     }
@@ -509,7 +517,7 @@ impl Porte {
                 if !self.cfg.breakglass_hash.is_empty() {
                     return Decision::Reponse(http::Sortie::redirection(302, &format!("/auth/breakglass?{}", http::encoder_qs(&[("next", &nxt)]))));
                 }
-                return json_err(503, json!({"detail": "Authentik injoignable, et aucune porte de secours posée"}));
+                return json_err(503, json!({"detail": "fournisseur OIDC injoignable, et aucune porte de secours posée"}));
             }
         };
         let state = b64::url(&alea(24));
@@ -645,7 +653,7 @@ impl Porte {
             return (false, ip, "hors du tailnet".into());
         }
         if self.cfg.breakglass_mode == "idp-down" && self.idp_joignable() {
-            return (false, ip, "Authentik répond : passer par /auth/login".into());
+            return (false, ip, "le fournisseur OIDC répond : passer par /auth/login".into());
         }
         (true, ip, String::new())
     }
@@ -732,8 +740,8 @@ form{{background:var(--card);border:1px solid var(--line);border-radius:10px;pad
 input,button{{width:100%;box-sizing:border-box;margin:6px 0 12px;padding:9px;font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}}
 .e{{color:var(--err)}}small{{opacity:.7}}</style></head><body><form method="post" action="/auth/breakglass">
 <h1 style="font-size:1.2em">Accès de secours · Emergency access</h1>
-<p><small>Authentik est injoignable. Toute connexion ici est journalisée et alertée.<br>
-Authentik is unreachable. Every sign-in here is logged and alerted.</small></p>
+<p><small>Le fournisseur OIDC est injoignable. Toute connexion ici est journalisée.<br>
+The OIDC provider is unreachable. Every sign-in here is logged.</small></p>
 <p class="e">{}</p>
 <label>Utilisateur · User<input name="username" autocomplete="username" required></label>
 <label>Mot de passe · Password<input name="password" type="password" autocomplete="current-password" required></label>

@@ -1,0 +1,8051 @@
+{
+ "maj": "2026-12-05T10:00:00Z",
+ "couverture": {
+  "jours": 30,
+  "sur": 30
+ },
+ "taux": {
+  "date": "2026-12-05",
+  "usd_par_eur": 1.08
+ },
+ "periodes": {
+  "aujourdhui": {
+   "debut": "2026-12-05",
+   "fin": "2026-12-05"
+  },
+  "recent": {
+   "debut": "2026-12-04",
+   "fin": "2026-12-04"
+  },
+  "7j": {
+   "debut": "2026-11-29",
+   "fin": "2026-12-05"
+  },
+  "30j": {
+   "debut": "2026-11-06",
+   "fin": "2026-12-05"
+  },
+  "mois": {
+   "debut": "2026-12-01",
+   "fin": "2026-12-05"
+  }
+ },
+ "alertes": [],
+ "categories": [
+  {
+   "id": "cloud",
+   "fournisseurs": [
+    {
+     "id": "hetzner",
+     "nom": "Hetzner",
+     "icone": "icons/hetzner.svg",
+     "conso": {
+      "aujourdhui": {
+       "debut": "2026-12-05",
+       "fin": "2026-12-05",
+       "eur": 0.06,
+       "jetons": 0,
+       "requetes": 0,
+       "echecs": 0
+      },
+      "recent": {
+       "debut": "2026-12-04",
+       "fin": "2026-12-04",
+       "eur": 0.06,
+       "jetons": 0,
+       "requetes": 0,
+       "echecs": 0
+      },
+      "7j": {
+       "debut": "2026-11-29",
+       "fin": "2026-12-05",
+       "eur": 1.7,
+       "jetons": 0,
+       "requetes": 0,
+       "echecs": 0
+      },
+      "30j": {
+       "debut": "2026-11-06",
+       "fin": "2026-12-05",
+       "eur": 8.38,
+       "jetons": 0,
+       "requetes": 0,
+       "echecs": 0
+      },
+      "mois": {
+       "debut": "2026-12-01",
+       "fin": "2026-12-05",
+       "eur": 1.46,
+       "jetons": 0,
+       "requetes": 57,
+       "echecs": 0
+      }
+     },
+     "historique": [
+      {
+       "jour": "2026-11-06",
+       "eur": 0.51,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.07,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.08,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 0.37,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 0.35,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 0.52,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 0.36,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 0.2,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.08,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.08,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 0.44,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 0.4,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.34,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.46,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 0.29,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.1,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.11,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 0.54,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 0.34,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 0.31,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.22,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 0.43,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.08,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.12,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 0.12,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.48,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 0.19,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 0.25,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 0.48,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.06,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      }
+     ],
+     "serie": [
+      {
+       "jour": "2026-11-06",
+       "eur": 0.51,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.07,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.08,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 0.37,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 0.35,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 0.52,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 0.36,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 0.2,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.08,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.08,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 0.44,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 0.4,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.34,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.46,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 0.29,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.1,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.11,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 0.54,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 0.34,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 0.31,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.22,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 0.43,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.08,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.12,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 0.12,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.48,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 0.19,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 0.25,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 0.48,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.06,
+       "jetons": 0
+      }
+     ],
+     "modeles": [],
+     "jetons_30j": {
+      "entree": 0,
+      "sortie": 0,
+      "cache_lu": 0,
+      "cache_ecrit": 0,
+      "raisonnement": 0,
+      "total": 0
+     },
+     "erreur": null,
+     "etat": {
+      "libelle": "€9.80 / €15.00",
+      "utilise": 9.8,
+      "limite": 15.0,
+      "restant": 5.2,
+      "source": "calculé"
+     }
+    },
+    {
+     "id": "ovh",
+     "nom": "OVHcloud",
+     "icone": "icons/ovh.svg",
+     "conso": {
+      "aujourdhui": {
+       "debut": "2026-12-05",
+       "fin": "2026-12-05",
+       "eur": 0.3,
+       "jetons": 0,
+       "requetes": 0,
+       "echecs": 0
+      },
+      "recent": {
+       "debut": "2026-12-04",
+       "fin": "2026-12-04",
+       "eur": 0.3,
+       "jetons": 0,
+       "requetes": 0,
+       "echecs": 0
+      },
+      "7j": {
+       "debut": "2026-11-29",
+       "fin": "2026-12-05",
+       "eur": 6.46,
+       "jetons": 0,
+       "requetes": 0,
+       "echecs": 0
+      },
+      "30j": {
+       "debut": "2026-11-06",
+       "fin": "2026-12-05",
+       "eur": 22.37,
+       "jetons": 0,
+       "requetes": 0,
+       "echecs": 0
+      },
+      "mois": {
+       "debut": "2026-12-01",
+       "fin": "2026-12-05",
+       "eur": 4.76,
+       "jetons": 0,
+       "requetes": 189,
+       "echecs": 0
+      }
+     },
+     "historique": [
+      {
+       "jour": "2026-11-06",
+       "eur": 0.87,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.28,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.18,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 1.32,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 1.37,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 0.28,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 0.44,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 1.15,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.15,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.23,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 0.94,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 1.12,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.83,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.93,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 0.66,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.39,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.22,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 1.01,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 0.74,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 0.93,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.85,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 0.85,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.17,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.35,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 1.35,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.98,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 1.13,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 1.16,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 1.19,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.3,
+       "jetons": 0,
+       "requetes": 0,
+       "entree": 0,
+       "sortie": 0,
+       "cache_lu": 0,
+       "cache_ecrit": 0,
+       "modeles": []
+      }
+     ],
+     "serie": [
+      {
+       "jour": "2026-11-06",
+       "eur": 0.87,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.28,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.18,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 1.32,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 1.37,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 0.28,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 0.44,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 1.15,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.15,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.23,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 0.94,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 1.12,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.83,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.93,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 0.66,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.39,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.22,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 1.01,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 0.74,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 0.93,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.85,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 0.85,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.17,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.35,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 1.35,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.98,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 1.13,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 1.16,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 1.19,
+       "jetons": 0
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.3,
+       "jetons": 0
+      }
+     ],
+     "modeles": [],
+     "jetons_30j": {
+      "entree": 0,
+      "sortie": 0,
+      "cache_lu": 0,
+      "cache_ecrit": 0,
+      "raisonnement": 0,
+      "total": 0
+     },
+     "erreur": null,
+     "etat": {
+      "libelle": "€27.90 / €60.00",
+      "utilise": 27.9,
+      "limite": 60.0,
+      "restant": 32.1,
+      "source": "Public Cloud usage/current"
+     }
+    }
+   ]
+  },
+  {
+   "id": "frontier",
+   "fournisseurs": [
+    {
+     "id": "claude",
+     "nom": "Claude",
+     "icone": "icons/claude.svg",
+     "conso": {
+      "aujourdhui": {
+       "debut": "2026-12-05",
+       "fin": "2026-12-05",
+       "eur": 2.13,
+       "jetons": 319500,
+       "requetes": 85,
+       "echecs": 0
+      },
+      "recent": {
+       "debut": "2026-12-04",
+       "fin": "2026-12-04",
+       "eur": 2.13,
+       "jetons": 319500,
+       "requetes": 85,
+       "echecs": 0
+      },
+      "7j": {
+       "debut": "2026-11-29",
+       "fin": "2026-12-05",
+       "eur": 35.43,
+       "jetons": 5314500,
+       "requetes": 1415,
+       "echecs": 0
+      },
+      "30j": {
+       "debut": "2026-11-06",
+       "fin": "2026-12-05",
+       "eur": 143.1,
+       "jetons": 21465000,
+       "requetes": 5713,
+       "echecs": 0
+      },
+      "mois": {
+       "debut": "2026-12-01",
+       "fin": "2026-12-05",
+       "eur": 25.86,
+       "jetons": 3879000,
+       "requetes": 1033,
+       "echecs": 0
+      }
+     },
+     "historique": [
+      {
+       "jour": "2026-11-06",
+       "eur": 5.89,
+       "jetons": 883500,
+       "requetes": 235,
+       "entree": 618450,
+       "sortie": 265050,
+       "cache_lu": 353400,
+       "cache_ecrit": 44175,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 2.84,
+         "jetons": 426000,
+         "requetes": 114
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.42,
+         "jetons": 213000,
+         "requetes": 57
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.63,
+         "jetons": 244500,
+         "requetes": 66
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 1.75,
+       "jetons": 262500,
+       "requetes": 70,
+       "entree": 183750,
+       "sortie": 78750,
+       "cache_lu": 105000,
+       "cache_ecrit": 13125,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 1.09,
+         "jetons": 163500,
+         "requetes": 44
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.4,
+         "jetons": 60000,
+         "requetes": 17
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.26,
+         "jetons": 39000,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 2.08,
+       "jetons": 312000,
+       "requetes": 83,
+       "entree": 218400,
+       "sortie": 93600,
+       "cache_lu": 124800,
+       "cache_ecrit": 15600,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 1.1,
+         "jetons": 165000,
+         "requetes": 45
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.4,
+         "jetons": 60000,
+         "requetes": 17
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.58,
+         "jetons": 87000,
+         "requetes": 24
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 5.62,
+       "jetons": 843000,
+       "requetes": 224,
+       "entree": 590100,
+       "sortie": 252900,
+       "cache_lu": 337200,
+       "cache_ecrit": 42150,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 2.62,
+         "jetons": 393000,
+         "requetes": 105
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.65,
+         "jetons": 247500,
+         "requetes": 67
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.35,
+         "jetons": 202500,
+         "requetes": 55
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 7.62,
+       "jetons": 1143000,
+       "requetes": 304,
+       "entree": 800100,
+       "sortie": 342900,
+       "cache_lu": 457200,
+       "cache_ecrit": 57150,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 4.53,
+         "jetons": 679500,
+         "requetes": 182
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.74,
+         "jetons": 261000,
+         "requetes": 70
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.35,
+         "jetons": 202500,
+         "requetes": 55
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 6.44,
+       "jetons": 966000,
+       "requetes": 257,
+       "entree": 676200,
+       "sortie": 289800,
+       "cache_lu": 386400,
+       "cache_ecrit": 48300,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 3.0,
+         "jetons": 450000,
+         "requetes": 121
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.98,
+         "jetons": 297000,
+         "requetes": 80
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.46,
+         "jetons": 219000,
+         "requetes": 59
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 6.29,
+       "jetons": 943500,
+       "requetes": 251,
+       "entree": 660450,
+       "sortie": 283050,
+       "cache_lu": 377400,
+       "cache_ecrit": 47175,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 4.04,
+         "jetons": 606000,
+         "requetes": 162
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.37,
+         "jetons": 205500,
+         "requetes": 55
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.88,
+         "jetons": 132000,
+         "requetes": 36
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 5.97,
+       "jetons": 895500,
+       "requetes": 238,
+       "entree": 626850,
+       "sortie": 268650,
+       "cache_lu": 358200,
+       "cache_ecrit": 44775,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 3.0,
+         "jetons": 450000,
+         "requetes": 121
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.33,
+         "jetons": 199500,
+         "requetes": 54
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.64,
+         "jetons": 246000,
+         "requetes": 66
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 2.43,
+       "jetons": 364500,
+       "requetes": 97,
+       "entree": 255149,
+       "sortie": 109350,
+       "cache_lu": 145800,
+       "cache_ecrit": 18225,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 1.04,
+         "jetons": 156000,
+         "requetes": 42
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.6,
+         "jetons": 90000,
+         "requetes": 25
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.79,
+         "jetons": 118499,
+         "requetes": 32
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 1.7,
+       "jetons": 255000,
+       "requetes": 68,
+       "entree": 178500,
+       "sortie": 76500,
+       "cache_lu": 102000,
+       "cache_ecrit": 12750,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 1.11,
+         "jetons": 166500,
+         "requetes": 45
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.34,
+         "jetons": 51000,
+         "requetes": 14
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.25,
+         "jetons": 37500,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 7.43,
+       "jetons": 1114500,
+       "requetes": 297,
+       "entree": 780150,
+       "sortie": 334350,
+       "cache_lu": 445800,
+       "cache_ecrit": 55725,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 4.17,
+         "jetons": 625500,
+         "requetes": 167
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 2.26,
+         "jetons": 338999,
+         "requetes": 91
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.0,
+         "jetons": 150000,
+         "requetes": 41
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 2.91,
+       "jetons": 436500,
+       "requetes": 116,
+       "entree": 305550,
+       "sortie": 130950,
+       "cache_lu": 174600,
+       "cache_ecrit": 21825,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 1.49,
+         "jetons": 223500,
+         "requetes": 60
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.8,
+         "jetons": 120000,
+         "requetes": 33
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.62,
+         "jetons": 93000,
+         "requetes": 25
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 7.64,
+       "jetons": 1146000,
+       "requetes": 305,
+       "entree": 802200,
+       "sortie": 343800,
+       "cache_lu": 458400,
+       "cache_ecrit": 57300,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 5.03,
+         "jetons": 754500,
+         "requetes": 202
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.5,
+         "jetons": 225000,
+         "requetes": 61
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.11,
+         "jetons": 166500,
+         "requetes": 45
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 3.55,
+       "jetons": 532500,
+       "requetes": 142,
+       "entree": 372750,
+       "sortie": 159750,
+       "cache_lu": 213000,
+       "cache_ecrit": 26625,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 2.17,
+         "jetons": 325500,
+         "requetes": 87
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.57,
+         "jetons": 85500,
+         "requetes": 23
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.81,
+         "jetons": 121500,
+         "requetes": 33
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 6.45,
+       "jetons": 967500,
+       "requetes": 258,
+       "entree": 677250,
+       "sortie": 290250,
+       "cache_lu": 387000,
+       "cache_ecrit": 48375,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 2.73,
+         "jetons": 409500,
+         "requetes": 110
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.75,
+         "jetons": 262500,
+         "requetes": 71
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.97,
+         "jetons": 295500,
+         "requetes": 79
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 2.39,
+       "jetons": 358500,
+       "requetes": 95,
+       "entree": 250949,
+       "sortie": 107550,
+       "cache_lu": 143400,
+       "cache_ecrit": 17925,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 1.03,
+         "jetons": 154500,
+         "requetes": 42
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.66,
+         "jetons": 99000,
+         "requetes": 27
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.7,
+         "jetons": 104999,
+         "requetes": 29
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 1.45,
+       "jetons": 217500,
+       "requetes": 58,
+       "entree": 152250,
+       "sortie": 65250,
+       "cache_lu": 87000,
+       "cache_ecrit": 10875,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 0.74,
+         "jetons": 111000,
+         "requetes": 30
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.33,
+         "jetons": 49500,
+         "requetes": 14
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.38,
+         "jetons": 57000,
+         "requetes": 16
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 4.64,
+       "jetons": 696000,
+       "requetes": 185,
+       "entree": 487199,
+       "sortie": 208800,
+       "cache_lu": 278400,
+       "cache_ecrit": 34800,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 2.23,
+         "jetons": 334500,
+         "requetes": 90
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.64,
+         "jetons": 246000,
+         "requetes": 66
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.77,
+         "jetons": 115500,
+         "requetes": 31
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 4.42,
+       "jetons": 663000,
+       "requetes": 176,
+       "entree": 464099,
+       "sortie": 198900,
+       "cache_lu": 265200,
+       "cache_ecrit": 33150,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 1.99,
+         "jetons": 298500,
+         "requetes": 80
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.5,
+         "jetons": 225000,
+         "requetes": 61
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.93,
+         "jetons": 139500,
+         "requetes": 38
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 3.82,
+       "jetons": 573000,
+       "requetes": 152,
+       "entree": 401100,
+       "sortie": 171900,
+       "cache_lu": 229200,
+       "cache_ecrit": 28650,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 1.72,
+         "jetons": 258000,
+         "requetes": 69
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.08,
+         "jetons": 162000,
+         "requetes": 44
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.02,
+         "jetons": 153000,
+         "requetes": 41
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 9.3,
+       "jetons": 1395000,
+       "requetes": 372,
+       "entree": 976499,
+       "sortie": 418500,
+       "cache_lu": 558000,
+       "cache_ecrit": 69750,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 5.27,
+         "jetons": 790499,
+         "requetes": 211
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 2.44,
+         "jetons": 366000,
+         "requetes": 98
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.59,
+         "jetons": 238499,
+         "requetes": 64
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 6.0,
+       "jetons": 900000,
+       "requetes": 240,
+       "entree": 630000,
+       "sortie": 270000,
+       "cache_lu": 360000,
+       "cache_ecrit": 45000,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 3.92,
+         "jetons": 588000,
+         "requetes": 157
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.32,
+         "jetons": 198000,
+         "requetes": 53
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.76,
+         "jetons": 114000,
+         "requetes": 31
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 1.88,
+       "jetons": 282000,
+       "requetes": 75,
+       "entree": 197400,
+       "sortie": 84600,
+       "cache_lu": 112800,
+       "cache_ecrit": 14100,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 0.93,
+         "jetons": 139500,
+         "requetes": 38
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.46,
+         "jetons": 69000,
+         "requetes": 19
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.49,
+         "jetons": 73500,
+         "requetes": 20
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 2.02,
+       "jetons": 303000,
+       "requetes": 80,
+       "entree": 212100,
+       "sortie": 90900,
+       "cache_lu": 121200,
+       "cache_ecrit": 15150,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 0.94,
+         "jetons": 141000,
+         "requetes": 38
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.74,
+         "jetons": 111000,
+         "requetes": 30
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.34,
+         "jetons": 51000,
+         "requetes": 14
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 7.55,
+       "jetons": 1132500,
+       "requetes": 302,
+       "entree": 792750,
+       "sortie": 339750,
+       "cache_lu": 453000,
+       "cache_ecrit": 56625,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 4.5,
+         "jetons": 675000,
+         "requetes": 181
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.58,
+         "jetons": 237000,
+         "requetes": 64
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.47,
+         "jetons": 220500,
+         "requetes": 59
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 4.88,
+       "jetons": 732000,
+       "requetes": 195,
+       "entree": 512399,
+       "sortie": 219600,
+       "cache_lu": 292800,
+       "cache_ecrit": 36600,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 3.29,
+         "jetons": 493500,
+         "requetes": 132
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.85,
+         "jetons": 127500,
+         "requetes": 35
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.74,
+         "jetons": 111000,
+         "requetes": 30
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 6.05,
+       "jetons": 907500,
+       "requetes": 242,
+       "entree": 635250,
+       "sortie": 272250,
+       "cache_lu": 363000,
+       "cache_ecrit": 45375,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 3.44,
+         "jetons": 516000,
+         "requetes": 138
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 1.25,
+         "jetons": 187500,
+         "requetes": 51
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.36,
+         "jetons": 204000,
+         "requetes": 55
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 7.83,
+       "jetons": 1174500,
+       "requetes": 313,
+       "entree": 822150,
+       "sortie": 352350,
+       "cache_lu": 469800,
+       "cache_ecrit": 58725,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 4.51,
+         "jetons": 676500,
+         "requetes": 181
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 2.22,
+         "jetons": 333000,
+         "requetes": 89
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 1.1,
+         "jetons": 165000,
+         "requetes": 45
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 4.97,
+       "jetons": 745500,
+       "requetes": 198,
+       "entree": 521849,
+       "sortie": 223650,
+       "cache_lu": 298200,
+       "cache_ecrit": 37275,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 3.48,
+         "jetons": 522000,
+         "requetes": 140
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.82,
+         "jetons": 123000,
+         "requetes": 33
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.67,
+         "jetons": 100500,
+         "requetes": 27
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 2.13,
+       "jetons": 319500,
+       "requetes": 85,
+       "entree": 223650,
+       "sortie": 95850,
+       "cache_lu": 127800,
+       "cache_ecrit": 15975,
+       "modeles": [
+        {
+         "modele": "claude-sonnet-5",
+         "eur": 0.91,
+         "jetons": 136500,
+         "requetes": 37
+        },
+        {
+         "modele": "claude-haiku-5",
+         "eur": 0.51,
+         "jetons": 76500,
+         "requetes": 21
+        },
+        {
+         "modele": "claude-opus-5",
+         "eur": 0.71,
+         "jetons": 106500,
+         "requetes": 29
+        }
+       ]
+      }
+     ],
+     "serie": [
+      {
+       "jour": "2026-11-06",
+       "eur": 5.89,
+       "jetons": 883500
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 1.75,
+       "jetons": 262500
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 2.08,
+       "jetons": 312000
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 5.62,
+       "jetons": 843000
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 7.62,
+       "jetons": 1143000
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 6.44,
+       "jetons": 966000
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 6.29,
+       "jetons": 943500
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 5.97,
+       "jetons": 895500
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 2.43,
+       "jetons": 364500
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 1.7,
+       "jetons": 255000
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 7.43,
+       "jetons": 1114500
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 2.91,
+       "jetons": 436500
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 7.64,
+       "jetons": 1146000
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 3.55,
+       "jetons": 532500
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 6.45,
+       "jetons": 967500
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 2.39,
+       "jetons": 358500
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 1.45,
+       "jetons": 217500
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 4.64,
+       "jetons": 696000
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 4.42,
+       "jetons": 663000
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 3.82,
+       "jetons": 573000
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 9.3,
+       "jetons": 1395000
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 6.0,
+       "jetons": 900000
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 1.88,
+       "jetons": 282000
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 2.02,
+       "jetons": 303000
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 7.55,
+       "jetons": 1132500
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 4.88,
+       "jetons": 732000
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 6.05,
+       "jetons": 907500
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 7.83,
+       "jetons": 1174500
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 4.97,
+       "jetons": 745500
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 2.13,
+       "jetons": 319500
+      }
+     ],
+     "modeles": [
+      {
+       "modele": "claude-sonnet-5",
+       "eur": 78.86,
+       "jetons_entree": 8280293,
+       "jetons_sortie": 3548699,
+       "requetes": 3171,
+       "echecs": 0
+      },
+      {
+       "modele": "claude-haiku-5",
+       "eur": 35.51,
+       "jetons_entree": 3728545,
+       "jetons_sortie": 1597949,
+       "requetes": 1440,
+       "echecs": 0
+      },
+      {
+       "modele": "claude-opus-5",
+       "eur": 28.73,
+       "jetons_entree": 3016643,
+       "jetons_sortie": 1292847,
+       "requetes": 1167,
+       "echecs": 0
+      }
+     ],
+     "jetons_30j": {
+      "entree": 15025499,
+      "sortie": 6439500,
+      "cache_lu": 8586000,
+      "cache_ecrit": 1073250,
+      "raisonnement": 0,
+      "total": 21465000
+     },
+     "erreur": null,
+     "plan": "Max 5x",
+     "codexbar": {
+      "compte": "jean.dupont@example.org",
+      "couleur": "#CC7C5E",
+      "source": "oauth",
+      "maj": "2026-12-05T10:00:00Z"
+     },
+     "fenetres": [
+      {
+       "libelle": "Session",
+       "genre": "session",
+       "utilise_pct": 38.0,
+       "restant_pct": 62.0,
+       "remise": "2026-12-05T12:10:00Z"
+      },
+      {
+       "libelle": "Weekly",
+       "genre": "weekly",
+       "utilise_pct": 71.0,
+       "restant_pct": 29.0,
+       "remise": "2026-12-08T14:00:00Z"
+      }
+     ]
+    },
+    {
+     "id": "gemini",
+     "nom": "Gemini",
+     "icone": "icons/gemini.svg",
+     "conso": {
+      "aujourdhui": {
+       "debut": "2026-12-05",
+       "fin": "2026-12-05",
+       "eur": 0.36,
+       "jetons": 144000,
+       "requetes": 14,
+       "echecs": 0
+      },
+      "recent": {
+       "debut": "2026-12-04",
+       "fin": "2026-12-04",
+       "eur": 0.36,
+       "jetons": 144000,
+       "requetes": 14,
+       "echecs": 0
+      },
+      "7j": {
+       "debut": "2026-11-29",
+       "fin": "2026-12-05",
+       "eur": 7.77,
+       "jetons": 3107999,
+       "requetes": 308,
+       "echecs": 0
+      },
+      "30j": {
+       "debut": "2026-11-06",
+       "fin": "2026-12-05",
+       "eur": 35.3,
+       "jetons": 14119996,
+       "requetes": 1400,
+       "echecs": 0
+      },
+      "mois": {
+       "debut": "2026-12-01",
+       "fin": "2026-12-05",
+       "eur": 5.83,
+       "jetons": 2331999,
+       "requetes": 231,
+       "echecs": 0
+      }
+     },
+     "historique": [
+      {
+       "jour": "2026-11-06",
+       "eur": 1.93,
+       "jetons": 772000,
+       "requetes": 77,
+       "entree": 540400,
+       "sortie": 231600,
+       "cache_lu": 308800,
+       "cache_ecrit": 38600,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 1.23,
+         "jetons": 492000,
+         "requetes": 50
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.7,
+         "jetons": 280000,
+         "requetes": 29
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.55,
+       "jetons": 220000,
+       "requetes": 22,
+       "entree": 154000,
+       "sortie": 66000,
+       "cache_lu": 88000,
+       "cache_ecrit": 11000,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.29,
+         "jetons": 115999,
+         "requetes": 12
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.26,
+         "jetons": 103999,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.55,
+       "jetons": 220000,
+       "requetes": 22,
+       "entree": 154000,
+       "sortie": 66000,
+       "cache_lu": 88000,
+       "cache_ecrit": 11000,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.38,
+         "jetons": 152000,
+         "requetes": 16
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.17,
+         "jetons": 68000,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 1.59,
+       "jetons": 636000,
+       "requetes": 63,
+       "entree": 445200,
+       "sortie": 190800,
+       "cache_lu": 254400,
+       "cache_ecrit": 31800,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.89,
+         "jetons": 356000,
+         "requetes": 36
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.7,
+         "jetons": 280000,
+         "requetes": 29
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 2.36,
+       "jetons": 944000,
+       "requetes": 94,
+       "entree": 660800,
+       "sortie": 283200,
+       "cache_lu": 377600,
+       "cache_ecrit": 47200,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.95,
+         "jetons": 380000,
+         "requetes": 39
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 1.41,
+         "jetons": 564000,
+         "requetes": 57
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 1.22,
+       "jetons": 488000,
+       "requetes": 48,
+       "entree": 341600,
+       "sortie": 146400,
+       "cache_lu": 195200,
+       "cache_ecrit": 24400,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.75,
+         "jetons": 300000,
+         "requetes": 31
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.47,
+         "jetons": 188000,
+         "requetes": 19
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 1.15,
+       "jetons": 459999,
+       "requetes": 46,
+       "entree": 321999,
+       "sortie": 137999,
+       "cache_lu": 183999,
+       "cache_ecrit": 22999,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.55,
+         "jetons": 219999,
+         "requetes": 23
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.6,
+         "jetons": 239999,
+         "requetes": 25
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 0.85,
+       "jetons": 340000,
+       "requetes": 34,
+       "entree": 237999,
+       "sortie": 102000,
+       "cache_lu": 136000,
+       "cache_ecrit": 17000,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.5,
+         "jetons": 200000,
+         "requetes": 21
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.35,
+         "jetons": 140000,
+         "requetes": 15
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.54,
+       "jetons": 216000,
+       "requetes": 21,
+       "entree": 151200,
+       "sortie": 64800,
+       "cache_lu": 86400,
+       "cache_ecrit": 10800,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.29,
+         "jetons": 115999,
+         "requetes": 12
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.25,
+         "jetons": 100000,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.52,
+       "jetons": 208000,
+       "requetes": 20,
+       "entree": 145600,
+       "sortie": 62400,
+       "cache_lu": 83200,
+       "cache_ecrit": 10400,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.36,
+         "jetons": 144000,
+         "requetes": 15
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.16,
+         "jetons": 64000,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 1.67,
+       "jetons": 668000,
+       "requetes": 66,
+       "entree": 467599,
+       "sortie": 200400,
+       "cache_lu": 267200,
+       "cache_ecrit": 33400,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.92,
+         "jetons": 368000,
+         "requetes": 37
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.75,
+         "jetons": 300000,
+         "requetes": 31
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 1.13,
+       "jetons": 451999,
+       "requetes": 45,
+       "entree": 316399,
+       "sortie": 135599,
+       "cache_lu": 180799,
+       "cache_ecrit": 22599,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.51,
+         "jetons": 203999,
+         "requetes": 21
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.62,
+         "jetons": 247999,
+         "requetes": 25
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 2.25,
+       "jetons": 900000,
+       "requetes": 90,
+       "entree": 630000,
+       "sortie": 270000,
+       "cache_lu": 360000,
+       "cache_ecrit": 45000,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 1.1,
+         "jetons": 440000,
+         "requetes": 45
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 1.15,
+         "jetons": 459999,
+         "requetes": 47
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.88,
+       "jetons": 352000,
+       "requetes": 35,
+       "entree": 246399,
+       "sortie": 105600,
+       "cache_lu": 140800,
+       "cache_ecrit": 17600,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.52,
+         "jetons": 208000,
+         "requetes": 21
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.36,
+         "jetons": 144000,
+         "requetes": 15
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 1.18,
+       "jetons": 472000,
+       "requetes": 47,
+       "entree": 330400,
+       "sortie": 141600,
+       "cache_lu": 188800,
+       "cache_ecrit": 23600,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.74,
+         "jetons": 296000,
+         "requetes": 30
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.44,
+         "jetons": 176000,
+         "requetes": 18
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.37,
+       "jetons": 148000,
+       "requetes": 14,
+       "entree": 103600,
+       "sortie": 44400,
+       "cache_lu": 59200,
+       "cache_ecrit": 7400,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.21,
+         "jetons": 84000,
+         "requetes": 9
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.16,
+         "jetons": 64000,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.45,
+       "jetons": 180000,
+       "requetes": 18,
+       "entree": 125999,
+       "sortie": 54000,
+       "cache_lu": 72000,
+       "cache_ecrit": 9000,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.18,
+         "jetons": 72000,
+         "requetes": 8
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.27,
+         "jetons": 108000,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 0.81,
+       "jetons": 324000,
+       "requetes": 32,
+       "entree": 226800,
+       "sortie": 97200,
+       "cache_lu": 129600,
+       "cache_ecrit": 16200,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.4,
+         "jetons": 160000,
+         "requetes": 17
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.41,
+         "jetons": 164000,
+         "requetes": 17
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 2.52,
+       "jetons": 1008000,
+       "requetes": 100,
+       "entree": 705600,
+       "sortie": 302400,
+       "cache_lu": 403200,
+       "cache_ecrit": 50400,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 1.67,
+         "jetons": 668000,
+         "requetes": 67
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.85,
+         "jetons": 340000,
+         "requetes": 35
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 1.54,
+       "jetons": 616000,
+       "requetes": 61,
+       "entree": 431200,
+       "sortie": 184800,
+       "cache_lu": 246400,
+       "cache_ecrit": 30800,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 1.0,
+         "jetons": 400000,
+         "requetes": 41
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.54,
+         "jetons": 216000,
+         "requetes": 22
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 1.34,
+       "jetons": 536000,
+       "requetes": 53,
+       "entree": 375200,
+       "sortie": 160800,
+       "cache_lu": 214400,
+       "cache_ecrit": 26800,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.89,
+         "jetons": 356000,
+         "requetes": 36
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.45,
+         "jetons": 180000,
+         "requetes": 19
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 1.56,
+       "jetons": 624000,
+       "requetes": 62,
+       "entree": 436800,
+       "sortie": 187200,
+       "cache_lu": 249600,
+       "cache_ecrit": 31200,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 1.07,
+         "jetons": 428000,
+         "requetes": 43
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.49,
+         "jetons": 196000,
+         "requetes": 20
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.57,
+       "jetons": 227999,
+       "requetes": 22,
+       "entree": 159599,
+       "sortie": 68399,
+       "cache_lu": 91199,
+       "cache_ecrit": 11399,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.24,
+         "jetons": 95999,
+         "requetes": 10
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.33,
+         "jetons": 131999,
+         "requetes": 14
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.51,
+       "jetons": 204000,
+       "requetes": 20,
+       "entree": 142800,
+       "sortie": 61200,
+       "cache_lu": 81600,
+       "cache_ecrit": 10200,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.32,
+         "jetons": 128000,
+         "requetes": 13
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.19,
+         "jetons": 76000,
+         "requetes": 8
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 1.43,
+       "jetons": 572000,
+       "requetes": 57,
+       "entree": 400400,
+       "sortie": 171600,
+       "cache_lu": 228800,
+       "cache_ecrit": 28600,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.78,
+         "jetons": 312000,
+         "requetes": 32
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.65,
+         "jetons": 260000,
+         "requetes": 27
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 1.14,
+       "jetons": 455999,
+       "requetes": 45,
+       "entree": 319199,
+       "sortie": 136799,
+       "cache_lu": 182399,
+       "cache_ecrit": 22799,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.64,
+         "jetons": 255999,
+         "requetes": 26
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.5,
+         "jetons": 199999,
+         "requetes": 21
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 1.31,
+       "jetons": 524000,
+       "requetes": 52,
+       "entree": 366800,
+       "sortie": 157200,
+       "cache_lu": 209600,
+       "cache_ecrit": 26200,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.69,
+         "jetons": 276000,
+         "requetes": 28
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.62,
+         "jetons": 248000,
+         "requetes": 25
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 2.39,
+       "jetons": 956000,
+       "requetes": 95,
+       "entree": 669200,
+       "sortie": 286800,
+       "cache_lu": 382400,
+       "cache_ecrit": 47800,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 1.11,
+         "jetons": 444000,
+         "requetes": 45
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 1.28,
+         "jetons": 512000,
+         "requetes": 52
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 0.63,
+       "jetons": 252000,
+       "requetes": 25,
+       "entree": 176400,
+       "sortie": 75600,
+       "cache_lu": 100800,
+       "cache_ecrit": 12600,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.29,
+         "jetons": 116000,
+         "requetes": 12
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.34,
+         "jetons": 136000,
+         "requetes": 14
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.36,
+       "jetons": 144000,
+       "requetes": 14,
+       "entree": 100800,
+       "sortie": 43200,
+       "cache_lu": 57600,
+       "cache_ecrit": 7200,
+       "modeles": [
+        {
+         "modele": "gemini-3-pro",
+         "eur": 0.18,
+         "jetons": 72000,
+         "requetes": 8
+        },
+        {
+         "modele": "gemini-3-flash",
+         "eur": 0.18,
+         "jetons": 72000,
+         "requetes": 8
+        }
+       ]
+      }
+     ],
+     "serie": [
+      {
+       "jour": "2026-11-06",
+       "eur": 1.93,
+       "jetons": 772000
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.55,
+       "jetons": 220000
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.55,
+       "jetons": 220000
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 1.59,
+       "jetons": 636000
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 2.36,
+       "jetons": 944000
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 1.22,
+       "jetons": 488000
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 1.15,
+       "jetons": 459999
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 0.85,
+       "jetons": 340000
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.54,
+       "jetons": 216000
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.52,
+       "jetons": 208000
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 1.67,
+       "jetons": 668000
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 1.13,
+       "jetons": 451999
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 2.25,
+       "jetons": 900000
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.88,
+       "jetons": 352000
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 1.18,
+       "jetons": 472000
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.37,
+       "jetons": 148000
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.45,
+       "jetons": 180000
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 0.81,
+       "jetons": 324000
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 2.52,
+       "jetons": 1008000
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 1.54,
+       "jetons": 616000
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 1.34,
+       "jetons": 536000
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 1.56,
+       "jetons": 624000
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.57,
+       "jetons": 227999
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.51,
+       "jetons": 204000
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 1.43,
+       "jetons": 572000
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 1.14,
+       "jetons": 455999
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 1.31,
+       "jetons": 524000
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 2.39,
+       "jetons": 956000
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 0.63,
+       "jetons": 252000
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.36,
+       "jetons": 144000
+      }
+     ],
+     "modeles": [
+      {
+       "modele": "gemini-3-pro",
+       "eur": 19.65,
+       "jetons_entree": 5501989,
+       "jetons_sortie": 2357994,
+       "requetes": 804,
+       "echecs": 0
+      },
+      {
+       "modele": "gemini-3-flash",
+       "eur": 15.65,
+       "jetons_entree": 4381990,
+       "jetons_sortie": 1877994,
+       "requetes": 646,
+       "echecs": 0
+      }
+     ],
+     "jetons_30j": {
+      "entree": 9883997,
+      "sortie": 4235998,
+      "cache_lu": 5647998,
+      "cache_ecrit": 705999,
+      "raisonnement": 0,
+      "total": 14119996
+     },
+     "erreur": null,
+     "plan": "Pro",
+     "fenetres": [
+      {
+       "libelle": "Daily",
+       "genre": "session",
+       "utilise_pct": 24.0,
+       "restant_pct": 76.0,
+       "remise": "2026-12-05T12:10:00Z"
+      }
+     ]
+    },
+    {
+     "id": "grok",
+     "nom": "Grok",
+     "icone": "icons/grok.svg",
+     "conso": {
+      "aujourdhui": {
+       "debut": "2026-12-05",
+       "fin": "2026-12-05",
+       "eur": 0.29,
+       "jetons": 87000,
+       "requetes": 11,
+       "echecs": 0
+      },
+      "recent": {
+       "debut": "2026-12-04",
+       "fin": "2026-12-04",
+       "eur": 0.29,
+       "jetons": 87000,
+       "requetes": 11,
+       "echecs": 0
+      },
+      "7j": {
+       "debut": "2026-11-29",
+       "fin": "2026-12-05",
+       "eur": 5.6,
+       "jetons": 1680000,
+       "requetes": 222,
+       "echecs": 0
+      },
+      "30j": {
+       "debut": "2026-11-06",
+       "fin": "2026-12-05",
+       "eur": 23.28,
+       "jetons": 6983999,
+       "requetes": 918,
+       "echecs": 0
+      },
+      "mois": {
+       "debut": "2026-12-01",
+       "fin": "2026-12-05",
+       "eur": 3.76,
+       "jetons": 1128000,
+       "requetes": 149,
+       "echecs": 0
+      }
+     },
+     "historique": [
+      {
+       "jour": "2026-11-06",
+       "eur": 1.36,
+       "jetons": 408000,
+       "requetes": 54,
+       "entree": 285600,
+       "sortie": 122400,
+       "cache_lu": 163200,
+       "cache_ecrit": 20400,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.72,
+         "jetons": 215999,
+         "requetes": 29
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.64,
+         "jetons": 192000,
+         "requetes": 26
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.27,
+       "jetons": 81000,
+       "requetes": 10,
+       "entree": 56700,
+       "sortie": 24300,
+       "cache_lu": 32400,
+       "cache_ecrit": 4050,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.15,
+         "jetons": 45000,
+         "requetes": 7
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.12,
+         "jetons": 36000,
+         "requetes": 5
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.32,
+       "jetons": 96000,
+       "requetes": 12,
+       "entree": 67200,
+       "sortie": 28800,
+       "cache_lu": 38400,
+       "cache_ecrit": 4800,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.16,
+         "jetons": 48000,
+         "requetes": 7
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.16,
+         "jetons": 48000,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 1.05,
+       "jetons": 315000,
+       "requetes": 42,
+       "entree": 220500,
+       "sortie": 94500,
+       "cache_lu": 126000,
+       "cache_ecrit": 15750,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.61,
+         "jetons": 183000,
+         "requetes": 25
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.44,
+         "jetons": 132000,
+         "requetes": 18
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 0.93,
+       "jetons": 279000,
+       "requetes": 37,
+       "entree": 195300,
+       "sortie": 83700,
+       "cache_lu": 111600,
+       "cache_ecrit": 13950,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.39,
+         "jetons": 117000,
+         "requetes": 16
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.54,
+         "jetons": 162000,
+         "requetes": 22
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 1.12,
+       "jetons": 336000,
+       "requetes": 44,
+       "entree": 235199,
+       "sortie": 100800,
+       "cache_lu": 134400,
+       "cache_ecrit": 16800,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.66,
+         "jetons": 197999,
+         "requetes": 27
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.46,
+         "jetons": 138000,
+         "requetes": 19
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 0.99,
+       "jetons": 297000,
+       "requetes": 39,
+       "entree": 207900,
+       "sortie": 89100,
+       "cache_lu": 118800,
+       "cache_ecrit": 14850,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.65,
+         "jetons": 195000,
+         "requetes": 27
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.34,
+         "jetons": 102000,
+         "requetes": 14
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 1.58,
+       "jetons": 474000,
+       "requetes": 63,
+       "entree": 331800,
+       "sortie": 142200,
+       "cache_lu": 189600,
+       "cache_ecrit": 23700,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.67,
+         "jetons": 201000,
+         "requetes": 27
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.91,
+         "jetons": 273000,
+         "requetes": 37
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.28,
+       "jetons": 84000,
+       "requetes": 11,
+       "entree": 58799,
+       "sortie": 25200,
+       "cache_lu": 33600,
+       "cache_ecrit": 4200,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.13,
+         "jetons": 38999,
+         "requetes": 6
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.15,
+         "jetons": 44999,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.41,
+       "jetons": 122999,
+       "requetes": 16,
+       "entree": 86099,
+       "sortie": 36899,
+       "cache_lu": 49199,
+       "cache_ecrit": 6149,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.18,
+         "jetons": 53999,
+         "requetes": 8
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.23,
+         "jetons": 68999,
+         "requetes": 10
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 1.28,
+       "jetons": 384000,
+       "requetes": 51,
+       "entree": 268800,
+       "sortie": 115200,
+       "cache_lu": 153600,
+       "cache_ecrit": 19200,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.69,
+         "jetons": 207000,
+         "requetes": 28
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.59,
+         "jetons": 177000,
+         "requetes": 24
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 0.74,
+       "jetons": 222000,
+       "requetes": 29,
+       "entree": 155400,
+       "sortie": 66600,
+       "cache_lu": 88800,
+       "cache_ecrit": 11100,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.47,
+         "jetons": 141000,
+         "requetes": 19
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.27,
+         "jetons": 81000,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.97,
+       "jetons": 291000,
+       "requetes": 38,
+       "entree": 203700,
+       "sortie": 87300,
+       "cache_lu": 116400,
+       "cache_ecrit": 14550,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.42,
+         "jetons": 126000,
+         "requetes": 17
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.55,
+         "jetons": 165000,
+         "requetes": 23
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.71,
+       "jetons": 213000,
+       "requetes": 28,
+       "entree": 149100,
+       "sortie": 63900,
+       "cache_lu": 85200,
+       "cache_ecrit": 10650,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.38,
+         "jetons": 114000,
+         "requetes": 16
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.33,
+         "jetons": 99000,
+         "requetes": 14
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 0.59,
+       "jetons": 177000,
+       "requetes": 23,
+       "entree": 123899,
+       "sortie": 53100,
+       "cache_lu": 70800,
+       "cache_ecrit": 8850,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.37,
+         "jetons": 111000,
+         "requetes": 15
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.22,
+         "jetons": 66000,
+         "requetes": 9
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.32,
+       "jetons": 96000,
+       "requetes": 12,
+       "entree": 67200,
+       "sortie": 28800,
+       "cache_lu": 38400,
+       "cache_ecrit": 4800,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.19,
+         "jetons": 57000,
+         "requetes": 8
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.13,
+         "jetons": 39000,
+         "requetes": 6
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.31,
+       "jetons": 93000,
+       "requetes": 12,
+       "entree": 65099,
+       "sortie": 27900,
+       "cache_lu": 37200,
+       "cache_ecrit": 4650,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.16,
+         "jetons": 48000,
+         "requetes": 7
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.15,
+         "jetons": 45000,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 0.89,
+       "jetons": 267000,
+       "requetes": 35,
+       "entree": 186900,
+       "sortie": 80100,
+       "cache_lu": 106800,
+       "cache_ecrit": 13350,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.45,
+         "jetons": 135000,
+         "requetes": 19
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.44,
+         "jetons": 132000,
+         "requetes": 18
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 1.05,
+       "jetons": 315000,
+       "requetes": 42,
+       "entree": 220500,
+       "sortie": 94500,
+       "cache_lu": 126000,
+       "cache_ecrit": 15750,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.48,
+         "jetons": 144000,
+         "requetes": 20
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.57,
+         "jetons": 170999,
+         "requetes": 23
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 0.72,
+       "jetons": 216000,
+       "requetes": 28,
+       "entree": 151200,
+       "sortie": 64800,
+       "cache_lu": 86400,
+       "cache_ecrit": 10800,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.38,
+         "jetons": 114000,
+         "requetes": 16
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.34,
+         "jetons": 102000,
+         "requetes": 14
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.68,
+       "jetons": 204000,
+       "requetes": 27,
+       "entree": 142800,
+       "sortie": 61200,
+       "cache_lu": 81600,
+       "cache_ecrit": 10200,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.32,
+         "jetons": 96000,
+         "requetes": 13
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.36,
+         "jetons": 107999,
+         "requetes": 15
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 1.02,
+       "jetons": 306000,
+       "requetes": 40,
+       "entree": 214200,
+       "sortie": 91800,
+       "cache_lu": 122400,
+       "cache_ecrit": 15300,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.69,
+         "jetons": 206999,
+         "requetes": 28
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.33,
+         "jetons": 99000,
+         "requetes": 14
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.09,
+       "jetons": 27000,
+       "requetes": 3,
+       "entree": 18900,
+       "sortie": 8100,
+       "cache_lu": 10800,
+       "cache_ecrit": 1350,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.05,
+         "jetons": 15000,
+         "requetes": 3
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.04,
+         "jetons": 12000,
+         "requetes": 2
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.34,
+       "jetons": 102000,
+       "requetes": 13,
+       "entree": 71400,
+       "sortie": 30600,
+       "cache_lu": 40800,
+       "cache_ecrit": 5100,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.14,
+         "jetons": 42000,
+         "requetes": 6
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.2,
+         "jetons": 59999,
+         "requetes": 9
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 1.5,
+       "jetons": 450000,
+       "requetes": 60,
+       "entree": 315000,
+       "sortie": 135000,
+       "cache_lu": 180000,
+       "cache_ecrit": 22500,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 1.04,
+         "jetons": 312000,
+         "requetes": 42
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.46,
+         "jetons": 138000,
+         "requetes": 19
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.9,
+       "jetons": 270000,
+       "requetes": 36,
+       "entree": 189000,
+       "sortie": 81000,
+       "cache_lu": 108000,
+       "cache_ecrit": 13500,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.61,
+         "jetons": 183000,
+         "requetes": 25
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.29,
+         "jetons": 87000,
+         "requetes": 12
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 1.01,
+       "jetons": 303000,
+       "requetes": 40,
+       "entree": 212100,
+       "sortie": 90900,
+       "cache_lu": 121200,
+       "cache_ecrit": 15150,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.55,
+         "jetons": 165000,
+         "requetes": 23
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.46,
+         "jetons": 138000,
+         "requetes": 19
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 0.75,
+       "jetons": 225000,
+       "requetes": 30,
+       "entree": 157500,
+       "sortie": 67500,
+       "cache_lu": 90000,
+       "cache_ecrit": 11250,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.35,
+         "jetons": 105000,
+         "requetes": 15
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.4,
+         "jetons": 120000,
+         "requetes": 17
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 0.81,
+       "jetons": 243000,
+       "requetes": 32,
+       "entree": 170100,
+       "sortie": 72900,
+       "cache_lu": 97200,
+       "cache_ecrit": 12150,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.42,
+         "jetons": 125999,
+         "requetes": 17
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.39,
+         "jetons": 116999,
+         "requetes": 16
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.29,
+       "jetons": 87000,
+       "requetes": 11,
+       "entree": 60899,
+       "sortie": 26100,
+       "cache_lu": 34800,
+       "cache_ecrit": 4350,
+       "modeles": [
+        {
+         "modele": "grok-5",
+         "eur": 0.2,
+         "jetons": 60000,
+         "requetes": 9
+        },
+        {
+         "modele": "grok-5-mini",
+         "eur": 0.09,
+         "jetons": 27000,
+         "requetes": 4
+        }
+       ]
+      }
+     ],
+     "serie": [
+      {
+       "jour": "2026-11-06",
+       "eur": 1.36,
+       "jetons": 408000
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.27,
+       "jetons": 81000
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.32,
+       "jetons": 96000
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 1.05,
+       "jetons": 315000
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 0.93,
+       "jetons": 279000
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 1.12,
+       "jetons": 336000
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 0.99,
+       "jetons": 297000
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 1.58,
+       "jetons": 474000
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.28,
+       "jetons": 84000
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.41,
+       "jetons": 122999
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 1.28,
+       "jetons": 384000
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 0.74,
+       "jetons": 222000
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.97,
+       "jetons": 291000
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.71,
+       "jetons": 213000
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 0.59,
+       "jetons": 177000
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.32,
+       "jetons": 96000
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.31,
+       "jetons": 93000
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 0.89,
+       "jetons": 267000
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 1.05,
+       "jetons": 315000
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 0.72,
+       "jetons": 216000
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.68,
+       "jetons": 204000
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 1.02,
+       "jetons": 306000
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.09,
+       "jetons": 27000
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.34,
+       "jetons": 102000
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 1.5,
+       "jetons": 450000
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.9,
+       "jetons": 270000
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 1.01,
+       "jetons": 303000
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 0.75,
+       "jetons": 225000
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 0.81,
+       "jetons": 243000
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.29,
+       "jetons": 87000
+      }
+     ],
+     "modeles": [
+      {
+       "modele": "grok-5",
+       "eur": 12.68,
+       "jetons_entree": 2662789,
+       "jetons_sortie": 1141194,
+       "requetes": 525,
+       "echecs": 0
+      },
+      {
+       "modele": "grok-5-mini",
+       "eur": 10.6,
+       "jetons_entree": 2225990,
+       "jetons_sortie": 953994,
+       "requetes": 441,
+       "echecs": 0
+      }
+     ],
+     "jetons_30j": {
+      "entree": 4888799,
+      "sortie": 2095199,
+      "cache_lu": 2793599,
+      "cache_ecrit": 349199,
+      "raisonnement": 0,
+      "total": 6983999
+     },
+     "erreur": null,
+     "fenetres": [
+      {
+       "libelle": "Weekly",
+       "genre": "weekly",
+       "utilise_pct": 12.0,
+       "restant_pct": 88.0,
+       "remise": "2026-12-08T14:00:00Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokens",
+   "fournisseurs": [
+    {
+     "id": "openrouter",
+     "nom": "OpenRouter",
+     "icone": "icons/openrouter.svg",
+     "conso": {
+      "aujourdhui": {
+       "debut": "2026-12-05",
+       "fin": "2026-12-05",
+       "eur": 0.35,
+       "jetons": 315000,
+       "requetes": 14,
+       "echecs": 0
+      },
+      "recent": {
+       "debut": "2026-12-04",
+       "fin": "2026-12-04",
+       "eur": 0.35,
+       "jetons": 315000,
+       "requetes": 14,
+       "echecs": 0
+      },
+      "7j": {
+       "debut": "2026-11-29",
+       "fin": "2026-12-05",
+       "eur": 10.54,
+       "jetons": 9485999,
+       "requetes": 419,
+       "echecs": 0
+      },
+      "30j": {
+       "debut": "2026-11-06",
+       "fin": "2026-12-05",
+       "eur": 51.68,
+       "jetons": 46511998,
+       "requetes": 2058,
+       "echecs": 0
+      },
+      "mois": {
+       "debut": "2026-12-01",
+       "fin": "2026-12-05",
+       "eur": 8.02,
+       "jetons": 7217999,
+       "requetes": 319,
+       "echecs": 0
+      }
+     },
+     "historique": [
+      {
+       "jour": "2026-11-06",
+       "eur": 1.98,
+       "jetons": 1782000,
+       "requetes": 79,
+       "entree": 1247400,
+       "sortie": 534600,
+       "cache_lu": 712800,
+       "cache_ecrit": 89100,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.06,
+         "jetons": 954000,
+         "requetes": 43
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.48,
+         "jetons": 432000,
+         "requetes": 20
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.44,
+         "jetons": 396000,
+         "requetes": 18
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 1.01,
+       "jetons": 909000,
+       "requetes": 40,
+       "entree": 636300,
+       "sortie": 272700,
+       "cache_lu": 363600,
+       "cache_ecrit": 45450,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.69,
+         "jetons": 621000,
+         "requetes": 28
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.22,
+         "jetons": 198000,
+         "requetes": 9
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.1,
+         "jetons": 90000,
+         "requetes": 5
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.3,
+       "jetons": 270000,
+       "requetes": 12,
+       "entree": 189000,
+       "sortie": 81000,
+       "cache_lu": 108000,
+       "cache_ecrit": 13500,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.13,
+         "jetons": 117000,
+         "requetes": 6
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.08,
+         "jetons": 72000,
+         "requetes": 4
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.09,
+         "jetons": 81000,
+         "requetes": 4
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 1.7,
+       "jetons": 1530000,
+       "requetes": 68,
+       "entree": 1071000,
+       "sortie": 459000,
+       "cache_lu": 612000,
+       "cache_ecrit": 76500,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.17,
+         "jetons": 1053000,
+         "requetes": 47
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.3,
+         "jetons": 270000,
+         "requetes": 13
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.23,
+         "jetons": 207000,
+         "requetes": 10
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 0.92,
+       "jetons": 828000,
+       "requetes": 36,
+       "entree": 579600,
+       "sortie": 248400,
+       "cache_lu": 331200,
+       "cache_ecrit": 41400,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.38,
+         "jetons": 342000,
+         "requetes": 16
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.31,
+         "jetons": 279000,
+         "requetes": 13
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.23,
+         "jetons": 207000,
+         "requetes": 10
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 1.78,
+       "jetons": 1602000,
+       "requetes": 71,
+       "entree": 1121400,
+       "sortie": 480600,
+       "cache_lu": 640800,
+       "cache_ecrit": 80100,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.98,
+         "jetons": 882000,
+         "requetes": 40
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.52,
+         "jetons": 468000,
+         "requetes": 21
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.28,
+         "jetons": 252000,
+         "requetes": 12
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 3.13,
+       "jetons": 2817000,
+       "requetes": 125,
+       "entree": 1971899,
+       "sortie": 845100,
+       "cache_lu": 1126800,
+       "cache_ecrit": 140850,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.33,
+         "jetons": 1197000,
+         "requetes": 54
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.82,
+         "jetons": 738000,
+         "requetes": 33
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.98,
+         "jetons": 882000,
+         "requetes": 40
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 3.66,
+       "jetons": 3294000,
+       "requetes": 146,
+       "entree": 2305800,
+       "sortie": 988200,
+       "cache_lu": 1317600,
+       "cache_ecrit": 164700,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 2.12,
+         "jetons": 1908000,
+         "requetes": 85
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.93,
+         "jetons": 837000,
+         "requetes": 38
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.61,
+         "jetons": 549000,
+         "requetes": 25
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.64,
+       "jetons": 576000,
+       "requetes": 25,
+       "entree": 403200,
+       "sortie": 172800,
+       "cache_lu": 230400,
+       "cache_ecrit": 28800,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.43,
+         "jetons": 387000,
+         "requetes": 18
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.1,
+         "jetons": 90000,
+         "requetes": 5
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.11,
+         "jetons": 99000,
+         "requetes": 5
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.74,
+       "jetons": 666000,
+       "requetes": 29,
+       "entree": 466199,
+       "sortie": 199800,
+       "cache_lu": 266400,
+       "cache_ecrit": 33300,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.43,
+         "jetons": 387000,
+         "requetes": 18
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.18,
+         "jetons": 162000,
+         "requetes": 8
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.13,
+         "jetons": 117000,
+         "requetes": 6
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 1.25,
+       "jetons": 1125000,
+       "requetes": 50,
+       "entree": 787500,
+       "sortie": 337500,
+       "cache_lu": 450000,
+       "cache_ecrit": 56250,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.7,
+         "jetons": 630000,
+         "requetes": 29
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.37,
+         "jetons": 333000,
+         "requetes": 15
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.18,
+         "jetons": 162000,
+         "requetes": 8
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 2.57,
+       "jetons": 2313000,
+       "requetes": 102,
+       "entree": 1619100,
+       "sortie": 693900,
+       "cache_lu": 925200,
+       "cache_ecrit": 115650,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.19,
+         "jetons": 1071000,
+         "requetes": 48
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.85,
+         "jetons": 765000,
+         "requetes": 35
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.53,
+         "jetons": 477000,
+         "requetes": 22
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 2.15,
+       "jetons": 1935000,
+       "requetes": 86,
+       "entree": 1354500,
+       "sortie": 580500,
+       "cache_lu": 774000,
+       "cache_ecrit": 96750,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.29,
+         "jetons": 1161000,
+         "requetes": 52
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.42,
+         "jetons": 378000,
+         "requetes": 17
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.44,
+         "jetons": 396000,
+         "requetes": 18
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 2.84,
+       "jetons": 2556000,
+       "requetes": 113,
+       "entree": 1789200,
+       "sortie": 766800,
+       "cache_lu": 1022400,
+       "cache_ecrit": 127800,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.41,
+         "jetons": 1269000,
+         "requetes": 57
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.89,
+         "jetons": 801000,
+         "requetes": 36
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.54,
+         "jetons": 486000,
+         "requetes": 22
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 2.83,
+       "jetons": 2547000,
+       "requetes": 113,
+       "entree": 1782900,
+       "sortie": 764100,
+       "cache_lu": 1018800,
+       "cache_ecrit": 127350,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.98,
+         "jetons": 1782000,
+         "requetes": 80
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.59,
+         "jetons": 531000,
+         "requetes": 24
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.26,
+         "jetons": 234000,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.74,
+       "jetons": 666000,
+       "requetes": 29,
+       "entree": 466199,
+       "sortie": 199800,
+       "cache_lu": 266400,
+       "cache_ecrit": 33300,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.31,
+         "jetons": 279000,
+         "requetes": 13
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.2,
+         "jetons": 180000,
+         "requetes": 9
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.23,
+         "jetons": 207000,
+         "requetes": 10
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.58,
+       "jetons": 521999,
+       "requetes": 23,
+       "entree": 365399,
+       "sortie": 156599,
+       "cache_lu": 208799,
+       "cache_ecrit": 26099,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.39,
+         "jetons": 350999,
+         "requetes": 16
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.13,
+         "jetons": 116999,
+         "requetes": 6
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.06,
+         "jetons": 53999,
+         "requetes": 3
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 3.8,
+       "jetons": 3420000,
+       "requetes": 152,
+       "entree": 2394000,
+       "sortie": 1026000,
+       "cache_lu": 1368000,
+       "cache_ecrit": 171000,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.94,
+         "jetons": 1746000,
+         "requetes": 78
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.83,
+         "jetons": 747000,
+         "requetes": 34
+        },
+        {
+         "modele": "glm-5",
+         "eur": 1.03,
+         "jetons": 927000,
+         "requetes": 42
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 2.68,
+       "jetons": 2412000,
+       "requetes": 107,
+       "entree": 1688400,
+       "sortie": 723600,
+       "cache_lu": 964800,
+       "cache_ecrit": 120600,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.56,
+         "jetons": 1404000,
+         "requetes": 63
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.78,
+         "jetons": 702000,
+         "requetes": 32
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.34,
+         "jetons": 306000,
+         "requetes": 14
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 1.11,
+       "jetons": 999000,
+       "requetes": 44,
+       "entree": 699300,
+       "sortie": 299700,
+       "cache_lu": 399600,
+       "cache_ecrit": 49950,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.66,
+         "jetons": 594000,
+         "requetes": 27
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.18,
+         "jetons": 162000,
+         "requetes": 8
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.27,
+         "jetons": 242999,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 2.35,
+       "jetons": 2115000,
+       "requetes": 94,
+       "entree": 1480500,
+       "sortie": 634500,
+       "cache_lu": 846000,
+       "cache_ecrit": 105750,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.41,
+         "jetons": 1269000,
+         "requetes": 57
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.64,
+         "jetons": 576000,
+         "requetes": 26
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.3,
+         "jetons": 270000,
+         "requetes": 13
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 1.53,
+       "jetons": 1377000,
+       "requetes": 61,
+       "entree": 963899,
+       "sortie": 413100,
+       "cache_lu": 550800,
+       "cache_ecrit": 68850,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.67,
+         "jetons": 603000,
+         "requetes": 27
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.37,
+         "jetons": 333000,
+         "requetes": 15
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.49,
+         "jetons": 441000,
+         "requetes": 20
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.85,
+       "jetons": 765000,
+       "requetes": 34,
+       "entree": 535500,
+       "sortie": 229500,
+       "cache_lu": 306000,
+       "cache_ecrit": 38250,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.41,
+         "jetons": 369000,
+         "requetes": 17
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.26,
+         "jetons": 234000,
+         "requetes": 11
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.18,
+         "jetons": 162000,
+         "requetes": 8
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.8,
+       "jetons": 720000,
+       "requetes": 32,
+       "entree": 503999,
+       "sortie": 216000,
+       "cache_lu": 288000,
+       "cache_ecrit": 36000,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.49,
+         "jetons": 441000,
+         "requetes": 20
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.14,
+         "jetons": 126000,
+         "requetes": 6
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.17,
+         "jetons": 153000,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 1.72,
+       "jetons": 1548000,
+       "requetes": 68,
+       "entree": 1083600,
+       "sortie": 464400,
+       "cache_lu": 619200,
+       "cache_ecrit": 77400,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.94,
+         "jetons": 846000,
+         "requetes": 38
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.52,
+         "jetons": 468000,
+         "requetes": 21
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.26,
+         "jetons": 234000,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 1.67,
+       "jetons": 1503000,
+       "requetes": 66,
+       "entree": 1052100,
+       "sortie": 450900,
+       "cache_lu": 601200,
+       "cache_ecrit": 75150,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.09,
+         "jetons": 981000,
+         "requetes": 44
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.25,
+         "jetons": 225000,
+         "requetes": 11
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.33,
+         "jetons": 297000,
+         "requetes": 14
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 1.58,
+       "jetons": 1422000,
+       "requetes": 63,
+       "entree": 995399,
+       "sortie": 426600,
+       "cache_lu": 568800,
+       "cache_ecrit": 71100,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.63,
+         "jetons": 567000,
+         "requetes": 26
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.6,
+         "jetons": 540000,
+         "requetes": 25
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.35,
+         "jetons": 314999,
+         "requetes": 15
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 2.37,
+       "jetons": 2133000,
+       "requetes": 94,
+       "entree": 1493100,
+       "sortie": 639900,
+       "cache_lu": 853200,
+       "cache_ecrit": 106650,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.4,
+         "jetons": 1260000,
+         "requetes": 57
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.46,
+         "jetons": 414000,
+         "requetes": 19
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.51,
+         "jetons": 459000,
+         "requetes": 21
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 2.05,
+       "jetons": 1844999,
+       "requetes": 82,
+       "entree": 1291499,
+       "sortie": 553499,
+       "cache_lu": 737999,
+       "cache_ecrit": 92249,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 1.08,
+         "jetons": 971999,
+         "requetes": 44
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.39,
+         "jetons": 350999,
+         "requetes": 16
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.58,
+         "jetons": 521999,
+         "requetes": 24
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.35,
+       "jetons": 315000,
+       "requetes": 14,
+       "entree": 220500,
+       "sortie": 94500,
+       "cache_lu": 126000,
+       "cache_ecrit": 15750,
+       "modeles": [
+        {
+         "modele": "qwen3-coder",
+         "eur": 0.15,
+         "jetons": 135000,
+         "requetes": 7
+        },
+        {
+         "modele": "llama-4-70b",
+         "eur": 0.13,
+         "jetons": 117000,
+         "requetes": 6
+        },
+        {
+         "modele": "glm-5",
+         "eur": 0.07,
+         "jetons": 63000,
+         "requetes": 3
+        }
+       ]
+      }
+     ],
+     "serie": [
+      {
+       "jour": "2026-11-06",
+       "eur": 1.98,
+       "jetons": 1782000
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 1.01,
+       "jetons": 909000
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.3,
+       "jetons": 270000
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 1.7,
+       "jetons": 1530000
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 0.92,
+       "jetons": 828000
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 1.78,
+       "jetons": 1602000
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 3.13,
+       "jetons": 2817000
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 3.66,
+       "jetons": 3294000
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.64,
+       "jetons": 576000
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.74,
+       "jetons": 666000
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 1.25,
+       "jetons": 1125000
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 2.57,
+       "jetons": 2313000
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 2.15,
+       "jetons": 1935000
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 2.84,
+       "jetons": 2556000
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 2.83,
+       "jetons": 2547000
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.74,
+       "jetons": 666000
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.58,
+       "jetons": 521999
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 3.8,
+       "jetons": 3420000
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 2.68,
+       "jetons": 2412000
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 1.11,
+       "jetons": 999000
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 2.35,
+       "jetons": 2115000
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 1.53,
+       "jetons": 1377000
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.85,
+       "jetons": 765000
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.8,
+       "jetons": 720000
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 1.72,
+       "jetons": 1548000
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 1.67,
+       "jetons": 1503000
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 1.58,
+       "jetons": 1422000
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 2.37,
+       "jetons": 2133000
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 2.05,
+       "jetons": 1844999
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.35,
+       "jetons": 315000
+      }
+     ],
+     "modeles": [
+      {
+       "modele": "qwen3-coder",
+       "eur": 28.42,
+       "jetons_entree": 17904595,
+       "jetons_sortie": 7673398,
+       "requetes": 1155,
+       "echecs": 0
+      },
+      {
+       "modele": "llama-4-70b",
+       "eur": 12.94,
+       "jetons_entree": 8152191,
+       "jetons_sortie": 3493798,
+       "requetes": 536,
+       "echecs": 0
+      },
+      {
+       "modele": "glm-5",
+       "eur": 10.32,
+       "jetons_entree": 6501595,
+       "jetons_sortie": 2786396,
+       "requetes": 432,
+       "echecs": 0
+      }
+     ],
+     "jetons_30j": {
+      "entree": 32558398,
+      "sortie": 13953599,
+      "cache_lu": 18604799,
+      "cache_ecrit": 2325599,
+      "raisonnement": 0,
+      "total": 46511998
+     },
+     "erreur": null,
+     "solde": {
+      "texte": "Balance: $18.40",
+      "montant": 18.4,
+      "devise": "USD"
+     },
+     "etat": {
+      "libelle": "$18.40 left",
+      "utilise": 31.6,
+      "limite": 50.0,
+      "restant": 18.4,
+      "source": "OpenRouter /credits"
+     }
+    },
+    {
+     "id": "deepseek",
+     "nom": "DeepSeek",
+     "icone": "icons/deepseek.svg",
+     "conso": {
+      "aujourdhui": {
+       "debut": "2026-12-05",
+       "fin": "2026-12-05",
+       "eur": 0.17,
+       "jetons": 425000,
+       "requetes": 6,
+       "echecs": 0
+      },
+      "recent": {
+       "debut": "2026-12-04",
+       "fin": "2026-12-04",
+       "eur": 0.17,
+       "jetons": 425000,
+       "requetes": 6,
+       "echecs": 0
+      },
+      "7j": {
+       "debut": "2026-11-29",
+       "fin": "2026-12-05",
+       "eur": 3.39,
+       "jetons": 8475000,
+       "requetes": 132,
+       "echecs": 0
+      },
+      "30j": {
+       "debut": "2026-11-06",
+       "fin": "2026-12-05",
+       "eur": 14.9,
+       "jetons": 37249998,
+       "requetes": 583,
+       "echecs": 0
+      },
+      "mois": {
+       "debut": "2026-12-01",
+       "fin": "2026-12-05",
+       "eur": 2.63,
+       "jetons": 6575000,
+       "requetes": 103,
+       "echecs": 0
+      }
+     },
+     "historique": [
+      {
+       "jour": "2026-11-06",
+       "eur": 0.82,
+       "jetons": 2049999,
+       "requetes": 32,
+       "entree": 1434999,
+       "sortie": 614999,
+       "cache_lu": 819999,
+       "cache_ecrit": 102499,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.53,
+         "jetons": 1324999,
+         "requetes": 22
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.29,
+         "jetons": 724999,
+         "requetes": 12
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.14,
+       "jetons": 350000,
+       "requetes": 5,
+       "entree": 244999,
+       "sortie": 105000,
+       "cache_lu": 140000,
+       "cache_ecrit": 17500,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.08,
+         "jetons": 199999,
+         "requetes": 4
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.06,
+         "jetons": 150000,
+         "requetes": 3
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.2,
+       "jetons": 500000,
+       "requetes": 8,
+       "entree": 350000,
+       "sortie": 150000,
+       "cache_lu": 200000,
+       "cache_ecrit": 25000,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.1,
+         "jetons": 250000,
+         "requetes": 5
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.1,
+         "jetons": 250000,
+         "requetes": 5
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 0.69,
+       "jetons": 1724999,
+       "requetes": 27,
+       "entree": 1207499,
+       "sortie": 517499,
+       "cache_lu": 689999,
+       "cache_ecrit": 86249,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.46,
+         "jetons": 1149999,
+         "requetes": 19
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.23,
+         "jetons": 574999,
+         "requetes": 10
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 0.72,
+       "jetons": 1800000,
+       "requetes": 28,
+       "entree": 1260000,
+       "sortie": 540000,
+       "cache_lu": 720000,
+       "cache_ecrit": 90000,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.48,
+         "jetons": 1200000,
+         "requetes": 20
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.24,
+         "jetons": 600000,
+         "requetes": 10
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 0.2,
+       "jetons": 500000,
+       "requetes": 8,
+       "entree": 350000,
+       "sortie": 150000,
+       "cache_lu": 200000,
+       "cache_ecrit": 25000,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.09,
+         "jetons": 225000,
+         "requetes": 4
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.11,
+         "jetons": 275000,
+         "requetes": 5
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 0.6,
+       "jetons": 1500000,
+       "requetes": 24,
+       "entree": 1050000,
+       "sortie": 450000,
+       "cache_lu": 600000,
+       "cache_ecrit": 75000,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.38,
+         "jetons": 950000,
+         "requetes": 16
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.22,
+         "jetons": 550000,
+         "requetes": 9
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 0.7,
+       "jetons": 1750000,
+       "requetes": 28,
+       "entree": 1225000,
+       "sortie": 525000,
+       "cache_lu": 700000,
+       "cache_ecrit": 87500,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.47,
+         "jetons": 1175000,
+         "requetes": 19
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.23,
+         "jetons": 575000,
+         "requetes": 10
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.11,
+       "jetons": 275000,
+       "requetes": 4,
+       "entree": 192500,
+       "sortie": 82500,
+       "cache_lu": 110000,
+       "cache_ecrit": 13750,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.05,
+         "jetons": 125000,
+         "requetes": 3
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.06,
+         "jetons": 150000,
+         "requetes": 3
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.23,
+       "jetons": 575000,
+       "requetes": 9,
+       "entree": 402500,
+       "sortie": 172500,
+       "cache_lu": 230000,
+       "cache_ecrit": 28750,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.16,
+         "jetons": 400000,
+         "requetes": 7
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.07,
+         "jetons": 175000,
+         "requetes": 3
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 0.98,
+       "jetons": 2450000,
+       "requetes": 39,
+       "entree": 1715000,
+       "sortie": 735000,
+       "cache_lu": 980000,
+       "cache_ecrit": 122500,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.63,
+         "jetons": 1575000,
+         "requetes": 26
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.35,
+         "jetons": 875000,
+         "requetes": 15
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 0.17,
+       "jetons": 425000,
+       "requetes": 6,
+       "entree": 297500,
+       "sortie": 127500,
+       "cache_lu": 170000,
+       "cache_ecrit": 21250,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.11,
+         "jetons": 275000,
+         "requetes": 5
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.06,
+         "jetons": 150000,
+         "requetes": 3
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.94,
+       "jetons": 2350000,
+       "requetes": 37,
+       "entree": 1645000,
+       "sortie": 705000,
+       "cache_lu": 940000,
+       "cache_ecrit": 117500,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.47,
+         "jetons": 1175000,
+         "requetes": 19
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.47,
+         "jetons": 1175000,
+         "requetes": 19
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.65,
+       "jetons": 1625000,
+       "requetes": 26,
+       "entree": 1137500,
+       "sortie": 487500,
+       "cache_lu": 650000,
+       "cache_ecrit": 81250,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.44,
+         "jetons": 1100000,
+         "requetes": 18
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.21,
+         "jetons": 525000,
+         "requetes": 9
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 0.74,
+       "jetons": 1850000,
+       "requetes": 29,
+       "entree": 1295000,
+       "sortie": 555000,
+       "cache_lu": 740000,
+       "cache_ecrit": 92500,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.48,
+         "jetons": 1200000,
+         "requetes": 20
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.26,
+         "jetons": 650000,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.06,
+       "jetons": 150000,
+       "requetes": 2,
+       "entree": 105000,
+       "sortie": 45000,
+       "cache_lu": 60000,
+       "cache_ecrit": 7500,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.03,
+         "jetons": 75000,
+         "requetes": 2
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.03,
+         "jetons": 75000,
+         "requetes": 2
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.19,
+       "jetons": 475000,
+       "requetes": 7,
+       "entree": 332500,
+       "sortie": 142500,
+       "cache_lu": 190000,
+       "cache_ecrit": 23750,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.13,
+         "jetons": 325000,
+         "requetes": 6
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.06,
+         "jetons": 150000,
+         "requetes": 3
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 0.5,
+       "jetons": 1250000,
+       "requetes": 20,
+       "entree": 875000,
+       "sortie": 375000,
+       "cache_lu": 500000,
+       "cache_ecrit": 62500,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.33,
+         "jetons": 825000,
+         "requetes": 14
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.17,
+         "jetons": 425000,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 0.67,
+       "jetons": 1675000,
+       "requetes": 26,
+       "entree": 1172500,
+       "sortie": 502500,
+       "cache_lu": 670000,
+       "cache_ecrit": 83750,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.36,
+         "jetons": 900000,
+         "requetes": 15
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.31,
+         "jetons": 775000,
+         "requetes": 13
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 0.98,
+       "jetons": 2450000,
+       "requetes": 39,
+       "entree": 1715000,
+       "sortie": 735000,
+       "cache_lu": 980000,
+       "cache_ecrit": 122500,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.48,
+         "jetons": 1200000,
+         "requetes": 20
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.5,
+         "jetons": 1250000,
+         "requetes": 21
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.64,
+       "jetons": 1600000,
+       "requetes": 25,
+       "entree": 1120000,
+       "sortie": 480000,
+       "cache_lu": 640000,
+       "cache_ecrit": 80000,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.26,
+         "jetons": 650000,
+         "requetes": 11
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.38,
+         "jetons": 950000,
+         "requetes": 16
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 0.46,
+       "jetons": 1150000,
+       "requetes": 18,
+       "entree": 805000,
+       "sortie": 345000,
+       "cache_lu": 460000,
+       "cache_ecrit": 57500,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.21,
+         "jetons": 525000,
+         "requetes": 9
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.25,
+         "jetons": 625000,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.12,
+       "jetons": 300000,
+       "requetes": 4,
+       "entree": 210000,
+       "sortie": 90000,
+       "cache_lu": 120000,
+       "cache_ecrit": 15000,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.08,
+         "jetons": 200000,
+         "requetes": 4
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.04,
+         "jetons": 100000,
+         "requetes": 2
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.29,
+       "jetons": 725000,
+       "requetes": 11,
+       "entree": 507499,
+       "sortie": 217500,
+       "cache_lu": 290000,
+       "cache_ecrit": 36250,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.14,
+         "jetons": 350000,
+         "requetes": 6
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.15,
+         "jetons": 375000,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 0.47,
+       "jetons": 1175000,
+       "requetes": 18,
+       "entree": 822500,
+       "sortie": 352500,
+       "cache_lu": 470000,
+       "cache_ecrit": 58750,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.33,
+         "jetons": 825000,
+         "requetes": 14
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.14,
+         "jetons": 350000,
+         "requetes": 6
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.44,
+       "jetons": 1100000,
+       "requetes": 17,
+       "entree": 770000,
+       "sortie": 330000,
+       "cache_lu": 440000,
+       "cache_ecrit": 55000,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.25,
+         "jetons": 625000,
+         "requetes": 11
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.19,
+         "jetons": 475000,
+         "requetes": 8
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 0.7,
+       "jetons": 1750000,
+       "requetes": 28,
+       "entree": 1225000,
+       "sortie": 525000,
+       "cache_lu": 700000,
+       "cache_ecrit": 87500,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.48,
+         "jetons": 1200000,
+         "requetes": 20
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.22,
+         "jetons": 550000,
+         "requetes": 9
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 0.56,
+       "jetons": 1400000,
+       "requetes": 22,
+       "entree": 979999,
+       "sortie": 420000,
+       "cache_lu": 560000,
+       "cache_ecrit": 70000,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.25,
+         "jetons": 624999,
+         "requetes": 11
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.31,
+         "jetons": 774999,
+         "requetes": 13
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 0.76,
+       "jetons": 1900000,
+       "requetes": 30,
+       "entree": 1330000,
+       "sortie": 570000,
+       "cache_lu": 760000,
+       "cache_ecrit": 95000,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.33,
+         "jetons": 825000,
+         "requetes": 14
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.43,
+         "jetons": 1075000,
+         "requetes": 18
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.17,
+       "jetons": 425000,
+       "requetes": 6,
+       "entree": 297500,
+       "sortie": 127500,
+       "cache_lu": 170000,
+       "cache_ecrit": 21250,
+       "modeles": [
+        {
+         "modele": "deepseek-v4",
+         "eur": 0.09,
+         "jetons": 224999,
+         "requetes": 4
+        },
+        {
+         "modele": "deepseek-v4-reasoner",
+         "eur": 0.08,
+         "jetons": 200000,
+         "requetes": 4
+        }
+       ]
+      }
+     ],
+     "serie": [
+      {
+       "jour": "2026-11-06",
+       "eur": 0.82,
+       "jetons": 2049999
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.14,
+       "jetons": 350000
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.2,
+       "jetons": 500000
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 0.69,
+       "jetons": 1724999
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 0.72,
+       "jetons": 1800000
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 0.2,
+       "jetons": 500000
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 0.6,
+       "jetons": 1500000
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 0.7,
+       "jetons": 1750000
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.11,
+       "jetons": 275000
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.23,
+       "jetons": 575000
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 0.98,
+       "jetons": 2450000
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 0.17,
+       "jetons": 425000
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.94,
+       "jetons": 2350000
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.65,
+       "jetons": 1625000
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 0.74,
+       "jetons": 1850000
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.06,
+       "jetons": 150000
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.19,
+       "jetons": 475000
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 0.5,
+       "jetons": 1250000
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 0.67,
+       "jetons": 1675000
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 0.98,
+       "jetons": 2450000
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.64,
+       "jetons": 1600000
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 0.46,
+       "jetons": 1150000
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.12,
+       "jetons": 300000
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.29,
+       "jetons": 725000
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 0.47,
+       "jetons": 1175000
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.44,
+       "jetons": 1100000
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 0.7,
+       "jetons": 1750000
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 0.56,
+       "jetons": 1400000
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 0.76,
+       "jetons": 1900000
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.17,
+       "jetons": 425000
+      }
+     ],
+     "modeles": [
+      {
+       "modele": "deepseek-v4",
+       "eur": 8.68,
+       "jetons_entree": 15189994,
+       "jetons_sortie": 6509995,
+       "requetes": 368,
+       "echecs": 0
+      },
+      {
+       "modele": "deepseek-v4-reasoner",
+       "eur": 6.22,
+       "jetons_entree": 10884995,
+       "jetons_sortie": 4664997,
+       "requetes": 267,
+       "echecs": 0
+      }
+     ],
+     "jetons_30j": {
+      "entree": 26074998,
+      "sortie": 11174999,
+      "cache_lu": 14899999,
+      "cache_ecrit": 1862499,
+      "raisonnement": 0,
+      "total": 37249998
+     },
+     "erreur": null,
+     "solde": {
+      "texte": "$6.12 (Paid: $6.12 / Granted: $0.00)",
+      "montant": 6.12,
+      "devise": "USD"
+     }
+    },
+    {
+     "id": "mistral",
+     "nom": "Mistral",
+     "icone": "icons/mistral.svg",
+     "conso": {
+      "aujourdhui": {
+       "debut": "2026-12-05",
+       "fin": "2026-12-05",
+       "eur": 0.46,
+       "jetons": 322000,
+       "requetes": 18,
+       "echecs": 0
+      },
+      "recent": {
+       "debut": "2026-12-04",
+       "fin": "2026-12-04",
+       "eur": 0.46,
+       "jetons": 322000,
+       "requetes": 18,
+       "echecs": 0
+      },
+      "7j": {
+       "debut": "2026-11-29",
+       "fin": "2026-12-05",
+       "eur": 5.37,
+       "jetons": 3759000,
+       "requetes": 211,
+       "echecs": 0
+      },
+      "30j": {
+       "debut": "2026-11-06",
+       "fin": "2026-12-05",
+       "eur": 25.57,
+       "jetons": 17898999,
+       "requetes": 1009,
+       "echecs": 0
+      },
+      "mois": {
+       "debut": "2026-12-01",
+       "fin": "2026-12-05",
+       "eur": 4.24,
+       "jetons": 2968000,
+       "requetes": 167,
+       "echecs": 0
+      }
+     },
+     "historique": [
+      {
+       "jour": "2026-11-06",
+       "eur": 1.06,
+       "jetons": 742000,
+       "requetes": 42,
+       "entree": 519399,
+       "sortie": 222600,
+       "cache_lu": 296800,
+       "cache_ecrit": 37100,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.62,
+         "jetons": 434000,
+         "requetes": 25
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.44,
+         "jetons": 308000,
+         "requetes": 18
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.23,
+       "jetons": 161000,
+       "requetes": 9,
+       "entree": 112700,
+       "sortie": 48300,
+       "cache_lu": 64400,
+       "cache_ecrit": 8050,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.13,
+         "jetons": 91000,
+         "requetes": 6
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.1,
+         "jetons": 70000,
+         "requetes": 5
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.22,
+       "jetons": 154000,
+       "requetes": 8,
+       "entree": 107800,
+       "sortie": 46200,
+       "cache_lu": 61600,
+       "cache_ecrit": 7700,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.1,
+         "jetons": 70000,
+         "requetes": 5
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.12,
+         "jetons": 84000,
+         "requetes": 5
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 1.43,
+       "jetons": 1001000,
+       "requetes": 57,
+       "entree": 700700,
+       "sortie": 300300,
+       "cache_lu": 400400,
+       "cache_ecrit": 50050,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.88,
+         "jetons": 616000,
+         "requetes": 36
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.55,
+         "jetons": 385000,
+         "requetes": 23
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 1.98,
+       "jetons": 1386000,
+       "requetes": 79,
+       "entree": 970199,
+       "sortie": 415800,
+       "cache_lu": 554400,
+       "cache_ecrit": 69300,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 1.11,
+         "jetons": 777000,
+         "requetes": 45
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.87,
+         "jetons": 609000,
+         "requetes": 35
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 1.11,
+       "jetons": 777000,
+       "requetes": 44,
+       "entree": 543900,
+       "sortie": 233100,
+       "cache_lu": 310800,
+       "cache_ecrit": 38850,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.68,
+         "jetons": 475999,
+         "requetes": 28
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.43,
+         "jetons": 301000,
+         "requetes": 18
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 1.07,
+       "jetons": 749000,
+       "requetes": 42,
+       "entree": 524300,
+       "sortie": 224700,
+       "cache_lu": 299600,
+       "cache_ecrit": 37450,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.54,
+         "jetons": 378000,
+         "requetes": 22
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.53,
+         "jetons": 371000,
+         "requetes": 22
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 0.53,
+       "jetons": 371000,
+       "requetes": 21,
+       "entree": 259699,
+       "sortie": 111300,
+       "cache_lu": 148400,
+       "cache_ecrit": 18550,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.22,
+         "jetons": 154000,
+         "requetes": 9
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.31,
+         "jetons": 217000,
+         "requetes": 13
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.28,
+       "jetons": 196000,
+       "requetes": 11,
+       "entree": 137200,
+       "sortie": 58800,
+       "cache_lu": 78400,
+       "cache_ecrit": 9800,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.14,
+         "jetons": 98000,
+         "requetes": 6
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.14,
+         "jetons": 98000,
+         "requetes": 6
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.24,
+       "jetons": 168000,
+       "requetes": 9,
+       "entree": 117599,
+       "sortie": 50400,
+       "cache_lu": 67200,
+       "cache_ecrit": 8400,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.16,
+         "jetons": 112000,
+         "requetes": 7
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.08,
+         "jetons": 56000,
+         "requetes": 4
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 1.04,
+       "jetons": 728000,
+       "requetes": 41,
+       "entree": 509599,
+       "sortie": 218400,
+       "cache_lu": 291200,
+       "cache_ecrit": 36400,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.51,
+         "jetons": 357000,
+         "requetes": 21
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.53,
+         "jetons": 371000,
+         "requetes": 22
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 0.78,
+       "jetons": 546000,
+       "requetes": 31,
+       "entree": 382200,
+       "sortie": 163800,
+       "cache_lu": 218400,
+       "cache_ecrit": 27300,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.41,
+         "jetons": 287000,
+         "requetes": 17
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.37,
+         "jetons": 259000,
+         "requetes": 15
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.84,
+       "jetons": 588000,
+       "requetes": 33,
+       "entree": 411600,
+       "sortie": 176400,
+       "cache_lu": 235200,
+       "cache_ecrit": 29400,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.37,
+         "jetons": 259000,
+         "requetes": 15
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.47,
+         "jetons": 329000,
+         "requetes": 19
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 1.29,
+       "jetons": 903000,
+       "requetes": 51,
+       "entree": 632100,
+       "sortie": 270900,
+       "cache_lu": 361200,
+       "cache_ecrit": 45150,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.68,
+         "jetons": 476000,
+         "requetes": 28
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.61,
+         "jetons": 427000,
+         "requetes": 25
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 1.64,
+       "jetons": 1148000,
+       "requetes": 65,
+       "entree": 803600,
+       "sortie": 344400,
+       "cache_lu": 459200,
+       "cache_ecrit": 57400,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 1.1,
+         "jetons": 770000,
+         "requetes": 45
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.54,
+         "jetons": 378000,
+         "requetes": 22
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.27,
+       "jetons": 189000,
+       "requetes": 10,
+       "entree": 132300,
+       "sortie": 56700,
+       "cache_lu": 75600,
+       "cache_ecrit": 9450,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.16,
+         "jetons": 111999,
+         "requetes": 7
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.11,
+         "jetons": 77000,
+         "requetes": 5
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.28,
+       "jetons": 196000,
+       "requetes": 11,
+       "entree": 137200,
+       "sortie": 58800,
+       "cache_lu": 78400,
+       "cache_ecrit": 9800,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.11,
+         "jetons": 76999,
+         "requetes": 5
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.17,
+         "jetons": 118999,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 1.56,
+       "jetons": 1092000,
+       "requetes": 62,
+       "entree": 764400,
+       "sortie": 327600,
+       "cache_lu": 436800,
+       "cache_ecrit": 54600,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.76,
+         "jetons": 532000,
+         "requetes": 31
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.8,
+         "jetons": 560000,
+         "requetes": 33
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 0.64,
+       "jetons": 448000,
+       "requetes": 25,
+       "entree": 313600,
+       "sortie": 134400,
+       "cache_lu": 179200,
+       "cache_ecrit": 22400,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.38,
+         "jetons": 266000,
+         "requetes": 16
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.26,
+         "jetons": 182000,
+         "requetes": 11
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 1.32,
+       "jetons": 924000,
+       "requetes": 52,
+       "entree": 646800,
+       "sortie": 277200,
+       "cache_lu": 369600,
+       "cache_ecrit": 46200,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.71,
+         "jetons": 497000,
+         "requetes": 29
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.61,
+         "jetons": 427000,
+         "requetes": 25
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.85,
+       "jetons": 595000,
+       "requetes": 34,
+       "entree": 416500,
+       "sortie": 178500,
+       "cache_lu": 238000,
+       "cache_ecrit": 29750,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.46,
+         "jetons": 322000,
+         "requetes": 19
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.39,
+         "jetons": 273000,
+         "requetes": 16
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 1.19,
+       "jetons": 833000,
+       "requetes": 47,
+       "entree": 583100,
+       "sortie": 249900,
+       "cache_lu": 333200,
+       "cache_ecrit": 41650,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.8,
+         "jetons": 560000,
+         "requetes": 33
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.39,
+         "jetons": 273000,
+         "requetes": 16
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.35,
+       "jetons": 244999,
+       "requetes": 14,
+       "entree": 171499,
+       "sortie": 73499,
+       "cache_lu": 97999,
+       "cache_ecrit": 12249,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.15,
+         "jetons": 104999,
+         "requetes": 7
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.2,
+         "jetons": 139999,
+         "requetes": 9
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.26,
+       "jetons": 182000,
+       "requetes": 10,
+       "entree": 127399,
+       "sortie": 54600,
+       "cache_lu": 72800,
+       "cache_ecrit": 9100,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.14,
+         "jetons": 98000,
+         "requetes": 6
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.12,
+         "jetons": 84000,
+         "requetes": 5
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 0.87,
+       "jetons": 609000,
+       "requetes": 34,
+       "entree": 426300,
+       "sortie": 182700,
+       "cache_lu": 243600,
+       "cache_ecrit": 30450,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.56,
+         "jetons": 392000,
+         "requetes": 23
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.31,
+         "jetons": 217000,
+         "requetes": 13
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.84,
+       "jetons": 588000,
+       "requetes": 33,
+       "entree": 411600,
+       "sortie": 176400,
+       "cache_lu": 235200,
+       "cache_ecrit": 29400,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.53,
+         "jetons": 371000,
+         "requetes": 22
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.31,
+         "jetons": 217000,
+         "requetes": 13
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 0.97,
+       "jetons": 679000,
+       "requetes": 38,
+       "entree": 475299,
+       "sortie": 203700,
+       "cache_lu": 271600,
+       "cache_ecrit": 33950,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.45,
+         "jetons": 315000,
+         "requetes": 19
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.52,
+         "jetons": 364000,
+         "requetes": 21
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 0.86,
+       "jetons": 602000,
+       "requetes": 34,
+       "entree": 421400,
+       "sortie": 180600,
+       "cache_lu": 240800,
+       "cache_ecrit": 30100,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.35,
+         "jetons": 245000,
+         "requetes": 15
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.51,
+         "jetons": 357000,
+         "requetes": 21
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 1.11,
+       "jetons": 777000,
+       "requetes": 44,
+       "entree": 543900,
+       "sortie": 233100,
+       "cache_lu": 310800,
+       "cache_ecrit": 38850,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.73,
+         "jetons": 510999,
+         "requetes": 30
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.38,
+         "jetons": 266000,
+         "requetes": 16
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.46,
+       "jetons": 322000,
+       "requetes": 18,
+       "entree": 225400,
+       "sortie": 96600,
+       "cache_lu": 128800,
+       "cache_ecrit": 16100,
+       "modeles": [
+        {
+         "modele": "mistral-large-3",
+         "eur": 0.19,
+         "jetons": 133000,
+         "requetes": 8
+        },
+        {
+         "modele": "codestral-3",
+         "eur": 0.27,
+         "jetons": 189000,
+         "requetes": 11
+        }
+       ]
+      }
+     ],
+     "serie": [
+      {
+       "jour": "2026-11-06",
+       "eur": 1.06,
+       "jetons": 742000
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.23,
+       "jetons": 161000
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.22,
+       "jetons": 154000
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 1.43,
+       "jetons": 1001000
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 1.98,
+       "jetons": 1386000
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 1.11,
+       "jetons": 777000
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 1.07,
+       "jetons": 749000
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 0.53,
+       "jetons": 371000
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.28,
+       "jetons": 196000
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.24,
+       "jetons": 168000
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 1.04,
+       "jetons": 728000
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 0.78,
+       "jetons": 546000
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.84,
+       "jetons": 588000
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 1.29,
+       "jetons": 903000
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 1.64,
+       "jetons": 1148000
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.27,
+       "jetons": 189000
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.28,
+       "jetons": 196000
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 1.56,
+       "jetons": 1092000
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 0.64,
+       "jetons": 448000
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 1.32,
+       "jetons": 924000
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.85,
+       "jetons": 595000
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 1.19,
+       "jetons": 833000
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.35,
+       "jetons": 244999
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.26,
+       "jetons": 182000
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 0.87,
+       "jetons": 609000
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.84,
+       "jetons": 588000
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 0.97,
+       "jetons": 679000
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 0.86,
+       "jetons": 602000
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 1.11,
+       "jetons": 777000
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.46,
+       "jetons": 322000
+      }
+     ],
+     "modeles": [
+      {
+       "modele": "mistral-large-3",
+       "eur": 14.13,
+       "jetons_entree": 6923692,
+       "jetons_sortie": 2967295,
+       "requetes": 585,
+       "echecs": 0
+      },
+      {
+       "modele": "codestral-3",
+       "eur": 11.44,
+       "jetons_entree": 5605590,
+       "jetons_sortie": 2402398,
+       "requetes": 474,
+       "echecs": 0
+      }
+     ],
+     "jetons_30j": {
+      "entree": 12529299,
+      "sortie": 5369699,
+      "cache_lu": 7159599,
+      "cache_ecrit": 894949,
+      "raisonnement": 0,
+      "total": 17898999
+     },
+     "erreur": null,
+     "plan": "Pro",
+     "fenetres": [
+      {
+       "libelle": "Monthly Plan",
+       "genre": "mistral-monthly-plan",
+       "utilise_pct": 44.0,
+       "restant_pct": 56.0,
+       "remise": "2026-12-08T14:00:00Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "services",
+   "fournisseurs": [
+    {
+     "id": "elevenlabs",
+     "nom": "ElevenLabs",
+     "icone": "icons/elevenlabs.svg",
+     "conso": {
+      "aujourdhui": {
+       "debut": "2026-12-05",
+       "fin": "2026-12-05",
+       "eur": 0.09,
+       "jetons": 180,
+       "requetes": 3,
+       "echecs": 0
+      },
+      "recent": {
+       "debut": "2026-12-04",
+       "fin": "2026-12-04",
+       "eur": 0.09,
+       "jetons": 180,
+       "requetes": 3,
+       "echecs": 0
+      },
+      "7j": {
+       "debut": "2026-11-29",
+       "fin": "2026-12-05",
+       "eur": 2.58,
+       "jetons": 5160,
+       "requetes": 101,
+       "echecs": 0
+      },
+      "30j": {
+       "debut": "2026-11-06",
+       "fin": "2026-12-05",
+       "eur": 11.58,
+       "jetons": 23160,
+       "requetes": 453,
+       "echecs": 0
+      },
+      "mois": {
+       "debut": "2026-12-01",
+       "fin": "2026-12-05",
+       "eur": 1.81,
+       "jetons": 3620,
+       "requetes": 71,
+       "echecs": 0
+      }
+     },
+     "historique": [
+      {
+       "jour": "2026-11-06",
+       "eur": 0.29,
+       "jetons": 580,
+       "requetes": 11,
+       "entree": 406,
+       "sortie": 174,
+       "cache_lu": 232,
+       "cache_ecrit": 29,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.29,
+         "jetons": 580,
+         "requetes": 12
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.19,
+       "jetons": 380,
+       "requetes": 7,
+       "entree": 266,
+       "sortie": 114,
+       "cache_lu": 152,
+       "cache_ecrit": 19,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.19,
+         "jetons": 380,
+         "requetes": 8
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.18,
+       "jetons": 360,
+       "requetes": 7,
+       "entree": 251,
+       "sortie": 108,
+       "cache_lu": 144,
+       "cache_ecrit": 18,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.18,
+         "jetons": 360,
+         "requetes": 8
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 0.75,
+       "jetons": 1500,
+       "requetes": 30,
+       "entree": 1050,
+       "sortie": 450,
+       "cache_lu": 600,
+       "cache_ecrit": 75,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.75,
+         "jetons": 1500,
+         "requetes": 31
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 0.37,
+       "jetons": 740,
+       "requetes": 14,
+       "entree": 518,
+       "sortie": 222,
+       "cache_lu": 296,
+       "cache_ecrit": 37,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.37,
+         "jetons": 740,
+         "requetes": 15
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 0.5,
+       "jetons": 1000,
+       "requetes": 20,
+       "entree": 700,
+       "sortie": 300,
+       "cache_lu": 400,
+       "cache_ecrit": 50,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.5,
+         "jetons": 1000,
+         "requetes": 21
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 0.49,
+       "jetons": 980,
+       "requetes": 19,
+       "entree": 686,
+       "sortie": 294,
+       "cache_lu": 392,
+       "cache_ecrit": 49,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.49,
+         "jetons": 980,
+         "requetes": 20
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 0.48,
+       "jetons": 960,
+       "requetes": 19,
+       "entree": 672,
+       "sortie": 288,
+       "cache_lu": 384,
+       "cache_ecrit": 48,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.48,
+         "jetons": 959,
+         "requetes": 20
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.15,
+       "jetons": 300,
+       "requetes": 6,
+       "entree": 210,
+       "sortie": 90,
+       "cache_lu": 120,
+       "cache_ecrit": 15,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.15,
+         "jetons": 300,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.06,
+       "jetons": 120,
+       "requetes": 2,
+       "entree": 84,
+       "sortie": 36,
+       "cache_lu": 48,
+       "cache_ecrit": 6,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.06,
+         "jetons": 119,
+         "requetes": 3
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 0.64,
+       "jetons": 1280,
+       "requetes": 25,
+       "entree": 896,
+       "sortie": 384,
+       "cache_lu": 512,
+       "cache_ecrit": 64,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.64,
+         "jetons": 1280,
+         "requetes": 26
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 0.61,
+       "jetons": 1220,
+       "requetes": 24,
+       "entree": 854,
+       "sortie": 366,
+       "cache_lu": 488,
+       "cache_ecrit": 61,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.61,
+         "jetons": 1220,
+         "requetes": 25
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.7,
+       "jetons": 1400,
+       "requetes": 28,
+       "entree": 979,
+       "sortie": 420,
+       "cache_lu": 560,
+       "cache_ecrit": 70,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.7,
+         "jetons": 1400,
+         "requetes": 29
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.89,
+       "jetons": 1780,
+       "requetes": 35,
+       "entree": 1246,
+       "sortie": 534,
+       "cache_lu": 712,
+       "cache_ecrit": 89,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.89,
+         "jetons": 1780,
+         "requetes": 36
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 0.44,
+       "jetons": 880,
+       "requetes": 17,
+       "entree": 616,
+       "sortie": 264,
+       "cache_lu": 352,
+       "cache_ecrit": 44,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.44,
+         "jetons": 880,
+         "requetes": 18
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.15,
+       "jetons": 300,
+       "requetes": 6,
+       "entree": 210,
+       "sortie": 90,
+       "cache_lu": 120,
+       "cache_ecrit": 15,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.15,
+         "jetons": 300,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.15,
+       "jetons": 300,
+       "requetes": 6,
+       "entree": 210,
+       "sortie": 90,
+       "cache_lu": 120,
+       "cache_ecrit": 15,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.15,
+         "jetons": 300,
+         "requetes": 7
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 0.84,
+       "jetons": 1680,
+       "requetes": 33,
+       "entree": 1176,
+       "sortie": 504,
+       "cache_lu": 672,
+       "cache_ecrit": 84,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.84,
+         "jetons": 1680,
+         "requetes": 34
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 0.2,
+       "jetons": 400,
+       "requetes": 8,
+       "entree": 280,
+       "sortie": 120,
+       "cache_lu": 160,
+       "cache_ecrit": 20,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.2,
+         "jetons": 400,
+         "requetes": 9
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 0.59,
+       "jetons": 1180,
+       "requetes": 23,
+       "entree": 826,
+       "sortie": 354,
+       "cache_lu": 472,
+       "cache_ecrit": 59,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.59,
+         "jetons": 1180,
+         "requetes": 24
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.24,
+       "jetons": 480,
+       "requetes": 9,
+       "entree": 336,
+       "sortie": 144,
+       "cache_lu": 192,
+       "cache_ecrit": 24,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.24,
+         "jetons": 479,
+         "requetes": 10
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 0.05,
+       "jetons": 100,
+       "requetes": 2,
+       "entree": 70,
+       "sortie": 30,
+       "cache_lu": 40,
+       "cache_ecrit": 5,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.05,
+         "jetons": 100,
+         "requetes": 3
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.04,
+       "jetons": 80,
+       "requetes": 1,
+       "entree": 56,
+       "sortie": 24,
+       "cache_lu": 32,
+       "cache_ecrit": 4,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.04,
+         "jetons": 80,
+         "requetes": 2
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.08,
+       "jetons": 160,
+       "requetes": 3,
+       "entree": 112,
+       "sortie": 48,
+       "cache_lu": 64,
+       "cache_ecrit": 8,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.08,
+         "jetons": 160,
+         "requetes": 4
+        }
+       ]
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 0.69,
+       "jetons": 1380,
+       "requetes": 27,
+       "entree": 965,
+       "sortie": 414,
+       "cache_lu": 552,
+       "cache_ecrit": 69,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.69,
+         "jetons": 1380,
+         "requetes": 28
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.35,
+       "jetons": 700,
+       "requetes": 14,
+       "entree": 489,
+       "sortie": 210,
+       "cache_lu": 280,
+       "cache_ecrit": 35,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.35,
+         "jetons": 700,
+         "requetes": 15
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 0.46,
+       "jetons": 920,
+       "requetes": 18,
+       "entree": 644,
+       "sortie": 276,
+       "cache_lu": 368,
+       "cache_ecrit": 46,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.46,
+         "jetons": 920,
+         "requetes": 19
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 0.3,
+       "jetons": 600,
+       "requetes": 12,
+       "entree": 420,
+       "sortie": 180,
+       "cache_lu": 240,
+       "cache_ecrit": 30,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.3,
+         "jetons": 600,
+         "requetes": 13
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 0.61,
+       "jetons": 1220,
+       "requetes": 24,
+       "entree": 854,
+       "sortie": 366,
+       "cache_lu": 488,
+       "cache_ecrit": 61,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.61,
+         "jetons": 1220,
+         "requetes": 25
+        }
+       ]
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.09,
+       "jetons": 180,
+       "requetes": 3,
+       "entree": 125,
+       "sortie": 54,
+       "cache_lu": 72,
+       "cache_ecrit": 9,
+       "modeles": [
+        {
+         "modele": "eleven-v4",
+         "eur": 0.09,
+         "jetons": 180,
+         "requetes": 4
+        }
+       ]
+      }
+     ],
+     "serie": [
+      {
+       "jour": "2026-11-06",
+       "eur": 0.29,
+       "jetons": 580
+      },
+      {
+       "jour": "2026-11-07",
+       "eur": 0.19,
+       "jetons": 380
+      },
+      {
+       "jour": "2026-11-08",
+       "eur": 0.18,
+       "jetons": 360
+      },
+      {
+       "jour": "2026-11-09",
+       "eur": 0.75,
+       "jetons": 1500
+      },
+      {
+       "jour": "2026-11-10",
+       "eur": 0.37,
+       "jetons": 740
+      },
+      {
+       "jour": "2026-11-11",
+       "eur": 0.5,
+       "jetons": 1000
+      },
+      {
+       "jour": "2026-11-12",
+       "eur": 0.49,
+       "jetons": 980
+      },
+      {
+       "jour": "2026-11-13",
+       "eur": 0.48,
+       "jetons": 960
+      },
+      {
+       "jour": "2026-11-14",
+       "eur": 0.15,
+       "jetons": 300
+      },
+      {
+       "jour": "2026-11-15",
+       "eur": 0.06,
+       "jetons": 120
+      },
+      {
+       "jour": "2026-11-16",
+       "eur": 0.64,
+       "jetons": 1280
+      },
+      {
+       "jour": "2026-11-17",
+       "eur": 0.61,
+       "jetons": 1220
+      },
+      {
+       "jour": "2026-11-18",
+       "eur": 0.7,
+       "jetons": 1400
+      },
+      {
+       "jour": "2026-11-19",
+       "eur": 0.89,
+       "jetons": 1780
+      },
+      {
+       "jour": "2026-11-20",
+       "eur": 0.44,
+       "jetons": 880
+      },
+      {
+       "jour": "2026-11-21",
+       "eur": 0.15,
+       "jetons": 300
+      },
+      {
+       "jour": "2026-11-22",
+       "eur": 0.15,
+       "jetons": 300
+      },
+      {
+       "jour": "2026-11-23",
+       "eur": 0.84,
+       "jetons": 1680
+      },
+      {
+       "jour": "2026-11-24",
+       "eur": 0.2,
+       "jetons": 400
+      },
+      {
+       "jour": "2026-11-25",
+       "eur": 0.59,
+       "jetons": 1180
+      },
+      {
+       "jour": "2026-11-26",
+       "eur": 0.24,
+       "jetons": 480
+      },
+      {
+       "jour": "2026-11-27",
+       "eur": 0.05,
+       "jetons": 100
+      },
+      {
+       "jour": "2026-11-28",
+       "eur": 0.04,
+       "jetons": 80
+      },
+      {
+       "jour": "2026-11-29",
+       "eur": 0.08,
+       "jetons": 160
+      },
+      {
+       "jour": "2026-11-30",
+       "eur": 0.69,
+       "jetons": 1380
+      },
+      {
+       "jour": "2026-12-01",
+       "eur": 0.35,
+       "jetons": 700
+      },
+      {
+       "jour": "2026-12-02",
+       "eur": 0.46,
+       "jetons": 920
+      },
+      {
+       "jour": "2026-12-03",
+       "eur": 0.3,
+       "jetons": 600
+      },
+      {
+       "jour": "2026-12-04",
+       "eur": 0.61,
+       "jetons": 1220
+      },
+      {
+       "jour": "2026-12-05",
+       "eur": 0.09,
+       "jetons": 180
+      }
+     ],
+     "modeles": [
+      {
+       "modele": "eleven-v4",
+       "eur": 11.58,
+       "jetons_entree": 16204,
+       "jetons_sortie": 6945,
+       "requetes": 483,
+       "echecs": 0
+      }
+     ],
+     "jetons_30j": {
+      "entree": 16211,
+      "sortie": 6948,
+      "cache_lu": 9264,
+      "cache_ecrit": 1158,
+      "raisonnement": 0,
+      "total": 23160
+     },
+     "erreur": null,
+     "plan": "Creator",
+     "solde": {
+      "texte": "6,200 / 100,000 credits",
+      "montant": null,
+      "devise": null
+     }
+    }
+   ]
+  }
+ ]
+}

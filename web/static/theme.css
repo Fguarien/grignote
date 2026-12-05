@@ -1,12 +1,12 @@
 /* ==========================================================================
-   theme — thème du parc example
+   Grignote — thème
    Clair + sombre, tri-état (auto / clair / sombre).
    Sans dépendance externe : polices système uniquement.
 
    Usage :  <link rel="stylesheet" href="theme.css">
    ou, pour un livrable autonome, coller ce fichier dans un <style>.
 
-   Contrastes WCAG vérifiés — voir README.md § Contrastes.
+   Contrastes WCAG vérifiés — voir le README.
    Les valeurs ne se modifient pas à la main : elles ont été choisies pour
    passer AA sur bg, card ET elevated. Changer une teinte sans repasser le
    vérificateur casse silencieusement l'accessibilité sur les cartes.
@@ -328,7 +328,7 @@ pre code { background: none; padding: 0; }
    Une PRIORITE est une demande d'attention (P1..P4) : anneau + rang lisible,
    couleur NON porteuse — .pill--ring. Sans quoi un P1 résolu et un P4 en panne
    se ressemblent, et le lecteur ne sait plus lequel des deux il regarde.
-   Mesuré dans ticket tool le 2026-09-01 : --ok (#2F6B4F) et --p4
+   Mesuré : --ok (#2F6B4F) et --p4
    (#4F6459) sont deux verts voisins, l'un disant « tout va bien » et l'autre
    « priorité basse ». */
 .pill--ring {

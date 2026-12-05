@@ -1,12 +1,12 @@
-//! grignote — tableau des dépenses du parc.
+//! grignote — tableau de bord des dépenses et quotas LLM.
 //!
-//! Lit `vue.json`, produit par `the collector vue` (fleet-tools, timer web-host 30 min), et sert
+//! Lit `vue.json` (écrit par un collecteur, schéma dans docs/vue-schema.md) et sert
 //! une page : séparations (4 par défaut, éditables), utilisé / restant / limite sur la même carte,
 //! périodes Récent / 7 j / 30 j / mois, fiche détail au clic, onglet Paramètres (comptes, séparations,
 //! conservation, alertes). Seule écriture : le fichier de paramètres (src/parametres.rs). Pas de base.
 //!
-//! Socle du parc (docs) : `oidc_gate.rs` v4 repris de grignote
-//! (PKCE, groupe exigé, porte de secours), thème Auto/Clair/Sombre, FR/EN, pied de page CMP, analytics.
+//! Connexion OIDC (`oidc_gate.rs` : PKCE, groupe exigé, porte de secours) ou, pour l'essai en local,
+//! `GRIGNOTE_AUTH=none` ; thème Auto/Clair/Sombre, FR/EN.
 //! Serveur HTTP/1.1 écrit à la main (src/http.rs), un fil par connexion.
 
 mod b64;
@@ -27,7 +27,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 struct Etat {
-    porte: oidc_gate::Porte,
+    /// `None` : `GRIGNOTE_AUTH=none` (essai local, liaison loopback seulement).
+    porte: Option<oidc_gate::Porte>,
     vue: std::path::PathBuf,
     /// Fichier des paramètres (volume `/params`, seul volume inscriptible).
     params: std::path::PathBuf,
@@ -43,7 +44,9 @@ struct Etat {
 
 /// Chemins servis sans session : Safari va chercher l'icône d'écran d'accueil HORS de la
 /// session de navigation ; derrière la porte il recevrait une 302 et poserait une tuile vide.
-const PUBLICS: [&str; 9] = ["/healthz", "/api/alertes", "/api/barre", "/api/poste/releve", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
+/// `/api/barre` et `/api/alertes` ne sont PAS publics par défaut : `OIDC_PUBLIC_PATHS=/api/barre,/api/alertes`
+/// les ouvre, à ne faire que derrière un filtre réseau (reverse proxy, LAN de confiance).
+const PUBLICS: [&str; 7] = ["/healthz", "/api/poste/releve", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
     "/icon-512.png", "/manifest.webmanifest", "/favicon.ico"];
 
 const PERIME_S: u64 = 2 * 3600; // relevé toutes les 30 min : au-delà de 2 h, bandeau « données périmées »
@@ -336,8 +339,8 @@ fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) ->
             "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false)}));
     }
     if req.chemin == "/api/alertes" {
-        // Sans session (agent grignote-alerte du Mac et de linux-laptop) : les seuls dépassements, jamais la
-        // vue complète. Le filtre d'accès est dans Caddy (IP du Mac et de linux-laptop, LAN et tailnet).
+        // Sans session si `OIDC_PUBLIC_PATHS` l'ouvre (agents d'alerte) : les seuls dépassements, jamais la
+        // vue complète. Le filtre d'accès est alors à poser dans le reverse proxy.
         // Alertes du relevé + règles de l'utilisateur ; celles des comptes masqués ou supprimés se taisent.
         let v = match lire_vue(etat) {
             Ok(v) => v,
@@ -350,9 +353,9 @@ fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) ->
             .avec("Cache-Control", "no-store".into());
     }
     if req.chemin == "/api/barre" {
-        // Sans session (module de barre grignote-barre de linux-laptop, app Mac grignote-menu) : résumé par
-        // fournisseur — fenêtres de quota (%), état utilisé/limite (€) — et alertes. Filtre d'accès dans
-        // Caddy, comme /api/alertes. Les séparations, noms, masques et suppressions des paramètres sont
+        // Sans session si `OIDC_PUBLIC_PATHS` l'ouvre (app Mac grignote-menu) : résumé par
+        // fournisseur — fenêtres de quota (%), état utilisé/limite (€) — et alertes. Filtre d'accès à poser dans
+        // le reverse proxy, comme pour /api/alertes. Les séparations, noms, masques et suppressions des paramètres sont
         // APPLIQUÉS : `fournisseurs[].categorie` porte l'id de la séparation effective (les quatre
         // d'origine tant que rien n'est changé) ; `categories` donne leur ordre et leurs noms ; les
         // comptes masqués sont absents de `fournisseurs` et listés dans `masques`.
@@ -398,7 +401,16 @@ fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) ->
 }
 
 fn servir(etat: &Etat, req: &http::Requete) -> http::Sortie {
-    match etat.porte.traiter(req) {
+    let Some(porte) = &etat.porte else {
+        // GRIGNOTE_AUTH=none : tout le monde est l'administrateur local.
+        let local = json!({"email": "local", "name": "local", "authorized": true});
+        return match req.chemin.as_str() {
+            "/auth/me" => http::Sortie::json(200, &local),
+            "/auth/login" | "/auth/logout" => http::Sortie::json(302, &json!({})).avec("Location", "/".into()),
+            _ => routes(etat, req, Some(&local)),
+        };
+    };
+    match porte.traiter(req) {
         Decision::Reponse(r) => r,
         Decision::Passe(u) => routes(etat, req, u.as_ref()),
     }
@@ -430,26 +442,39 @@ fn main() {
             .map(|r| r.statut == 200).unwrap_or(false);
         std::process::exit(if ok { 0 } else { 1 });
     }
-    let cfg = match oidc_gate::Config::depuis_env("grignote") {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("grignote : configuration OIDC refusée — {e}");
+    let bind = std::env::var("GRIGNOTE_BIND").unwrap_or_else(|_| "0.0.0.0".into());
+    let porte = if std::env::var("GRIGNOTE_AUTH").as_deref() == Ok("none") {
+        if bind != "127.0.0.1" && bind != "::1" && bind != "localhost" {
+            eprintln!("grignote : GRIGNOTE_AUTH=none exige GRIGNOTE_BIND=127.0.0.1 (jamais d'appli sans connexion hors boucle locale)");
             std::process::exit(2);
         }
+        eprintln!("grignote : AUCUNE authentification (GRIGNOTE_AUTH=none, liaison locale)");
+        None
+    } else {
+        let cfg = match oidc_gate::Config::depuis_env("grignote") {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("grignote : configuration OIDC refusée — {e}");
+                std::process::exit(2);
+            }
+        };
+        Some(oidc_gate::install(App { publics: PUBLICS.iter().map(|p| p.to_string()).collect() }, cfg))
     };
-    let porte = oidc_gate::install(App { publics: PUBLICS.iter().map(|p| p.to_string()).collect() }, cfg);
     let vue = std::env::var("GRIGNOTE_VUE").unwrap_or_else(|_| "/data/vue.json".into()).into();
     let params = std::env::var("GRIGNOTE_PARAMS").unwrap_or_else(|_| "/params/parametres.json".into()).into();
     let poste = std::env::var("GRIGNOTE_POSTE").unwrap_or_else(|_| "/params/poste.json".into()).into();
     let jeton_poste = std::env::var("GRIGNOTE_POSTE_TOKEN").unwrap_or_default();
     let poste_hist = std::env::var("GRIGNOTE_POSTE_HISTORIQUE").unwrap_or_else(|_| "/params/poste-historique.jsonl".into()).into();
     let etat = Arc::new(Etat { porte, vue, params, verrou: std::sync::Mutex::new(()), poste, poste_hist, jeton_poste });
-    let ecoute = TcpListener::bind(format!("0.0.0.0:{port}")).unwrap_or_else(|e| {
+    let ecoute = TcpListener::bind(format!("{bind}:{port}")).unwrap_or_else(|e| {
         eprintln!("grignote : écoute impossible sur {port} — {e}");
         std::process::exit(1);
     });
-    eprintln!("grignote {} : écoute sur {port}, oidc_gate v{}, émetteur {}", env!("CARGO_PKG_VERSION"),
-        oidc_gate::OIDC_GATE_VERSION, etat.porte.cfg().issuer);
+    match &etat.porte {
+        Some(p) => eprintln!("grignote {} : écoute sur {bind}:{port}, oidc_gate v{}, émetteur {}", env!("CARGO_PKG_VERSION"),
+            oidc_gate::OIDC_GATE_VERSION, p.cfg().issuer),
+        None => eprintln!("grignote {} : écoute sur {bind}:{port}, sans authentification", env!("CARGO_PKG_VERSION")),
+    }
     for flux in ecoute.incoming().flatten() {
         let etat = etat.clone();
         std::thread::spawn(move || connexion(&etat, flux));

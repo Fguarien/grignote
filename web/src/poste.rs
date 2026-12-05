@@ -186,7 +186,7 @@ pub fn fusionner(vue: &mut Value, poste: &Value, maintenant: i64) {
     let Some(cats) = vue.get_mut("categories").and_then(|x| x.as_array_mut()) else { return };
     for e in entrees {
         let Some(id) = e.get("id").and_then(|x| x.as_str()) else { continue };
-        // OpenCode n'est plus utilisé (Fred, 2026-12-04) : un relais qui l'envoie encore n'en refait pas une carte.
+        // OpenCode est volontairement exclu : un relais qui l'envoie encore n'en refait pas une carte.
         if id.starts_with("opencode") {
             continue;
         }

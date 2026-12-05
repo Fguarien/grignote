@@ -1,15 +1,20 @@
-# grignote — image de l'appli (Rust, doctrine docs).
-# Construction : MÊME image rust que docs, épinglée par digest (1.99.0, > 7 j).
-# Cargo.lock versionné, toutes les crates déjà admises par quarantaine-crates (fleet-tools) ;
-# les tests passent AVANT le binaire : un test rouge ne produit pas d'image.
+# Grignote web : image de l'appli. Contexte de construction = la RACINE du dépôt :
+#   docker build -f web/Dockerfile -t grignote-web .
+# Image rust épinglée par digest ; Cargo.lock versionné ; les tests passent AVANT le binaire :
+# un test rouge ne produit pas d'image.
 FROM rust:1.99.0-slim-bookworm@sha256:2c3a22f0a5533ea2dd5a16627bc841228151faa2d4de2644ac9987e4a2f1f2fa AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo fetch --locked && rm -r src
-COPY src src
-COPY static static
-RUN cargo test --release --locked --offline --quiet \
- && cargo build --release --locked --offline \
+COPY web/Cargo.toml web/Cargo.toml
+COPY menu/Cargo.toml menu/Cargo.toml
+# Cache des dépendances : le crate menu (app Mac) n'est pas construit ici, un stub suffit au workspace.
+RUN mkdir -p web/src menu/src && echo 'fn main() {}' > web/src/main.rs && echo 'fn main() {}' > menu/src/main.rs \
+ && cargo fetch --locked && rm -r web/src menu/src
+COPY web/src web/src
+COPY web/static web/static
+RUN mkdir -p menu/src && echo 'fn main() {}' > menu/src/main.rs \
+ && cargo test -p grignote --release --locked --offline --quiet \
+ && cargo build -p grignote --release --locked --offline \
  && cp target/release/grignote /grignote
 
 # Exécution : debian trixie-slim épinglée (glibc 2.41 ≥ 2.36 de bookworm, libgcc_s pour l'unwind).

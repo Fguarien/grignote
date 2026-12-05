@@ -1,7 +1,7 @@
 /* Grignote — habillage d'après CodexBar 0.85 (Peter Steinberger, MIT).
  * Valeurs relevées dans le code de CodexBar : UsageMenuCardLayout (marges 20, 6, 10), UsageProgressBar
  * (barre de 6 px, piste = tertiaryLabel à 22 %), MenuHighlightStyle (sélection = couleur d'accent),
- * polices système (SF Pro sur Apple). Thème : suit theme (Auto / Clair / Sombre). */
+ * polices système (SF Pro sur Apple). Thème : suit theme.css (Auto / Clair / Sombre). */
 
 :root {
   --cb-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Segoe UI", system-ui, "Helvetica Neue", sans-serif;

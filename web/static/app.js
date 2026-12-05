@@ -409,8 +409,6 @@
     var p = el('div', 'cb-foot');
     p.appendChild(ligneMenu('refresh', T('cb.refresh'), '⌘R', function () { charger(true); }, rafraichit));
     p.appendChild(ligneMenu('gear', T('cb.settings'), '⌘,', function () { location.hash = '#/parametres'; }));
-    // Navigateur distant (grignote-navigateur) : où Fred se reconnecte aux consoles web.
-    p.appendChild(ligneMenu('key', T('cb.reconnect_all'), null, function () { window.open('/connexion/', '_blank', 'noopener'); }));
     p.appendChild(ligneMenu('info', T('cb.about') + ' (v' + ((vue && vue.version_app) || '') + ')', null, apropos));
     // « Quit CodexBar » : une appli web ne se quitte pas, son équivalent est la fin de session.
     p.appendChild(ligneMenu('quit', T('auth.logout'), '⌘Q', function () { location.href = '/auth/logout'; }));

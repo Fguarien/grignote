@@ -1,9 +1,9 @@
-/* theme — identité de session (oidc_gate).
+/* Grignote — identité de session (oidc_gate).
  *
- *   <span data-session></span>      → « Frédéric · Se déconnecter »
+ *   <span data-session></span>      → « Jean · Se déconnecter »
  *   <script src="session.js" defer> (+ sa balise fermante)
  *
- * Lit /auth/me (oidc_gate). Une session de SECOURS (porte de secours, Authentik injoignable)
+ * Lit /auth/me (oidc_gate). Une session de SECOURS (porte de secours, fournisseur OIDC injoignable)
  * pose un bandeau en haut de page : un accès de secours qui ne se voit pas finit par
  * devenir l'accès normal. Sans oidc_gate (/auth/me en 404), ne fait rien.
  * Libellés par i18n.js s'il est chargé, FR sinon.
@@ -28,7 +28,7 @@
       b.id = 'sta-breakglass';
       b.setAttribute('role', 'alert');
       b.setAttribute('data-i18n', 'auth.breakglass');
-      b.textContent = t('auth.breakglass', 'Session de secours — Authentik injoignable');
+      b.textContent = t('auth.breakglass', 'Session de secours — fournisseur OIDC injoignable');
       b.style.cssText = 'background:var(--bad,#b42318);color:#fff;padding:6px 12px;text-align:center;font-weight:600';
       document.body.insertBefore(b, document.body.firstChild);
     }

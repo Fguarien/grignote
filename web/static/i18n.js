@@ -1,7 +1,6 @@
-/* theme — langue FR/EN (minimum du socle d'appli).
+/* Grignote — langue FR/EN (minimum du socle d'appli).
  *
- * Généralisé depuis dashboard/frontend/i18n.js (même API, donc dashboard peut y passer sans
- * réécrire ses appels). À charger dans <head>, APRÈS theme.js, APRÈS le dictionnaire :
+ * À charger dans <head>, APRÈS theme.js, APRÈS le dictionnaire :
  *
  *   <script>window.I18N_DICT = { fr: {"titre":"Bonjour"}, en: {"titre":"Hello"} };</script>
  *   <script src="i18n.js" data-key="monapp"> (+ sa balise fermante — cf. theme.js)
@@ -28,10 +27,10 @@
   var BASE = {
     fr: { 'theme.auto': 'Auto', 'theme.light': 'Clair', 'theme.dark': 'Sombre', 'theme.label': 'Thème',
           'lang.label': 'Langue', 'lang.next': 'EN', 'auth.logout': 'Se déconnecter',
-          'auth.breakglass': 'Session de secours — Authentik injoignable' },
+          'auth.breakglass': 'Session de secours — fournisseur OIDC injoignable' },
     en: { 'theme.auto': 'Auto', 'theme.light': 'Light', 'theme.dark': 'Dark', 'theme.label': 'Theme',
           'lang.label': 'Language', 'lang.next': 'FR', 'auth.logout': 'Sign out',
-          'auth.breakglass': 'Emergency session — Authentik unreachable' }
+          'auth.breakglass': 'Emergency session — OIDC provider unreachable' }
   };
   var APP = window.I18N_DICT || {};
   var DICT = { fr: {}, en: {} };
@@ -69,9 +68,9 @@
     return v ? s.replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : m; }) : s;
   }
 
-  // Référence INTERNE par fermeture, jamais `window.t` : cookieconsent.umd.js (CMP, chargé en
-  // defer) commence par `var e,t;` au niveau global et ÉCRASE window.t (mesuré le 2026-11-09,
-  // issue). `window.staT` est l'alias stable à utiliser dans le code des applis.
+  // Référence INTERNE par fermeture, jamais `window.t` : cookieconsent.umd.js (bandeau de consentement, chargé en
+  // defer) commence par `var e,t;` au niveau global et ÉCRASE window.t.
+  // `window.staT` est l'alias stable à utiliser dans le code des applis.
   var T = function (key, vars) {
     var d = DICT[LANG];
     if (vars && typeof vars.n === 'number' && vars.n !== 1 && d[key + '_plural'] != null) {

@@ -75,9 +75,9 @@
       "p.conflit": "Les paramètres ont changé depuis votre lecture : la page a été rechargée, refaites vos modifications.",
       "p.session": "Session expirée : reconnectez-vous.",
       "p.enregistre": "Paramètres enregistrés.",
-      "p.cle.requise": "Clé d'API : à poser dans the secret store",
+      "p.cle.requise": "Clé d'API : à fournir au collecteur",
       "p.cle.aucune": "Aucune clé à poser",
-      "p.cle.aide": "Aucune clé ne se saisit ici. Lancer sur admin-host, la valeur arrive par stdin :",
+      "p.cle.aide": "Aucune clé ne se saisit ici : la poser dans l'environnement du collecteur, par exemple :",
       "p.comptes": "Comptes",
       "p.comptes.aide": "Masquer retire le compte du tableau et de la barre sans rien perdre ; supprimer l'arrête aussi du relevé et se défait par « Restaurer ».",
       "p.nom": "Nom affiché",
@@ -95,7 +95,7 @@
       "p.src.id.ph": "identifiant (ex. zai, groq)",
       "p.src.id": "Identifiant de la source",
       "p.ajouter.bouton": "Ajouter",
-      "p.ajouter.aide": "Le compte apparaît tout de suite, ses chiffres au prochain relevé. S'il exige une clé, la commande set-secret s'affiche sur sa ligne.",
+      "p.ajouter.aide": "Le compte apparaît tout de suite, ses chiffres au prochain relevé. S'il exige une clé, la variable d'environnement à poser s'affiche sur sa ligne.",
       "p.ajouter.invalide": "Nom requis ; identifiant en minuscules, chiffres, - _ . (40 au plus).",
       "p.separations": "Séparations",
       "p.separations.aide": "Groupes de cartes, dans l'ordre d'affichage du tableau, de la barre et de l'app Mac. Les comptes s'y rangent depuis la liste ci-dessus.",
@@ -115,7 +115,7 @@
       "p.cible.sep": "Séparation",
       "p.cible": "Cible",
       "p.alertes": "Alertes",
-      "p.alertes.aide": "Notifiées par les agents du Mac et de linux-laptop au franchissement du seuil. Les alertes de budget du registre (plafonds OVH, Infomaniak…) restent actives.",
+      "p.alertes.aide": "Notifiées par les agents d'alerte au franchissement du seuil. Les alertes de budget (plafonds de dépense des fournisseurs) restent actives.",
       "p.alertes.actives": "Alertes activées",
       "p.genre.quota": "Quota utilisé à",
       "p.genre.depense": "Dépense sur la période de",
@@ -185,9 +185,9 @@
       "p.conflit": "Settings changed since you loaded them: the page was reloaded, redo your edits.",
       "p.session": "Session expired: sign in again.",
       "p.enregistre": "Settings saved.",
-      "p.cle.requise": "API key: set it in the secret store",
+      "p.cle.requise": "API key: give it to the collector",
       "p.cle.aucune": "No key to set",
-      "p.cle.aide": "No key is typed here. Run on admin-host, the value comes in on stdin:",
+      "p.cle.aide": "No key is typed here: set it in the collector environment, for example:",
       "p.comptes": "Accounts",
       "p.comptes.aide": "Hide removes the account from the dashboard and the bar without losing anything; delete also stops its collection and is undone with “Restore”.",
       "p.nom": "Display name",
@@ -205,7 +205,7 @@
       "p.src.id.ph": "identifier (e.g. zai, groq)",
       "p.src.id": "Source identifier",
       "p.ajouter.bouton": "Add",
-      "p.ajouter.aide": "The account shows up at once, its figures at the next fetch. If it needs a key, the set-secret command appears on its row.",
+      "p.ajouter.aide": "The account shows up at once, its figures at the next fetch. If it needs a key, the environment variable to set appears on its row.",
       "p.ajouter.invalide": "Name required; identifier in lowercase, digits, - _ . (40 max).",
       "p.separations": "Sections",
       "p.separations.aide": "Card groups, in the display order of the dashboard, the bar and the Mac app. Accounts are filed there from the list above.",
@@ -225,7 +225,7 @@
       "p.cible.sep": "Section",
       "p.cible": "Target",
       "p.alertes": "Alerts",
-      "p.alertes.aide": "Notified by the Mac and linux-laptop agents when the threshold is crossed. Registry budget alerts (OVH, Infomaniak caps…) stay on.",
+      "p.alertes.aide": "Notified by the alert agents when the threshold is crossed. Budget alerts (provider spending caps) stay on.",
       "p.alertes.actives": "Alerts enabled",
       "p.genre.quota": "Quota used at",
       "p.genre.depense": "Spend over the period, at",
@@ -245,11 +245,6 @@
 </script>
 <script src="/static/dict-codexbar.js"></script>
 <script src="/static/i18n.js" data-key="grignote"></script>
-<link rel="stylesheet" href="https://example.org/assets/cookieconsent.css">
-<link rel="stylesheet" href="https://example.org/assets/cmp.css">
-<script>window.CMP_SITE = { umami: '00000000-0000-0000-0000-000000000000', footer: true };</script>
-<script defer src="https://example.org/assets/cookieconsent.umd.js"></script>
-<script defer src="https://example.org/assets/cmp-config.js"></script>
 <script defer src="/static/session.js"></script>
 <script defer src="/static/usage.js"></script>
 <script defer src="/static/app.js"></script>
@@ -265,6 +260,5 @@
   <button id="themebtn" class="cb-btn cb-btn-s" onclick="cycleTheme()">Auto</button></span>
 </header>
 <div id="app"><p class="cb-note cb-center" data-i18n="cb.loading">Chargement…</p></div>
-<!-- Le pied de page légal est ajouté ici par cmp-config.js (footer: true). -->
 </body>
 </html>

@@ -48,7 +48,7 @@ fn faux_idp() -> FauxIdp {
                         http::Sortie::json(400, &json!({"error": "invalid_grant"}))
                     } else {
                         let mut claims = json!({"iss": iss, "aud": "cid", "exp": maintenant() + 300, "sub": "u1",
-                            "email": "fred@example.test", "name": "Fred",
+                            "email": "jean@example.test", "name": "Jean",
                             "nonce": st.nonce_force.clone().unwrap_or(st.nonce.clone())});
                         if !st.groupes_userinfo {
                             claims["groups"] = json!(st.groupes);
@@ -93,7 +93,7 @@ fn config(metadata_url: &str, issuer: &str) -> Config {
         breakglass_hash: String::new(),
         breakglass_user: "secours".into(),
         breakglass_mode: "idp-down".into(),
-        breakglass_cidrs: reseaux("198.51.100.10").unwrap(),
+        breakglass_cidrs: reseaux("198.51.100.0/24").unwrap(),
         trusted_proxies: reseaux(DEFAULT_TRUSTED_PROXIES).unwrap(),
         breakglass_max_age: 3600,
         breakglass_alert_url: String::new(),
@@ -176,7 +176,7 @@ fn flux_complet_pkce_state_nonce() {
     assert!(idp.etat.lock().unwrap().basic_vu.starts_with("Basic "), "client authentifié au token endpoint");
     match porte.traiter(&get("/", &[session.clone()])) {
         Decision::Passe(Some(u)) => {
-            assert_eq!(u["name"], "Fred");
+            assert_eq!(u["name"], "Jean");
             assert_eq!(u["is_admin"], true);
             assert!(u.get("id_token").is_none() && u.get("access_token").is_none());
         }
@@ -188,7 +188,7 @@ fn flux_complet_pkce_state_nonce() {
     assert!(!texte.contains("AT") && !texte.contains("e30."), "{texte}");
     // Logout : cookie effacé, fin de session RP-initiated.
     let l = reponse(porte.traiter(&get("/auth/logout", &[session])));
-    assert!(l.lieu().unwrap().starts_with(&format!("{}/end/?post_logout_redirect_uri=https%3A%2F%2Fmatricule.test%2F", idp.base)));
+    assert!(l.lieu().unwrap().starts_with(&format!("{}/end/?post_logout_redirect_uri=https%3A%2F%2Fgrignote.test%2F", idp.base)));
     assert!(cookies(&l).contains(&"session=".to_string()));
 }
 
@@ -257,22 +257,23 @@ fn jeton_de_service() {
 
 #[test]
 fn safe_next_et_ip() {
+    std::env::set_var("OIDC_WAN_EDGE", "203.0.113.10");
     assert_eq!(safe_next("/i/x?y=1"), "/i/x?y=1");
     for mauvais in ["https://evil.tld", "//evil.tld", "/\\evil.tld", "evil"] {
         assert_eq!(safe_next(mauvais), "/");
     }
     let confiance = reseaux(DEFAULT_TRUSTED_PROXIES).unwrap();
-    assert_eq!(client_ip("127.0.0.1", "198.51.100.10", &confiance), "198.51.100.10");
-    assert_eq!(client_ip("127.0.0.1", "198.51.100.10, 192.0.2.10", &confiance), "198.51.100.10");
+    assert_eq!(client_ip("127.0.0.1", "198.51.100.7", &confiance), "198.51.100.7");
+    assert_eq!(client_ip("127.0.0.1", "198.51.100.7, 203.0.113.10", &confiance), "198.51.100.7");
     // Forgé par un voisin non déclaré : on s'arrête au pair.
-    assert_eq!(client_ip("172.18.0.9", "198.51.100.10", &confiance), "172.18.0.9");
+    assert_eq!(client_ip("192.0.2.9", "198.51.100.7", &confiance), "192.0.2.9");
     // Tout est proxy de confiance : le plus à gauche, l'edge, refusé ensuite.
-    assert_eq!(client_ip("127.0.0.1", "192.0.2.10", &confiance), "192.0.2.10");
-    let tailnet = reseaux("198.51.100.10").unwrap();
-    assert!(ip_autorisee("198.51.100.10", &tailnet));
-    assert!(ip_autorisee("::ffff:198.51.100.10", &tailnet));
+    assert_eq!(client_ip("127.0.0.1", "203.0.113.10", &confiance), "203.0.113.10");
+    let tailnet = reseaux("198.51.100.0/24").unwrap();
+    assert!(ip_autorisee("198.51.100.7", &tailnet));
+    assert!(ip_autorisee("::ffff:198.51.100.7", &tailnet));
     assert!(!ip_autorisee("100.128.0.1", &tailnet));
-    assert!(!ip_autorisee("192.0.2.10", &reseaux("10.0.0.0/8").unwrap()), "edge WAN jamais admis");
+    assert!(!ip_autorisee("203.0.113.10", &reseaux("203.0.113.0/24").unwrap()), "edge WAN jamais admis");
     assert!(!ip_autorisee("pas-une-ip", &tailnet));
     assert!(Reseau::analyser("10.0.0.0/33").is_err());
 }
@@ -285,17 +286,18 @@ fn hash_test(mot: &str) -> String {
 
 #[test]
 fn porte_de_secours_cinq_conditions() {
+    std::env::set_var("OIDC_WAN_EDGE", "203.0.113.10");
     // 1. Désactivée sans hash.
     let porte = install(App { publics: vec![] }, config("http://127.0.0.1:9/x", ""));
-    let tailnet = [("X-Forwarded-For", "198.51.100.10")];
+    let tailnet = [("X-Forwarded-For", "198.51.100.7")];
     let r = req("GET", "/auth/breakglass", &[], &tailnet, "", "127.0.0.1");
     assert_eq!(reponse(porte.traiter(&r)).statut, 404);
 
     // Config qui couvrirait l'edge WAN : refusée au démarrage.
     let mut c = config("http://127.0.0.1:9/x", "");
     c.breakglass_hash = hash_test("m");
-    c.breakglass_cidrs = reseaux("192.0.2.10").unwrap();
-    assert!(c.valider().unwrap_err().contains("192.0.2.10"));
+    c.breakglass_cidrs = reseaux("203.0.113.0/24").unwrap();
+    assert!(c.valider().unwrap_err().contains("203.0.113.10"));
     let mut c = config("http://127.0.0.1:9/x", "");
     c.breakglass_hash = "pas-un-hash".into();
     assert!(c.valider().is_err());
@@ -317,8 +319,8 @@ fn porte_de_secours_cinq_conditions() {
     assert_eq!(reponse(porte.traiter(&get("/auth/login?next=%2Facces", &[]))).lieu(), Some("/auth/breakglass?next=%2Facces"));
     // 3. Hors tailnet (Internet arrive par l'edge) : 404.
     let wan = [("X-Forwarded-For", "203.0.113.9")];
-    assert_eq!(reponse(porte.traiter(&req("GET", "/auth/breakglass", &[], &wan, "", "192.0.2.10"))).statut, 404);
-    assert_eq!(reponse(porte.traiter(&req("GET", "/auth/breakglass", &[], &[], "", "192.0.2.10"))).statut, 404);
+    assert_eq!(reponse(porte.traiter(&req("GET", "/auth/breakglass", &[], &wan, "", "203.0.113.10"))).statut, 404);
+    assert_eq!(reponse(porte.traiter(&req("GET", "/auth/breakglass", &[], &[], "", "203.0.113.10"))).statut, 404);
     // Tailnet : formulaire.
     let f = reponse(porte.traiter(&req("GET", "/auth/breakglass?next=%2F%22%3E%3Cx", &[], &tailnet, "", "127.0.0.1")));
     assert_eq!(f.statut, 200);
@@ -335,7 +337,7 @@ fn porte_de_secours_cinq_conditions() {
     }
 
     // 4. Limiteur : 5 échecs par IP puis 429, même avec le bon mot de passe.
-    let autre_ip = [("X-Forwarded-For", "198.51.100.10")];
+    let autre_ip = [("X-Forwarded-For", "198.51.100.8")];
     for _ in 0..5 {
         let mauvais = req("POST", "/auth/breakglass", &[], &autre_ip, "username=secours&password=faux", "127.0.0.1");
         assert_eq!(reponse(porte.traiter(&mauvais)).statut, 401);

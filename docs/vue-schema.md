@@ -1,39 +1,8 @@
-# Grignote
+# Grignote — data schema and HTTP API / Schéma des données et API HTTP
 
-Tableau des dépenses du parc : ce que coûtent les fournisseurs cloud, les abonnements à quotas,
-les API au jeton et les API métier, au jour, à la semaine et au mois.
+> Reference (in French, field names are French). Produced by a collector; this repo ships no collector yet, see the root README.
 
-- **Données** : `vue.json`, produit toutes les 30 min par `the collector` (dépôt
-  `Fguarien/grignote`) à partir de LiteLLM, OpenRouter, CodexBar, OVH, Infomaniak, Hetzner et du
-  registre des abonnements. Cette appli ne collecte rien : elle lit et affiche.
-- **Catégories** (classées selon la façon dont on paie) :
-  - Cloud Providers : Hetzner, OVHcloud, Infomaniak ;
-  - Frontier Model Providers : Claude, Grok, Gemini ;
-  - Tokens Providers : OpenRouter, Moonshot, DeepSeek, Mistral, xAI, Claude Platform ;
-  - Services Providers : ElevenLabs, Hugging Face.
-- **Carte** : montant de la période, requêtes, jetons ; utilisé / restant / limite quand une source
-  le donne ; fenêtres de quota ; courbe des 30 derniers jours. Tout en euros, dollars convertis au
-  taux BCE du jour.
-- **Socle** : `src/oidc_gate.rs` v4 (repris de grignote : PKCE, groupe exigé, porte de secours),
-  thème Auto/Clair/Sombre, FR/EN, pied de page légal et analytics par le CMP example.org.
-- **Paramètres** (onglet Paramètres, `/params/parametres.json`, écriture atomique + `.prev`) : comptes (ajouter, masquer,
-  supprimer, renommer, ranger), séparations nommées FR/EN et ordonnées, durée de conservation (appliquée par
-  `the collector`), règles d'alerte (quota %, dépense €). Aucune clé d'API saisie : la page affiche la commande `set-secret`.
-- **Interface** : copie de CodexBar 0.85 (voir § Design). La page est la fenêtre du menu agrandie : rangée Aperçu +
-  fournisseurs (`#/`, `#/f/<id>`), cartes à fenêtres de quota en % restant avec marqueur de rythme, réserve et remise à
-  zéro ; à droite le tableau de bord Usage & Spend (7 j / 30 j, par abonnement, par modèle, histogramme quotidien) ou le
-  détail du fournisseur (coût par période, modèles, clés, statut). `#/parametres[/<volet>]` = fenêtre de Réglages à
-  barre latérale (Général, Fournisseurs, Utilisation et dépenses = conservation, Notifications = alertes, Menu =
-  séparations, À propos). Raccourcis : `R` actualiser, `,` réglages.
-- **Serveur** : HTTP/1.1 écrit à la main, crates serde_json, rustls, webpki-roots, ring.
-
-## Design
-
-Interface d'après **CodexBar** (Peter Steinberger, licence MIT, github.com/steipete/CodexBar) : structure, cotes
-(marges 20/6/10, barre de 6 px, piste à 22 %), libellés EN exacts et FR de `fr.lproj`, icônes des fournisseurs
-(`static/icons`, ressources MIT). Polices système (`-apple-system`). Le thème suit Auto / Clair / Sombre.
-
-## Schéma ajouté à `/api/barre` (et `/api/vue`) — pour l'app Mac `grignote-menu` et le widget linux-laptop
+## Schéma ajouté à `/api/barre` (et `/api/vue`) — pour l'app Mac `grignote-menu` et les widgets de barre
 
 Tous les champs sont **ajoutés** : aucun champ existant n'est retiré ni renommé. Un champ absent ou `null` = la source
 ne le donne pas (rien n'est inventé). Par entrée de `fournisseurs[]` :
@@ -68,15 +37,15 @@ Réglages (ils sont **absents** de `fournisseurs`) ; l'agent Mac peut les ignore
 
 **Données que les sources ne donnent pas** : détail horaire (tout est agrégé par jour : section « Hourly » absente) ;
 `credits_remise` (non publié par serve 0.84) ; `compte`/`plan` « Max 20x » et fenêtres Session/Weekly de Claude (le serve
-de collector-host lit l'Admin API, pas l'OAuth du compte : seul le CodexBar du Mac les voit) ; OpenCode, z.ai/GLM,
-Perplexity, LiteLLM, TypeSafe, Kimi Code ne sont pas dans le snapshot serve (non activés côté collector-host) ; période « All »
+du serveur lit l'Admin API, pas l'OAuth du compte : seul le CodexBar du poste les voit) ; OpenCode, z.ai/GLM,
+Perplexity, LiteLLM, TypeSafe, Kimi Code ne sont pas dans le snapshot serve (non activés côté serveur) ; période « All »
 (la série de 30 jours borne le graphique).
 
 ## Usage & Spend (`usage`) — pour l'app Mac et le web
 
 Objet racine `usage` de `/api/vue` et `/api/barre`, calculé par `src/usage.rs` APRÈS masques et réglages (carte masquée = absente ;
 la passerelle LiteLLM est exclue, son trafic est déjà dans les cartes des fournisseurs). Source : `historique[]` de chaque carte
-(the collector, un fichier par jour, 365 j), retiré de la sortie publique. Jours = jours du relevé, **Europe/Brussels** (`fuseau`).
+(le collecteur, un fichier par jour, 365 j), retiré de la sortie publique. Jours = jours du relevé, **Europe/Brussels** (`fuseau`).
 Absent tant que le relevé n'a pas écrit d'historique.
 
 ```
@@ -129,7 +98,7 @@ hors `live`) ; ils ne sont pas redécoupés dans un autre fuseau. Pour un fuseau
 
 ### Courbe live (`usage.live`)
 
-`the collector live` (timer 1 min sur web-host) lit `LiteLLM_SpendLogs` par le rôle Postgres `grignote_live_ro` (SELECT par **colonnes** : startTime, model, model_group, custom_llm_provider, api_base,
+Le collecteur (timer 1 min) lit les spend logs de LiteLLM par un rôle Postgres en lecture seule (SELECT par **colonnes** : startTime, model, model_group, custom_llm_provider, api_base,
 prompt_tokens, completion_tokens, total_tokens, spend, status — jamais `messages`/`response`) et écrit `live.json` à côté de `vue.json` ; le serveur le relit à chaque requête (fraîcheur ≤ 1 min + durée de la requête).
 Fournisseurs hors LiteLLM : pas de champ live.
 
@@ -141,16 +110,16 @@ Fournisseurs hors LiteLLM : pas de champ live.
 | `/`, `/static/*`, `/icons/*` | session OIDC (groupe `authentik Admins`) |
 | `/api/vue` | session OIDC ; vue effective (paramètres appliqués, rythme et `depenses` calculés), `?brut=1` = `vue.json` du relevé |
 | `GET/PUT /api/parametres` | session OIDC ; PUT : session humaine (jamais un appel de service), `Content-Type: application/json`, `revision` de la lecture (409 sinon) |
-| `POST /api/poste/releve` | jeton porteur `GRIGNOTE_POSTE_TOKEN`, filtré par Caddy (Mac seul) ; voir « Relais du poste » |
-| `/api/barre`, `/api/alertes` | publics dans l'appli, filtrés par Caddy ; séparations, noms, masques et suppressions appliqués |
+| `POST /api/poste/releve` | jeton porteur `GRIGNOTE_POSTE_TOKEN` (à filtrer aussi par IP dans le reverse proxy) ; voir « Relais du poste » |
+| `/api/barre`, `/api/alertes` | fermés par défaut : `OIDC_PUBLIC_PATHS=/api/barre,/api/alertes` les ouvre (derrière un filtre réseau) ; séparations, noms, masques et suppressions appliqués |
 
 ## Soldes prépayés (`solde`)
 
-Le snapshot de CodexBar serve ne porte que des pourcentages ; les textes de solde viennent de `/usage` de serve (même proxy). `the collector` les range dans `vue.json` : carte `solde{texte, montant, devise}` (texte de la fenêtre principale — « $1.00 (Paid: $1.00 / Granted: $0.00) » pour DeepSeek, « €1.00 / €10.00 · €9.00 left » pour Mistral, « 1,000 / 10,000 credits » pour ElevenLabs — sinon la connexion quand elle dit « Balance: … », ex. Moonshot, OpenRouter) ; `montant` et `devise` sont parsés quand le texte porte `$` ou `€`, sinon `null`. `/api/barre` et `/api/vue` les exposent par fournisseur ; la carte web les affiche sous la barre.
+Le snapshot de CodexBar serve ne porte que des pourcentages ; les textes de solde viennent de `/usage` de serve (même point d'accès). Le collecteur les range dans `vue.json` : carte `solde{texte, montant, devise}` (texte de la fenêtre principale — « $1.00 (Paid: $1.00 / Granted: $0.00) » pour DeepSeek, « €1.00 / €10.00 · €9.00 left » pour Mistral, « 1,000 / 10,000 credits » pour ElevenLabs — sinon la connexion quand elle dit « Balance: … », ex. Moonshot, OpenRouter) ; `montant` et `devise` sont parsés quand le texte porte `$` ou `€`, sinon `null`. `/api/barre` et `/api/vue` les exposent par fournisseur ; la carte web les affiche sous la barre.
 
 ## Ajouter un compte : la liste de CodexBar
 
-Réglages › Fournisseurs › « Add an account » propose les 113 fournisseurs de CodexBar 0.85 (ordre et noms affichés de `UsageProvider` / descripteurs ; OpenCode et OpenCode Go exclus par décision de Fred), plus « Custom ». Données : `static/catalogue-codexbar.json` (id, nom, modes d'authentification `api|web|cli|oauth|local`, variable d'environnement de la clé, aide CodexBar, ligne d'activation du `config.json` du serve), extraites du source de CodexBar (MIT) ; icônes `ProviderIcon-<id>.svg` embarquées (`src/icones_codexbar.rs`). Choisir un fournisseur crée le compte (id et icône de CodexBar) et affiche : la commande `set-secret collector-host/grignote <VARIABLE>` (clé API, jamais de saisie du secret), le lien « Se connecter » vers `/connexion/` (cookie navigateur), « via le relais du Mac » (CLI, OAuth, local), et la ligne exacte à activer dans `docs` (Paramètres ne peut pas l'écrire). Limites : l'extraction des variables est automatique ; quand elle n'en trouve pas, la consigne renvoie à la doc CodexBar du fournisseur.
+Réglages › Fournisseurs › « Add an account » propose les 113 fournisseurs de CodexBar 0.85 (ordre et noms affichés de `UsageProvider` / descripteurs ; OpenCode et OpenCode Go exclus volontairement), plus « Custom ». Données : `static/catalogue-codexbar.json` (id, nom, modes d'authentification `api|web|cli|oauth|local`, variable d'environnement de la clé, aide CodexBar, ligne d'activation du `config.json` du serve), extraites du source de CodexBar (MIT) ; icônes `ProviderIcon-<id>.svg` embarquées (`src/icones_codexbar.rs`). Choisir un fournisseur crée le compte (id et icône de CodexBar) et affiche : la variable d'environnement à poser côté collecteur (clé API, jamais de saisie du secret), la mention « Se connecter » (cookie navigateur), « via le relais du poste » (CLI, OAuth, local), et la ligne à activer dans le `config.json` de CodexBar serve (Paramètres ne peut pas l'écrire). Limites : l'extraction des variables est automatique ; quand elle n'en trouve pas, la consigne renvoie à la doc CodexBar du fournisseur.
 
 ## Passerelle LiteLLM (`passerelle`)
 
@@ -158,7 +127,7 @@ La carte LiteLLM est une **vue de passerelle** : `conso` (par période : `eur`, 
 
 ## Relais du poste (`POST /api/poste/releve`)
 
-Le poste (Mac) dépose ce que son CodexBar voit et que le serve de collector-host ne voit pas. En-tête `Authorization: Bearer <GRIGNOTE_POSTE_TOKEN>` (comparaison en temps constant ; 401 sinon, 503 si le jeton serveur est absent), `Content-Type: application/json`, corps :
+Le poste (un Mac) dépose ce que son CodexBar voit et que le serve du serveur ne voit pas. En-tête `Authorization: Bearer <GRIGNOTE_POSTE_TOKEN>` (comparaison en temps constant ; 401 sinon, 503 si le jeton serveur est absent), `Content-Type: application/json`, corps :
 
 ```json
 {"source":"mac-pro","maj":"2026-12-04T12:00:00Z","fournisseurs":[{"id":"claude","compte":"a@b.c","plan":"Max 20x",
@@ -167,20 +136,10 @@ Le poste (Mac) dépose ce que son CodexBar voit et que le serve de collector-hos
   "credits_remise":{"disponibles":3,"delais":["2026-12-10T00:00:00Z"]},"renouvellement":"2027-01-01T00:00:00Z"}]}
 ```
 
-Obligatoires : `source`, `maj` (ISO 8601 UTC), `fournisseurs[].id` (`[a-z0-9._-]`) et `fenetres[]` (`libelle`, `utilise_pct` 0-100). Le reste est facultatif ; 422 si le corps est invalide. Le dépôt est écrit atomiquement dans `/params/poste.json` (`GRIGNOTE_POSTE`). Il est fusionné dans `/api/vue` et `/api/barre` pour le fournisseur `id` (compte, plan, fenêtres, crédits, renouvellement remplacés), puis `restant_pct`, `attendu_pct`, `ecart_pct`, `tient_jusqu_a_remise`, `epuise_dans_s`, `remise_dans_s` sont recalculés. **Contrat v2 (facultatif, rétrocompatible)** : chaque entrée peut porter en plus `nom` (libellé affiché), `cout` (`{utilise, limite?, devise?, periode?}` ; avec une `limite` il se lit aussi comme budget `etat`), `lignes` (`[{libelle, valeur?, secondaire?}]`, 20 au plus : crédits, soldes…) et `erreur` (texte) et `solde` (`{texte, montant?, devise?}` : solde prépayé tel que CodexBar l'affiche, ex. `{"texte":"$1.00 (Paid: $1.00 / Granted: $0.00)","montant":1.0,"devise":"USD"}` ; comblé seulement si le serveur n'en a pas). Les `id` `opencode*` sont ignorés (plus utilisés). Un `id` **absent du relevé serveur crée sa carte** (catégorie `frontier`, puis les réglages la classent, nomment ou masquent comme les autres ; `source:"mac"` affiché discrètement). Quand le serveur a déjà une carte pour l'`id`, il prime : le poste ne comble que les champs absents (`nom`, `cout`, `lignes`, `erreur` si la carte est muette) ; compte, plan, fenêtres, crédits et renouvellement restent remplacés (v1). Un dépôt dont `maj` a plus de 30 min (ou plus de 5 min dans le futur) est ignoré : la donnée du serve reprend la main. Caddy ferme `/api/poste/*` (403) hors 192.0.2.10 et 198.51.100.10.
+Obligatoires : `source`, `maj` (ISO 8601 UTC), `fournisseurs[].id` (`[a-z0-9._-]`) et `fenetres[]` (`libelle`, `utilise_pct` 0-100). Le reste est facultatif ; 422 si le corps est invalide. Le dépôt est écrit atomiquement dans `/params/poste.json` (`GRIGNOTE_POSTE`). Il est fusionné dans `/api/vue` et `/api/barre` pour le fournisseur `id` (compte, plan, fenêtres, crédits, renouvellement remplacés), puis `restant_pct`, `attendu_pct`, `ecart_pct`, `tient_jusqu_a_remise`, `epuise_dans_s`, `remise_dans_s` sont recalculés. **Contrat v2 (facultatif, rétrocompatible)** : chaque entrée peut porter en plus `nom` (libellé affiché), `cout` (`{utilise, limite?, devise?, periode?}` ; avec une `limite` il se lit aussi comme budget `etat`), `lignes` (`[{libelle, valeur?, secondaire?}]`, 20 au plus : crédits, soldes…) et `erreur` (texte) et `solde` (`{texte, montant?, devise?}` : solde prépayé tel que CodexBar l'affiche, ex. `{"texte":"$1.00 (Paid: $1.00 / Granted: $0.00)","montant":1.0,"devise":"USD"}` ; comblé seulement si le serveur n'en a pas). Les `id` `opencode*` sont ignorés (plus utilisés). Un `id` **absent du relevé serveur crée sa carte** (catégorie `frontier`, puis les réglages la classent, nomment ou masquent comme les autres ; `source:"mac"` affiché discrètement). Quand le serveur a déjà une carte pour l'`id`, il prime : le poste ne comble que les champs absents (`nom`, `cout`, `lignes`, `erreur` si la carte est muette) ; compte, plan, fenêtres, crédits et renouvellement restent remplacés (v1). Un dépôt dont `maj` a plus de 30 min (ou plus de 5 min dans le futur) est ignoré : la donnée du serve reprend la main.
 
 ## Construction et déploiement
 
-`docs grignote --reel --build` (vault du parc). Les tests passent avant
+`docker build -f web/Dockerfile .` depuis la racine du dépôt (voir `web/docker-compose.yml`). Les tests passent avant
 le binaire dans le Dockerfile : un test rouge ne produit pas d'image.
 
-## Version
-
-Une seule version pour Grignote, web et app Mac `grignote-menu` : **0.5.0** (passage à 1.0.0 quand la copie de CodexBar sera complète). Règle : mineure +1 pour chaque lot qui ajoute des fonctions visibles, patch +1 pour un correctif ; chaque montée s'écrit dans `CHANGELOG.md`. Le web la lit dans `Cargo.toml` (`CARGO_PKG_VERSION` → `version_app` → « À propos de Grignote (v…) »), sans constante en dur. **Une montée de version se fait sur les deux en même temps** : `Cargo.toml` ici et la version de l'app Mac.
-
-Cache : les fichiers statiques sont servis `private, no-cache` (revalidés à chaque chargement) et il n'y a pas de service worker, donc aucun cache-busting n'est nécessaire.
-
-## Licences
-
-Code : MIT. Icônes des fournisseurs : `static/icons/`, reprises de CodexBar (MIT,
-github.com/steipete/CodexBar) et du parc ; les marques restent à leurs propriétaires.

@@ -1,7 +1,7 @@
 /* Grignote — onglet Paramètres : comptes (ajouter, masquer, supprimer, renommer, ranger), séparations
  * (catégories nommées et ordonnées), durée de conservation, alertes. Lit et écrit /api/parametres
  * (session OIDC obligatoire côté serveur). JAMAIS de champ de clé d'API : un compte qui en exige une
- * affiche la commande `set-secret` à lancer (the secret store). Aucun innerHTML : tout passe par textContent. */
+ * affiche la variable d'environnement à poser. Aucun innerHTML : tout passe par textContent. */
 (function () {
   'use strict';
   var G = function () { return window.Grignote; };
@@ -112,10 +112,10 @@
   function consigneCB(f) {
     var notes = [], commandes = [];
     if (f.modes.indexOf('api') >= 0) {
-      if (f.variables.length) f.variables.forEach(function (v) { commandes.push('printf \'%s\' "$VALEUR" | set-secret collector-host/grignote ' + v + ' --maintenant'); });
+      if (f.variables.length) f.variables.forEach(function (v) { commandes.push('export ' + v + "='<valeur>'"); });
       else notes.push({ texte: T('p.cb.var.inconnue') });
     }
-    if (f.modes.indexOf('web') >= 0) notes.push({ texte: T('p.cb.connexion'), lien: '/connexion/' });
+    if (f.modes.indexOf('web') >= 0) notes.push({ texte: T('p.cb.connexion') });
     if (f.modes.some(function (m) { return m === 'cli' || m === 'oauth' || m === 'local'; })) notes.push({ texte: T('p.cb.relais') });
     if (!f.modes.length) notes.push({ texte: T('p.cb.mode.inconnu') });
     notes.push({ texte: f.active ? T('p.cb.active') : T('p.cb.activation') + ' ' + f.activation });
@@ -239,7 +239,7 @@
         id = slug(n); var base = id, k = 2;
         while (etat.catalogue.some(function (c) { return c.id === id; })) id = base + '-' + (k++);
         o = { id: id, nom_releve: null, nom: n, icone: null, categorie_origine: null, categorie: sep.value, masque: false, supprime: false,
-          personnalise: true, erreur: null, cle: { requise: true, commandes: ['printf \'%s\' "$VALEUR" | set-secret collector-host/grignote <VARIABLE_DU_FOURNISSEUR> --maintenant'] },
+          personnalise: true, erreur: null, cle: { requise: true, commandes: ["export <VARIABLE_DU_FOURNISSEUR>='<valeur>'"] },
           _nom: n, _cat: sep.value, _masque: false, _supprime: false };
         o[src.value] = i;
       }

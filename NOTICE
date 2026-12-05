@@ -1,0 +1,68 @@
+Grignote
+Copyright (c) 2026 Frédéric Guariento and the Grignote contributors (MIT, see LICENSE)
+
+Grignote is an adaptation of CodexBar and reuses part of its design and resources.
+It is an independent project: it is not affiliated with, endorsed by or sponsored by
+CodexBar, its author, or any provider named in it.
+
+THIRD-PARTY MATERIAL
+====================
+
+CodexBar (MIT)
+  https://github.com/steipete/CodexBar  (our fork: https://github.com/Fguarien/CodexBar)
+  Copyright (c) 2026 Peter Steinberger
+  Used for: the layout, dimensions, English labels and French translations of the menu and
+  of the web interface; the provider icons "ProviderIcon-*.svg" (menu/assets/) and their web
+  copies (web/static/icons/); the provider catalogue web/static/catalogue-codexbar.json
+  (provider ids, authentication modes, environment variable names, extracted from the
+  CodexBar source).
+  The full licence text is kept in menu/assets/CODEXBAR-LICENSE-MIT.txt and reproduced
+  below, as the MIT licence requires.
+
+simple-icons (CC0 1.0)
+  https://github.com/simple-icons/simple-icons
+  Used for: the Hetzner, OVH and Infomaniak icons (and any icon marked so in
+  menu/assets/SOURCES.txt).
+
+TRADEMARKS
+==========
+Provider names and logos (Anthropic/Claude, OpenAI, Google/Gemini, xAI/Grok, Mistral,
+OpenRouter, Moonshot, DeepSeek, Perplexity, ElevenLabs, Hugging Face, Hetzner, OVHcloud,
+Infomaniak, LiteLLM, z.ai, Kimi, and all others shown in icons/) are trademarks of their
+respective owners. They are included only to identify the corresponding service, nominatively.
+Remove them if you redistribute under conditions that do not allow it.
+
+FONTS
+=====
+No font is embedded. The interface uses the system fonts (SF Pro on Apple platforms).
+
+DEPENDENCIES
+============
+Rust crates pinned in Cargo.lock: serde_json (MIT OR Apache-2.0), rustls (Apache-2.0 OR ISC OR MIT),
+webpki-roots (CDLA-Permissive-2.0), ring (ISC-style, see its LICENSE), and their transitive
+dependencies. Run `cargo tree` for the complete list.
+
+------------------------------------------------------------------------------
+CodexBar licence (verbatim)
+------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Peter Steinberger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

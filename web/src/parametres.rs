@@ -3,13 +3,13 @@
 //!
 //! Persistance : UN fichier JSON dans le volume `/params` (écriture atomique : tmp + fsync +
 //! rename, copie `.prev` de la version précédente = rollback d'un geste). Jamais de secret ici : une
-//! clé d'API se pose par `set-secret` (the secret store), la page n'affiche que la consigne.
+//! clé d'API se pose dans l'environnement du collecteur, la page n'affiche que la consigne.
 //!
 //! Toute la logique est PURE (valider, appliquer à la vue, évaluer les alertes) et testée ; seuls
 //! `charger` et `sauver` touchent le disque.
 //!
 //! Qui lit quoi : grignote-web applique séparations, masques, noms et alertes à la vue à
-//! chaque requête (`appliquer`) ; `the collector` (fleet-tools) lit le même fichier pour la durée
+//! chaque requête (`appliquer`) ; le collecteur lit le même fichier pour la durée
 //! de conservation (élagage des fichiers jour) et pour les comptes ajoutés (source CodexBar ou
 //! famille LiteLLM).
 
@@ -459,31 +459,31 @@ pub fn evaluer_regles(categories: &[Value], periodes: Option<&Value>, regles: &[
 
 // ─── catalogue et consigne de clé ────────────────────────────────────────────────────────────
 
-/// Clés d'API par compte : jamais saisies dans la page, posées par `set-secret`. (hôte/stack, variables)
-fn cles_du_compte(id: &str) -> Option<(&'static str, &'static [&'static str])> {
+/// Clés d'API par compte : jamais saisies dans la page, posées dans l'environnement du collecteur (variables).
+fn cles_du_compte(id: &str) -> Option<&'static [&'static str]> {
     Some(match id {
-        "claude" => ("collector-host/grignote", &["ANTHROPIC_ADMIN_KEY"]),
-        "claudeplatform" => ("collector-host/grignote", &["CLAUDEPLATFORM_COOKIE"]),
-        "openrouter" => ("collector-host/grignote", &["OPENROUTER_API_KEY"]),
-        "moonshot" => ("collector-host/grignote", &["MOONSHOT_API_KEY"]),
-        "deepseek" => ("collector-host/grignote", &["DEEPSEEK_API_KEY"]),
-        "mistral" => ("collector-host/grignote", &["MISTRAL_API_KEY", "MISTRAL_COOKIE"]),
-        "xai" => ("collector-host/grignote", &["XAI_MANAGEMENT_API_KEY", "XAI_TEAM_ID"]),
-        "elevenlabs" => ("collector-host/grignote", &["ELEVENLABS_API_KEY"]),
-        "huggingface" => ("collector-host/grignote", &["HUGGING_FACE_HUB_TOKEN"]),
-        "hetzner" => ("web-host/the collector", &["HCLOUD_TOKEN"]),
-        "ovh" => ("web-host/the collector", &["OVH_AK", "OVH_AS", "OVH_CK"]),
-        "infomaniak" => ("web-host/the collector", &["INFOMANIAK_TOKEN"]),
+        "claude" => &["ANTHROPIC_ADMIN_KEY"],
+        "claudeplatform" => &["CLAUDEPLATFORM_COOKIE"],
+        "openrouter" => &["OPENROUTER_API_KEY"],
+        "moonshot" => &["MOONSHOT_API_KEY"],
+        "deepseek" => &["DEEPSEEK_API_KEY"],
+        "mistral" => &["MISTRAL_API_KEY", "MISTRAL_COOKIE"],
+        "xai" => &["XAI_MANAGEMENT_API_KEY", "XAI_TEAM_ID"],
+        "elevenlabs" => &["ELEVENLABS_API_KEY"],
+        "huggingface" => &["HUGGING_FACE_HUB_TOKEN"],
+        "hetzner" => &["HCLOUD_TOKEN"],
+        "ovh" => &["OVH_AK", "OVH_AS", "OVH_CK"],
+        "infomaniak" => &["INFOMANIAK_TOKEN"],
         _ => return None,
     })
 }
 
-/// Consigne affichée à la place d'un champ de saisie : la commande, sans valeur.
+/// Consigne affichée à la place d'un champ de saisie : la variable, sans valeur.
 pub fn consigne_cle(id: &str, personnalise: bool) -> Value {
     match cles_du_compte(id) {
-        Some((pile, vars)) => json!({ "requise": true, "commandes": vars.iter().map(|v| format!("printf '%s' \"$VALEUR\" | set-secret {pile} {v} --maintenant")).collect::<Vec<_>>() }),
+        Some(vars) => json!({ "requise": true, "commandes": vars.iter().map(|v| format!("export {v}='<valeur>'")).collect::<Vec<_>>() }),
         None if personnalise => json!({ "requise": true,
-            "commandes": ["printf '%s' \"$VALEUR\" | set-secret collector-host/grignote <VARIABLE_CODEXBAR_DU_FOURNISSEUR> --maintenant"] }),
+            "commandes": ["export <VARIABLE_CODEXBAR_DU_FOURNISSEUR>='<valeur>'"] }),
         None => json!({ "requise": false, "commandes": [] }),
     }
 }
@@ -676,7 +676,7 @@ mod tests {
     fn consigne_sans_valeur_et_horodatage() {
         let c = consigne_cle("openrouter", false);
         assert_eq!(c["requise"], true);
-        assert!(c["commandes"][0].as_str().unwrap().contains("set-secret collector-host/grignote OPENROUTER_API_KEY"));
+        assert!(c["commandes"][0].as_str().unwrap().contains("export OPENROUTER_API_KEY="));
         assert_eq!(consigne_cle("gemini", false)["requise"], false);
         assert_eq!(consigne_cle("zai", true)["requise"], true);
         let h = horodatage_maintenant();
