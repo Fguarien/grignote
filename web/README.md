@@ -72,6 +72,67 @@ de collector-host lit l'Admin API, pas l'OAuth du compte : seul le CodexBar du M
 Perplexity, LiteLLM, TypeSafe, Kimi Code ne sont pas dans le snapshot serve (non activés côté collector-host) ; période « All »
 (la série de 30 jours borne le graphique).
 
+## Usage & Spend (`usage`) — pour l'app Mac et le web
+
+Objet racine `usage` de `/api/vue` et `/api/barre`, calculé par `src/usage.rs` APRÈS masques et réglages (carte masquée = absente ;
+la passerelle LiteLLM est exclue, son trafic est déjà dans les cartes des fournisseurs). Source : `historique[]` de chaque carte
+(the collector, un fichier par jour, 365 j), retiré de la sortie publique. Jours = jours du relevé, **Europe/Brussels** (`fuseau`).
+Absent tant que le relevé n'a pas écrit d'historique.
+
+```
+usage{ fuseau, conservation_jours:365, aujourdhui:"YYYY-MM-DD",
+  periodes{ "7j"|"30j"|"90j"|"mois"|"tout": {          # 7j/30j/90j = jours COMPLETS précédant aujourd'hui ; mois = 1er..aujourd'hui ; tout = 1er jour relevé..aujourd'hui
+      debut, fin, eur, total_eur (=eur), jetons, requetes,
+      jetons_detail{entree,sortie,cache_lu,cache_ecrit,raisonnement},
+      abonnements{total,avec_depense}, couverture{jours,sur},   # jours relevés / jours de la période
+      tarification{tarifes,non_tarifes,non_mesures,estimes},
+      par_fournisseur[{id,nom,couleur,icone,eur,jetons,requetes,tarification,modeles[{modele,eur,jetons,requetes}]}],   # trié par eur
+      par_modele[{modele,fournisseur_id,fournisseur,eur,jetons,requetes}] } },
+  jours[{ jour, total_eur, jetons, requetes, jetons_detail{..},                # 365 j, jours RELEVÉS seulement
+          par_fournisseur{<id>:{eur,jetons,requetes}},
+          par_modele[{modele,fournisseur_id,fournisseur,eur,jetons,requetes}] }],   # « Models for this day » : toujours présent (tableau, vide si aucune ventilation), trié par eur
+  heatmap{ sur:365, jours_releves, total_jetons, jours[{jour,jetons}] },       # jour absent de la liste = non relevé (hachuré)
+  echecs_releve{ nombre, liste[{id,nom,erreur}],                               # « Refresh failures: N » : carte en erreur sans aucune donnée
+                 par_fournisseur[{id,nom,jours_en_erreur,en_cours,dernier_jour,dernier_message}] },  # compteur sur 365 j (jour = dernier instantané du jour en erreur)
+  credits_jour{ <id>:[{jour, service, credits, unite}] },                      # crédits consommés par jour et par service : OpenRouter seulement (usd_jour de chaque clé, compteur du jour UTC lu au dernier relevé du jour)
+  live{ <id>:[{t, jetons}] }, live_maj,                                        # 60 points d'1 min (t = epoch s de la minute), jetons prompt+completion, fournisseurs alimentés par LiteLLM + « litellm » (total) ; vide si le relevé live a plus de 5 min
+  fenetres_historique{ <id>:{ jours[{jour, fenetres[{libelle,utilise_pct}]}],  # un point par jour (dernier instantané du jour), 365 j
+                              points[{t,libelle,utilise_pct}] } },            # burndown intra-jour : points d'origine (t = epoch s) des 48 dernières heures, fenêtres vues par le Mac seulement
+  soldes_historique{ <id>:[{jour, montant, devise}] } }                          # crédit prépayé par jour (OpenRouter, DeepSeek, Mistral…, Perplexity API)
+```
+
+Données qui n'existent dans **aucune source** (donc 0 ou absentes, jamais inventées) : jetons des forfaits à prix fixe (Claude, Codex,
+Gemini, Grok, z.ai… : seuls des % de fenêtre) ; ventilation par modèle hors familles LiteLLM et Infomaniak AI ; requêtes hors LiteLLM ;
+**burndown / historique fin des fenêtres** : seul le dernier instantané de chaque jour est conservé (le fichier du jour est réécrit toutes les 30 min), donc un point par jour, pas de courbe intra-jour ;
+fenêtres de **Claude, Codex, Grok** (relais du poste) : absentes des `jours/*.json` ; le serveur les historise lui-même à chaque POST valide de `/api/poste/releve` (voir ci-dessous), donc **seulement depuis le déploiement de cette fonction** ;
+crédit prépayé : un point par jour seulement pour les sources qui exposent un montant (OpenRouter, Perplexity API, soldes lus par CodexBar), et seulement depuis l'ajout de ce champ (pas de rétro-remplissage) ;
+compteur d'échecs : jours dont le dernier instantané était en erreur, pas le nombre de tentatives ratées ;
+avant le déploiement du relevé 365 j, l'historique ne remonte qu'aux fichiers déjà écrits (la `couverture` le dit). Pas de ventilation
+horaire (déjà dit : `cb.hourly.absent`).
+
+### Historique des fenêtres du poste (`/params/poste-historique.jsonl`)
+
+À chaque POST valide de `/api/poste/releve`, le serveur ajoute une ligne JSON `{"t":<epoch s>,"id","libelle","utilise_pct"}` par fenêtre,
+**au plus une toutes les 5 min par (id, fenêtre)** (dédoublonnage lu dans les 128 Kio de queue du fichier). Bornage : lignes plus vieilles que
+`conservation_jours` des réglages (365 j par défaut, comme le relevé) retirées à l'écriture ; au-delà de 40 Mio, le quart le plus ancien est élagué.
+Écriture sous le verrou de l'état ; échec journalisé, jamais bloquant pour le relais. Chemin : `GRIGNOTE_POSTE_HISTORIQUE`.
+Exposé dans `usage.fenetres_historique[id]` (`points` 48 h + `jours` complétés pour les jours que le relevé n'a pas), cartes visibles seulement.
+L'app Mac n'a rien à historiser : un seul endroit stocke, web et Mac lisent la même chose.
+
+### `?fuseau=<IANA>` (`/api/vue`, `/api/barre`)
+
+Défaut `Europe/Brussels`. Valeur hors table → **400** `{"error":"fuseau inconnu","pris_en_charge":[…]}` (table fermée d'une cinquantaine de fuseaux courants, heure d'été UE/US/Australie
+sud-est calculée à la main : l'image n'a pas de tzdata). Ce que ça recalcule : `aujourdhui`, les bornes de `7j/30j/90j/mois` (le « jour » courant et le 1er du mois du fuseau),
+le jour des points de `fenetres_historique`. `usage.fuseau` rend le fuseau demandé, `usage.fuseau_donnees` celui des données.
+**Ce que ça ne peut PAS recalculer** : les agrégats `jours[]` et `par_modele` par jour sont des totaux journaliers écrits par le relevé en jours Europe/Brussels (aucune source sous la journée pour les € ni pour les jetons
+hors `live`) ; ils ne sont pas redécoupés dans un autre fuseau. Pour un fuseau très décalé, la dernière journée d'un fuseau peut donc être partielle ou décalée d'un jour.
+
+### Courbe live (`usage.live`)
+
+`the collector live` (timer 1 min sur web-host) lit `LiteLLM_SpendLogs` par le rôle Postgres `grignote_live_ro` (SELECT par **colonnes** : startTime, model, model_group, custom_llm_provider, api_base,
+prompt_tokens, completion_tokens, total_tokens, spend, status — jamais `messages`/`response`) et écrit `live.json` à côté de `vue.json` ; le serveur le relit à chaque requête (fraîcheur ≤ 1 min + durée de la requête).
+Fournisseurs hors LiteLLM : pas de champ live.
+
 ## Routes
 
 | Route | Accès |
@@ -115,7 +176,7 @@ le binaire dans le Dockerfile : un test rouge ne produit pas d'image.
 
 ## Version
 
-Une seule version pour Grignote, web et app Mac `grignote-menu` : **0.3.0** (passage à 1.0.0 quand la copie de CodexBar sera complète). Le web la lit dans `Cargo.toml` (`CARGO_PKG_VERSION` → `version_app` → « À propos de Grignote (v…) »), sans constante en dur. **Une montée de version se fait sur les deux en même temps** : `Cargo.toml` ici et la version de l'app Mac.
+Une seule version pour Grignote, web et app Mac `grignote-menu` : **0.5.0** (passage à 1.0.0 quand la copie de CodexBar sera complète). Règle : mineure +1 pour chaque lot qui ajoute des fonctions visibles, patch +1 pour un correctif ; chaque montée s'écrit dans `CHANGELOG.md`. Le web la lit dans `Cargo.toml` (`CARGO_PKG_VERSION` → `version_app` → « À propos de Grignote (v…) »), sans constante en dur. **Une montée de version se fait sur les deux en même temps** : `Cargo.toml` ici et la version de l'app Mac.
 
 Cache : les fichiers statiques sont servis `private, no-cache` (revalidés à chaque chargement) et il n'y a pas de service worker, donc aucun cache-busting n'est nécessaire.
 

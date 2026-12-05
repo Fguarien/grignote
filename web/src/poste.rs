@@ -228,7 +228,8 @@ fn appliquer_entree(f: &mut Value, e: &Value, creee: bool, maj: &Value, source: 
         o["genre"] = json!("poste");
         o
     }).collect()).unwrap_or_default();
-    let muette = f.get("fenetres").and_then(|x| x.as_array()).is_none_or(|a| a.is_empty()) && f.get("etat").is_none_or(|x| x.is_null());
+    let muette = f.get("fenetres").and_then(|x| x.as_array()).is_none_or(|a| a.is_empty()) && f.get("etat").is_none_or(|x| x.is_null())
+        && f.get("solde").is_none_or(|x| x.is_null()); // une carte qui a un solde (ex. crédit API) n'est pas « en erreur »
     if !ws.is_empty() {
         f["fenetres"] = json!(ws);
         f["erreur"] = Value::Null;
@@ -264,11 +265,149 @@ fn appliquer_entree(f: &mut Value, e: &Value, creee: bool, maj: &Value, source: 
     let _ = creee;
 }
 
+// ── Historique des fenêtres du poste (burndown intra-jour) ──────────────────────────────────────────
+
+/// Écart minimal entre deux points d'une même fenêtre.
+pub const POINT_MIN_S: i64 = 300;
+/// Au-delà de cette taille, le fichier est réécrit sans ses plus vieilles lignes.
+const HIST_MAX_OCTETS: u64 = 40 * 1024 * 1024;
+/// Fenêtre de lecture pour dédoublonner : la fin du fichier suffit (les points sont ajoutés dans l'ordre).
+const HIST_QUEUE_OCTETS: u64 = 128 * 1024;
+
+fn ligne_t(l: &str) -> Option<i64> {
+    serde_json::from_str::<Value>(l).ok()?.get("t")?.as_i64()
+}
+
+fn queue(chemin: &Path) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(chemin) else { return String::new() };
+    let n = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let debut = n.saturating_sub(HIST_QUEUE_OCTETS);
+    let mut b = Vec::new();
+    if f.seek(SeekFrom::Start(debut)).is_err() || f.read_to_end(&mut b).is_err() {
+        return String::new();
+    }
+    let s = String::from_utf8_lossy(&b).into_owned();
+    // Une lecture partielle commence au milieu d'une ligne : on la saute.
+    if debut > 0 { s.split_once('\n').map(|x| x.1.to_string()).unwrap_or_default() } else { s }
+}
+
+/// Ajoute un point `{t,id,libelle,utilise_pct}` par fenêtre du dépôt valide, au plus un toutes les 5 min par
+/// (id, libelle), puis borne le fichier : lignes plus vieilles que `conservation_s` retirées, taille plafonnée.
+/// Renvoie le nombre de points ajoutés. Appelé sous le verrou de l'état.
+pub fn historique_ajouter(chemin: &Path, doc: &Value, maintenant: i64, conservation_s: i64) -> Result<usize, String> {
+    use std::io::Write;
+    let mut dernier: std::collections::HashMap<(String, String), i64> = std::collections::HashMap::new();
+    for l in queue(chemin).lines() {
+        if let Ok(v) = serde_json::from_str::<Value>(l) {
+            if let (Some(t), Some(i), Some(w)) = (v["t"].as_i64(), v["id"].as_str(), v["libelle"].as_str()) {
+                let e = dernier.entry((i.to_string(), w.to_string())).or_insert(t);
+                *e = (*e).max(t);
+            }
+        }
+    }
+    let mut neufs = String::new();
+    let mut n = 0;
+    for f in doc["fournisseurs"].as_array().map(|a| a.as_slice()).unwrap_or(&[]) {
+        let id = f["id"].as_str().unwrap_or("");
+        for w in f["fenetres"].as_array().map(|a| a.as_slice()).unwrap_or(&[]) {
+            let (Some(lib), Some(u)) = (w["libelle"].as_str(), w["utilise_pct"].as_f64()) else { continue };
+            if dernier.get(&(id.to_string(), lib.to_string())).is_some_and(|t| maintenant - t < POINT_MIN_S) {
+                continue;
+            }
+            neufs.push_str(&json!({ "t": maintenant, "id": id, "libelle": lib, "utilise_pct": u }).to_string());
+            neufs.push('\n');
+            n += 1;
+        }
+    }
+    if let Some(d) = chemin.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    if n > 0 {
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(chemin).map_err(|e| format!("{} : {e}", chemin.display()))?;
+        f.write_all(neufs.as_bytes()).map_err(|e| format!("{} : {e}", chemin.display()))?;
+    }
+    // Bornage : première ligne trop vieille, ou fichier trop gros.
+    let premiere = std::fs::File::open(chemin).ok().and_then(|f| {
+        use std::io::BufRead;
+        let mut s = String::new();
+        std::io::BufReader::new(f).read_line(&mut s).ok().map(|_| s)
+    });
+    let vieux = premiere.as_deref().and_then(ligne_t).is_some_and(|t| t < maintenant - conservation_s);
+    let gros = std::fs::metadata(chemin).map(|m| m.len() > HIST_MAX_OCTETS).unwrap_or(false);
+    if vieux || gros {
+        let tout = std::fs::read_to_string(chemin).map_err(|e| format!("{} : {e}", chemin.display()))?;
+        let mut lignes: Vec<&str> = tout.lines().filter(|l| ligne_t(l).is_some_and(|t| t >= maintenant - conservation_s)).collect();
+        if gros {
+            let coupe = lignes.len() / 4;
+            lignes.drain(..coupe);
+        }
+        let tmp = chemin.with_extension("tmp");
+        std::fs::write(&tmp, lignes.iter().map(|l| format!("{l}\n")).collect::<String>()).map_err(|e| format!("{} : {e}", tmp.display()))?;
+        std::fs::rename(&tmp, chemin).map_err(|e| format!("rename → {} : {e}", chemin.display()))?;
+    }
+    Ok(n)
+}
+
+/// Points du fichier (ordre du fichier), lignes illisibles ignorées.
+pub fn historique_lire(chemin: &Path) -> Vec<Value> {
+    std::fs::read_to_string(chemin).map(|s| s.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|v| v["t"].is_i64()).collect()).unwrap_or_default()
+}
+
+/// Jour calendaire Europe/Brussels de l'instant `t` (epoch s).
+pub fn jour_bruxelles(t: i64) -> String {
+    crate::fuseau::jour_local(t, crate::fuseau::DEFAUT).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const MAJ: &str = "2026-12-04T12:00:00Z";
+
+    fn doc_fenetres(p: f64) -> Value {
+        json!({ "source": "mac", "maj": MAJ, "fournisseurs": [{ "id": "claude", "fenetres": [{ "libelle": "Weekly", "utilise_pct": p }] }] })
+    }
+
+    fn dossier_test(nom: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("grignote-{nom}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d.join("poste-historique.jsonl")
+    }
+
+    #[test]
+    fn historique_un_point_par_fenetre_toutes_les_5_minutes() {
+        let f = dossier_test("dedoublonnage");
+        assert_eq!(historique_ajouter(&f, &doc_fenetres(10.0), 1_000_000, 86400).unwrap(), 1);
+        assert_eq!(historique_ajouter(&f, &doc_fenetres(11.0), 1_000_100, 86400).unwrap(), 0, "moins de 5 min");
+        assert_eq!(historique_ajouter(&f, &doc_fenetres(12.0), 1_000_300, 86400).unwrap(), 1, "5 min pile");
+        let pts = historique_lire(&f);
+        assert_eq!(pts.len(), 2);
+        assert_eq!(pts[1]["utilise_pct"], 12.0);
+        assert_eq!(pts[1]["id"], "claude");
+    }
+
+    #[test]
+    fn historique_borne_par_la_conservation() {
+        let f = dossier_test("bornage");
+        historique_ajouter(&f, &doc_fenetres(1.0), 1_000_000, 3600).unwrap();
+        historique_ajouter(&f, &doc_fenetres(2.0), 1_001_000, 3600).unwrap();
+        assert_eq!(historique_lire(&f).len(), 2);
+        // 2 h plus tard : les deux anciens points sortent de la conservation d'1 h.
+        historique_ajouter(&f, &doc_fenetres(3.0), 1_000_000 + 7300, 3600).unwrap();
+        let pts = historique_lire(&f);
+        assert_eq!(pts.len(), 1);
+        assert_eq!(pts[0]["utilise_pct"], 3.0);
+    }
+
+    #[test]
+    fn jour_bruxelles_gere_l_heure_d_ete() {
+        // 2026-12-04 23:30 UTC = 2026-12-05 00:30 (hiver, +1). 2026-07-01 22:30 UTC = 2026-07-02 00:30 (été, +2).
+        assert_eq!(jour_bruxelles(crate::usage::ordinal("2026-12-04").unwrap() * 86400 + 23 * 3600 + 1800), "2026-12-05");
+        assert_eq!(jour_bruxelles(crate::usage::ordinal("2026-07-01").unwrap() * 86400 + 22 * 3600 + 1800), "2026-07-02");
+        assert_eq!(jour_bruxelles(crate::usage::ordinal("2026-07-01").unwrap() * 86400 + 21 * 3600), "2026-07-01");
+    }
 
     fn corps() -> Vec<u8> {
         json!({"source": "mac-pro", "maj": MAJ, "fournisseurs": [{"id": "claude", "compte": "a@b.c", "plan": "Max 20x",
@@ -276,6 +415,19 @@ mod tests {
                          {"libelle": "Weekly", "utilise_pct": 32.0, "remise": "2026-12-06T08:00:00Z", "duree_min": 10080}],
             "credits_remise": {"disponibles": 3, "delais": ["2026-12-10T00:00:00Z"]}, "renouvellement": "2027-01-01T00:00:00Z"}]})
             .to_string().into_bytes()
+    }
+
+    #[test]
+    fn une_carte_avec_solde_n_est_pas_mise_en_erreur_par_le_poste() {
+        let mut f = json!({"id": "perplexity", "fenetres": [], "etat": null, "erreur": null,
+            "solde": {"texte": "Crédit API : 9,74 $", "montant": 9.74, "devise": "USD"}});
+        let e = json!({"id": "perplexity", "fenetres": [], "erreur": "Chrome cookie access needs Keychain permission"});
+        appliquer_entree(&mut f, &e, false, &json!(MAJ), &json!("mac-pro"));
+        assert!(f["erreur"].is_null());
+        assert_eq!(f["solde"]["montant"], 9.74);
+        let mut g = json!({"id": "x", "fenetres": [], "etat": null, "erreur": null});
+        appliquer_entree(&mut g, &e, false, &json!(MAJ), &json!("mac-pro"));
+        assert!(g["erreur"].is_string());
     }
 
     #[test]

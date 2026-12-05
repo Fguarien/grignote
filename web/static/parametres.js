@@ -417,7 +417,7 @@
     d.appendChild(el('h2', null, 'Grignote'));
     d.appendChild(el('p', 'g-muet', T('cb.version', { v: (window.__grignoteVue && window.__grignoteVue.version_app) || '' })));
     d.appendChild(el('p', null, T('cb.about.text')));
-    d.appendChild(el('p', 'g-muet', T('cb.mit')));
+    var pm = el('p', 'g-muet', T('cb.mit') + ' '); pm.appendChild(G().lienRemerciements()); d.appendChild(pm);
     return d;
   }
 

@@ -390,3 +390,31 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
   .cb-phead { display: flex; justify-content: space-between; font-size: 16px; }
   .cb-pitem .cb-note { font-size: 13px; margin-top: 2px; }
 }
+
+/* Usage & Spend (static/usage.js) */
+.cb-seg-wide { display: flex; width: 100%; margin: 8px 0; }
+.cb-seg-wide button { flex: 1; }
+.cb-tz { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.cb-failures { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--cb-red, #ff3b30) 12%, transparent); }
+.cb-failures summary { cursor: pointer; font-weight: 600; }
+.cb-cursor { stroke: var(--cb-fg2); stroke-width: 1; stroke-dasharray: 3 3; }
+.cb-kv { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 6px 0; }
+.cb-kv-v { display: flex; flex-direction: column; }
+.cb-dday { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--cb-sep); }
+.cb-dday-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.cb-drow { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.cb-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.cb-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; }
+.cb-lg { display: inline-flex; align-items: center; gap: 5px; }
+.cb-subrow { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0 1px 34px; }
+.cb-dtable td.n, .cb-dtable th.n { text-align: right; }
+.cb-picons { display: flex; gap: 4px; flex-wrap: wrap; }
+.cb-heat-grid { display: grid; grid-template-rows: repeat(7, 1fr); gap: 2px; }
+.cb-heat-months { display: grid; font-size: 10px; color: var(--cb-fg2); margin-bottom: 2px; }
+.cb-heat-c { display: block; aspect-ratio: 1; border-radius: 2px; background: var(--cb-sep); }
+.cb-heat-c.vide { background: transparent; }
+.cb-heat-c.absent { background: repeating-linear-gradient(45deg, transparent 0 2px, var(--cb-sep) 2px 3px); opacity: .6; }
+.cb-heat-c.n1 { background: color-mix(in srgb, var(--cb-green, #34c759) 30%, var(--cb-sep)); }
+.cb-heat-c.n2 { background: color-mix(in srgb, var(--cb-green, #34c759) 55%, var(--cb-sep)); }
+.cb-heat-c.n3 { background: color-mix(in srgb, var(--cb-green, #34c759) 80%, var(--cb-sep)); }
+.cb-heat-c.n4 { background: var(--cb-green, #34c759); }

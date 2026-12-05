@@ -171,6 +171,11 @@ fn par_jour_fournisseur(f: &Value) -> Vec<(String, f64, i64)> {
 /// Ajoute à chaque fournisseur : `compte`, `maj`, `couleur`, `jetons{}`, `renouvellement`, `credits_remise`,
 /// `jours_couverts`, `tarification`, et le rythme de chaque fenêtre ; ajoute `depenses` à la vue.
 pub fn enrichir(vue: &mut Value, maintenant: i64) {
+    enrichir_tz(vue, maintenant, crate::fuseau::DEFAUT)
+}
+
+/// Comme `enrichir`, avec le fuseau des jours de `usage` (`?fuseau=`). Défaut : jour du relevé (Europe/Brussels).
+pub fn enrichir_tz(vue: &mut Value, maintenant: i64, fuseau: &str) {
     let mut cartes: Vec<Value> = Vec::new();
     if let Some(cats) = vue.get_mut("categories").and_then(|x| x.as_array_mut()) {
         for c in cats {
@@ -186,6 +191,25 @@ pub fn enrichir(vue: &mut Value, maintenant: i64) {
     // Une passerelle (LiteLLM) rejoue le trafic déjà compté dans les cartes des fournisseurs : hors totaux.
     let cartes: Vec<Value> = cartes.into_iter().filter(|f| f.get("passerelle").is_none_or(|p| p.is_null())).collect();
     vue["depenses"] = json!({ "7j": depenses(&cartes, "7j", couv.as_ref()), "30j": depenses(&cartes, "30j", couv.as_ref()) });
+    // Usage & Spend : calculé sur l'historique 365 j de chaque carte (masques déjà appliqués, passerelle exclue).
+    let auj = if fuseau == crate::fuseau::DEFAUT {
+        vue.pointer("/periodes/aujourdhui/debut").and_then(|x| x.as_str()).map(str::to_string)
+    } else {
+        crate::fuseau::jour_local(maintenant, fuseau)
+    };
+    if let Some(auj) = auj {
+        vue["usage"] = crate::usage::construire(&cartes, &auj, fuseau);
+    }
+    // L'historique brut ne sort jamais tel quel : `usage` en est la forme publiée.
+    if let Some(cats) = vue.get_mut("categories").and_then(|x| x.as_array_mut()) {
+        for c in cats {
+            for f in c.get_mut("fournisseurs").and_then(|x| x.as_array_mut()).into_iter().flatten() {
+                if let Some(o) = f.as_object_mut() {
+                    o.remove("historique");
+                }
+            }
+        }
+    }
 }
 
 fn enrichir_fournisseur(f: &mut Value, maintenant: i64) {

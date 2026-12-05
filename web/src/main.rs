@@ -11,6 +11,8 @@
 
 mod b64;
 mod codexbar;
+mod fuseau;
+mod usage;
 mod http;
 mod oidc_gate;
 mod parametres;
@@ -33,6 +35,8 @@ struct Etat {
     verrou: std::sync::Mutex<()>,
     /// Dépôt du relais du poste (`/params/poste.json` : `data` est monté en lecture seule).
     poste: std::path::PathBuf,
+    /// Historique serveur des fenêtres du poste (JSONL, `/params/poste-historique.jsonl`).
+    poste_hist: std::path::PathBuf,
     /// Jeton porteur du relais (vide = relais fermé, 503).
     jeton_poste: String,
 }
@@ -79,6 +83,7 @@ fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
         "/static/grignote.css" => ("text/css; charset=utf-8", include_bytes!("../static/grignote.css")),
         "/static/theme.css" => ("text/css; charset=utf-8", include_bytes!("../static/theme.css")),
         "/static/dict-codexbar.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/dict-codexbar.js")),
+        "/static/usage.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/usage.js")),
         "/static/parametres.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/parametres.js")),
         "/static/theme.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/theme.js")),
         "/static/i18n.js" => ("text/javascript; charset=utf-8", include_bytes!("../static/i18n.js")),
@@ -93,7 +98,7 @@ fn statique(chemin: &str) -> Option<(&'static str, &'static [u8])> {
 }
 
 /// Vue effective : paramètres appliqués, relais du poste fusionné (s'il est frais), rythme calculé.
-fn vue_effective(etat: &Etat, v: &serde_json::Value) -> serde_json::Value {
+fn vue_effective(etat: &Etat, v: &serde_json::Value, fuseau: &str) -> serde_json::Value {
     // Le relais se fusionne AVANT les paramètres : une carte qu'il crée est ensuite classée, nommée,
     // masquée ou supprimée comme toutes les autres.
     let now = maintenant();
@@ -102,9 +107,31 @@ fn vue_effective(etat: &Etat, v: &serde_json::Value) -> serde_json::Value {
         poste::fusionner(&mut brute, &p, now);
     }
     let mut eff = parametres::appliquer(&brute, &lire_params(etat).0);
-    codexbar::enrichir(&mut eff, now);
+    codexbar::enrichir_tz(&mut eff, now, fuseau);
+    let visibles: Vec<String> = eff["categories"].as_array().into_iter().flatten().flat_map(|c| c["fournisseurs"].as_array().into_iter().flatten())
+        .filter_map(|f| f["id"].as_str().map(String::from)).collect();
+    if let Some(u) = eff.get_mut("usage") {
+        usage::fusionner_fenetres_poste(u, &poste::historique_lire(&etat.poste_hist), &visibles, now, fuseau);
+        usage::fusionner_live(u, &lire_live(etat), &visibles, now);
+    }
     codexbar::normaliser_erreurs(&mut eff);
     eff
+}
+
+/// `live.json` écrit chaque minute par the collector (jetons/minute, LiteLLM) à côté de `vue.json`.
+fn lire_live(etat: &Etat) -> serde_json::Value {
+    etat.vue.parent().map(|d| d.join("live.json")).and_then(|p| std::fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(serde_json::Value::Null)
+}
+
+/// `?fuseau=<IANA>` : défaut Europe/Brussels, nom hors table -> 400.
+fn fuseau_demande(req: &http::Requete) -> Result<String, http::Sortie> {
+    match req.param("fuseau").filter(|x| !x.is_empty()) {
+        None => Ok(fuseau::DEFAUT.to_string()),
+        Some(n) if fuseau::valide(&n) => Ok(n),
+        Some(n) => Err(http::Sortie::json(400, &json!({"error": "fuseau inconnu", "fuseau": n.chars().take(60).collect::<String>(),
+            "pris_en_charge": fuseau::pris_en_charge()}))),
+    }
 }
 
 fn poste_releve(etat: &Etat, req: &http::Requete) -> http::Sortie {
@@ -125,6 +152,10 @@ fn poste_releve(etat: &Etat, req: &http::Requete) -> http::Sortie {
         Err(e) => return http::Sortie::json(422, &json!({"error": e})),
     };
     let _g = etat.verrou.lock().unwrap_or_else(|e| e.into_inner());
+    let conservation_s = i64::from(lire_params(etat).0.conservation_jours) * 86400;
+    if let Err(e) = poste::historique_ajouter(&etat.poste_hist, &doc, maintenant(), conservation_s) {
+        eprintln!("grignote : historique des fenêtres du poste impossible — {e}");
+    }
     if let Err(e) = poste::ecrire(&etat.poste, &doc) {
         eprintln!("grignote : dépôt du poste impossible — {e}");
         return http::Sortie::json(500, &json!({"error": "écriture impossible, voir les journaux du conteneur"}));
@@ -329,10 +360,11 @@ fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) ->
             Ok(v) => v,
             Err(r) => return r,
         };
-        let eff = vue_effective(etat, &v);
+        let fz = match fuseau_demande(req) { Ok(f) => f, Err(r) => return r };
+        let eff = vue_effective(etat, &v, &fz);
         let age = age_vue(etat);
         return http::Sortie::json(200, &json!({"maj": eff.get("maj"), "vue_fraiche": age.map(|a| a <= PERIME_S).unwrap_or(false),
-            "depenses": eff.get("depenses"), "taux": eff.get("taux"),
+            "depenses": eff.get("depenses"), "usage": eff.get("usage"), "taux": eff.get("taux"),
             "alertes": eff.get("alertes").cloned().unwrap_or_else(|| json!([])), "periodes": eff.get("periodes"),
             "fournisseurs": resume_barre(&eff), "categories": resume_categories(&eff), "masques": eff.get("masques"),
             "parametres_revision": eff.get("parametres_revision")}))
@@ -351,7 +383,8 @@ fn routes(etat: &Etat, req: &http::Requete, user: Option<&serde_json::Value>) ->
             Ok(v) => v,
             Err(r) => return r,
         };
-        let mut eff = vue_effective(etat, &v);
+        let fz = match fuseau_demande(req) { Ok(f) => f, Err(r) => return r };
+        let mut eff = vue_effective(etat, &v, &fz);
         eff["version_app"] = json!(env!("CARGO_PKG_VERSION"));
         return http::Sortie::json(200, &eff).avec("Cache-Control", "private, no-store".into());
     }
@@ -409,7 +442,8 @@ fn main() {
     let params = std::env::var("GRIGNOTE_PARAMS").unwrap_or_else(|_| "/params/parametres.json".into()).into();
     let poste = std::env::var("GRIGNOTE_POSTE").unwrap_or_else(|_| "/params/poste.json".into()).into();
     let jeton_poste = std::env::var("GRIGNOTE_POSTE_TOKEN").unwrap_or_default();
-    let etat = Arc::new(Etat { porte, vue, params, verrou: std::sync::Mutex::new(()), poste, jeton_poste });
+    let poste_hist = std::env::var("GRIGNOTE_POSTE_HISTORIQUE").unwrap_or_else(|_| "/params/poste-historique.jsonl".into()).into();
+    let etat = Arc::new(Etat { porte, vue, params, verrou: std::sync::Mutex::new(()), poste, poste_hist, jeton_poste });
     let ecoute = TcpListener::bind(format!("0.0.0.0:{port}")).unwrap_or_else(|e| {
         eprintln!("grignote : écoute impossible sur {port} — {e}");
         std::process::exit(1);
@@ -447,6 +481,17 @@ mod tests_app {
     fn requete(entetes: &[(&str, &str)]) -> http::Requete {
         http::Requete { methode: "PUT".into(), chemin: "/api/parametres".into(), requete: String::new(),
             entetes: entetes.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), corps: Vec::new(), pair: "127.0.0.1".into() }
+    }
+
+    #[test]
+    fn parametre_fuseau_defaut_valide_ou_400() {
+        let avec = |q: &str| { let mut r = requete(&[]); r.requete = q.into(); r };
+        assert_eq!(fuseau_demande(&avec("")).ok().unwrap(), "Europe/Brussels");
+        assert_eq!(fuseau_demande(&avec("fuseau=America%2FLos_Angeles")).ok().unwrap(), "America/Los_Angeles");
+        for mauvais in ["fuseau=Mars%2FOlympus", "fuseau=..%2F..%2Fetc", "fuseau=%3Cscript%3E"] {
+            let e = fuseau_demande(&avec(mauvais)).err().expect("refusé");
+            assert_eq!(e.statut, 400, "{mauvais}");
+        }
     }
 
     #[test]
