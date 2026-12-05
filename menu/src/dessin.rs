@@ -13,6 +13,9 @@ struct Contenu {
     fond: Option<Coul>,
     /// Zone survolée (surlignage immédiat, comme CodexBar).
     survol: Option<crate::carte::R>,
+    /// Vue de menu à deux couches : ce calque-ci ne dessine que les aplats d'accent (la pastille bleue,
+    /// hors vibrancy) ; le reste est dessiné par un sous-vue vibrante (`GMCalque`).
+    calque: bool,
 }
 
 /// Instant du dernier clic d'onglet : le dessin qui suit en journalise le délai.
@@ -208,11 +211,40 @@ extern "C" fn est_retournee(_: Id, _: Sel) -> bool {
     true
 }
 
+extern "C" fn oui(_: Id, _: Sel) -> bool {
+    true
+}
+
+/// Aplat d'accent (pastille de sélection) : reste hors vibrancy, comme chez CodexBar.
+fn est_accent(o: &Op) -> bool {
+    matches!(o, Op::Rect { coul, .. } if coul.base == crate::carte::Base::Accent)
+}
+
+extern "C" fn rien_a_toucher(_: Id, _: Sel, _: NSPoint) -> Id {
+    NIL
+}
+
+/// Sous-vue vibrante d'une vue de menu : dessine tout sauf la pastille d'accent. `allowsVibrancy` = YES,
+/// comme les NSImageView / NSTextField réels de CodexBar : `secondaryLabelColor` y est mélangé au fond
+/// flouté du menu au lieu d'être posé à plat (donc plus clair, comme chez CodexBar). Transparente aux clics.
+extern "C" fn dessiner_calque(this: Id, _: Sel, _dirty: NSRect) {
+    let parent = m0(this, "superview");
+    let vue = {
+        let g = VUES.lock().unwrap();
+        match g.as_ref().and_then(|m| m.get(&(parent as usize))) {
+            Some(c) => c.vue.clone(),
+            None => return,
+        }
+    };
+    let reste: Vec<Op> = vue.ops.iter().filter(|o| !est_accent(o)).cloned().collect();
+    dessiner_ops(&reste, true, vue.h);
+}
+
 extern "C" fn dessiner_vue(this: Id, _: Sel, _dirty: NSRect) {
-    let (vue, fond, survol) = {
+    let (vue, fond, survol, calque) = {
         let g = VUES.lock().unwrap();
         match g.as_ref().and_then(|m| m.get(&(this as usize))) {
-            Some(c) => (c.vue.clone(), c.fond, c.survol),
+            Some(c) => (c.vue.clone(), c.fond, c.survol, c.calque),
             None => return,
         }
     };
@@ -228,7 +260,12 @@ extern "C" fn dessiner_vue(this: Id, _: Sel, _dirty: NSRect) {
         let coul = if sombre { crate::carte::ca(crate::carte::Base::Label, 0.06) } else { crate::carte::ca(crate::carte::Base::Rgb(0.0, 0.0, 0.0), 0.095) };
         dessiner_ops(&[Op::Rect { r: z, rayon: crate::carte::PLAQUE_RAYON, coul }], true, vue.h);
     }
-    dessiner_ops(&vue.ops, true, vue.h);
+    if calque {
+        let accent: Vec<Op> = vue.ops.iter().filter(|o| est_accent(o)).cloned().collect();
+        dessiner_ops(&accent, true, vue.h);
+    } else {
+        dessiner_ops(&vue.ops, true, vue.h);
+    }
     if let Some(t) = CLIC_T.lock().unwrap().take() {
         crate::relais::journal(&format!("onglet : clic -> dessin en {:.1} ms", t.elapsed().as_secs_f64() * 1000.0));
     }
@@ -398,8 +435,30 @@ fn classe() -> Id {
 pub fn creer_vue(vue: Vue, largeur: f64, fond: Option<Coul>) -> Id {
     let h = vue.h;
     let v = send!(Id, m0(classe(), "alloc"), "initWithFrame:", NSRect: rect(0.0, 0.0, largeur, h));
-    VUES.lock().unwrap().get_or_insert_with(HashMap::new).insert(v as usize, Contenu { vue, fond, survol: None });
+    VUES.lock().unwrap().get_or_insert_with(HashMap::new).insert(v as usize, Contenu { vue, fond, survol: None, calque: false });
     poser_zone_suivi(v);
+    v
+}
+
+fn classe_calque() -> Id {
+    define_class("GMCalque", "NSView", &[
+        ("isFlipped", est_retournee as *const c_void, "c@:"),
+        ("allowsVibrancy", oui as *const c_void, "c@:"),
+        ("drawRect:", dessiner_calque as *const c_void, "v@:{CGRect={CGPoint=dd}{CGSize=dd}}"),
+        ("hitTest:", rien_a_toucher as *const c_void, "@@:{CGPoint=dd}"),
+    ])
+}
+
+/// Vue d'un NSMenuItem : comme `creer_vue`, plus un calque vibrant par-dessus (cf. `GMCalque`).
+pub fn creer_vue_menu(vue: Vue, largeur: f64) -> Id {
+    let h = vue.h;
+    let v = creer_vue(vue, largeur, None);
+    if let Some(c) = VUES.lock().unwrap().as_mut().and_then(|m| m.get_mut(&(v as usize))) {
+        c.calque = true;
+    }
+    let calque = send!(Id, m0(classe_calque(), "alloc"), "initWithFrame:", NSRect: rect(0.0, 0.0, largeur, h));
+    send!((), calque, "setAutoresizingMask:", usize: 18); // largeur et hauteur suivent la vue
+    m1(v, "addSubview:", calque);
     v
 }
 
@@ -415,6 +474,11 @@ pub fn remplacer(v: Id, vue: Vue) {
         send!((), v, "setFrame:", NSRect: rect(f.x, f.y, f.w, h));
     }
     send!((), v, "setNeedsDisplay:", bool: true);
+    let sous = m0(v, "subviews");
+    if send!(usize, sous, "count") > 0 {
+        let calque = send!(Id, sous, "objectAtIndex:", usize: 0);
+        send!((), calque, "setNeedsDisplay:", bool: true);
+    }
 }
 
 /// Capture : force le survol de la zone `i` de la vue `v` (comme si la souris y était).
@@ -508,6 +572,38 @@ fn bitmap_dessin(vue: &Vue, l: f64, h: f64, k: f64, fond: Option<Coul>) -> (Id, 
     let img = send!(Id, m0(cls("NSImage"), "alloc"), "initWithSize:", NSSize: NSSize { w: l, h });
     m1(img, "addRepresentation:", rep);
     (rep, img)
+}
+
+/// Contraste moyen d'une icône de barre sur un fond uni : écart de luminance, moyenné sur les pixels, entre
+/// l'image avec les barres et la même image sans barres (rendu hors écran à 4×). Rend (écart absolu moyen,
+/// écart signé moyen : positif = les barres éclaircissent le fond).
+pub fn contraste_icone(vue: &Vue, fond: (f64, f64, f64)) -> (f64, f64) {
+    let pixels = |v: &Vue| -> Option<(usize, Vec<f64>)> {
+        let (rep, _) = bitmap_dessin(v, 18.0, 18.0, 4.0, Some(carte::c(Base::Rgb(fond.0, fond.1, fond.2))));
+        let (w, h) = (send!(isize, rep, "pixelsWide") as usize, send!(isize, rep, "pixelsHigh") as usize);
+        let pas = send!(isize, rep, "bytesPerRow") as usize;
+        let octets = send!(isize, rep, "samplesPerPixel") as usize;
+        let data = send!(*const u8, rep, "bitmapData");
+        if data.is_null() || octets < 3 {
+            return None;
+        }
+        let mut out = Vec::with_capacity(w * h);
+        for y in 0..h {
+            for x in 0..w {
+                // SAFETY : (x, y) reste dans le bitmap de `w × h` pixels, `pas` octets par ligne.
+                let p = unsafe { std::slice::from_raw_parts(data.add(y * pas + x * octets), octets) };
+                out.push(0.2126 * p[0] as f64 / 255.0 + 0.7152 * p[1] as f64 / 255.0 + 0.0722 * p[2] as f64 / 255.0);
+            }
+        }
+        Some((w * h, out))
+    };
+    let (Some((n, a)), Some((_, b))) = (pixels(vue), pixels(&Vue { h: vue.h, ops: vec![], zones: vec![] })) else { return (0.0, 0.0) };
+    let (mut abs, mut signe) = (0.0, 0.0);
+    for (x, y) in a.iter().zip(&b) {
+        abs += (x - y).abs();
+        signe += x - y;
+    }
+    (abs / n as f64, signe / n as f64)
 }
 
 /// PNG de l'icône (agrandie ×8 sur fond clair/sombre) pour contrôle visuel.

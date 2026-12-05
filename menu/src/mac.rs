@@ -15,8 +15,6 @@ use std::ffi::c_void;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const URL_GRIGNOTE: &str = "https://example.org";
-const URL_ETAT: &str = "https://example.org";
 
 struct Etat {
     donnees: Option<Donnees>,
@@ -62,7 +60,7 @@ pub fn maintenant() -> i64 {
 
 /// `curl` sur l'API de Grignote (le Mac est la seule machine admise par le filtre Caddy).
 pub fn telecharger() -> Result<Donnees, String> {
-    let url = std::env::var("GRIGNOTE_URL").unwrap_or_else(|_| URL_GRIGNOTE.into());
+    let url = crate::config::serveur()?;
     let fuseau = vals().texte("fuseau_stats");
     let appel = |u: &str| std::process::Command::new("curl").args(["-sS", "-f", "-m", "20", u]).output().map_err(|e| format!("curl : {e}"));
     let mut o = appel(&crate::effets::url_barre(&url, &fuseau))?;
@@ -110,6 +108,10 @@ fn rafraichir() {
         let r = telecharger();
         on_main(Box::new(move || {
             let ok = r.is_ok();
+            match &r {
+                Ok(d) => crate::relais::journal(&format!("relevé du menu : {} fournisseur(s)", d.fournisseurs.len())),
+                Err(e) => crate::relais::journal(&format!("relevé du menu : échec : {e}")),
+            }
             {
                 let mut s = ETAT.lock().unwrap();
                 match r {
@@ -153,7 +155,7 @@ fn separateur(menu: Id) {
 }
 /// Élément de menu à vue dessinée : rend (élément, vue) pour pouvoir remplacer le contenu en place.
 fn ligne_vue(menu: Id, vue: carte::Vue) -> (Id, Id) {
-    let v = dessin::creer_vue(vue, carte::LARGEUR, None);
+    let v = dessin::creer_vue_menu(vue, carte::LARGEUR);
     let it = alloc_init("NSMenuItem");
     m1(it, "setView:", v);
     m1(menu, "addItem:", it);
@@ -342,6 +344,15 @@ fn synchroniser_items(d: Option<&carte::Donnees>, v: &Valeurs, now: i64, en_cour
     let actifs: Vec<String> = vis.iter().map(|p| p.id.clone()).collect();
     let plan = crate::effets::plan_items(v.bool("fusionner_icones"), &actifs);
     let fusion = plan.len() == 1 && plan[0].is_none();
+    {
+        static DERNIER: Mutex<String> = Mutex::new(String::new());
+        let decrit = format!("{} item(s) : {}", plan.len(), plan.iter().map(|x| x.clone().unwrap_or_else(|| "fusionnée".into())).collect::<Vec<_>>().join(","));
+        let mut d = DERNIER.lock().unwrap();
+        if *d != decrit {
+            crate::relais::journal(&format!("icônes de barre : plan {decrit}"));
+            *d = decrit;
+        }
+    }
     let principal = ETAT.lock().unwrap().item as Id;
     send!((), principal, "setVisible:", bool: fusion);
     let mut extras = EXTRAS.lock().unwrap();
@@ -400,7 +411,9 @@ fn synchroniser_items(d: Option<&carte::Donnees>, v: &Valeurs, now: i64, en_cour
 fn habiller_bouton(item: Id, icone: carte::Vue, tint: Option<carte::Coul>, bulle: &str, bande_barre: Option<&(bool, String, Option<bool>)>, v: &Valeurs) {
     let bouton = m0(item, "button");
     let plan_b = crate::effets::plan_barre(v, bande_barre, tint.is_some());
-    let icone = carte::icone_teinte(icone, if plan_b.colore { tint } else { None }, plan_b.contraste);
+    let nom_apparence = to_string(m0(m0(bouton, "effectiveAppearance"), "name"));
+    let barre_sombre = Some(nom_apparence.contains("Dark"));
+    let icone = carte::icone_teinte(icone, if plan_b.colore { tint } else { None }, plan_b.contraste, barre_sombre);
     let colore = plan_b.colore && tint.is_some();
     m1(bouton, "setImage:", if colore { dessin::icone_barre_couleur(&icone) } else { dessin::icone_barre(&icone) });
     // Style « Icône et pourcentage » : la bande de jetons s'écrit à côté (ou à la place) de l'icône.
@@ -1167,13 +1180,14 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
             let i = id as usize;
             match id {
                 x if crate::effets::action_lien(x) == Some(crate::effets::ActionLien::Quitter) => quitter_app(),
-                reglages::L_SERVEUR => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres")),
-                reglages::L_AFFICHAGE => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres/affichage")),
-                reglages::L_FOURNISSEURS => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres/fournisseurs")),
-                reglages::L_DEPOT => ouvrir_url(URL_GRIGNOTE),
-                reglages::L_GITEA => ouvrir_url("https://github.com/Fguarien/grignote"),
-                reglages::L_ETAT => ouvrir_url(URL_ETAT),
+                reglages::L_SERVEUR => ouvrir_opt(crate::config::sur_serveur("/#/parametres")),
+                reglages::L_AFFICHAGE => ouvrir_opt(crate::config::sur_serveur("/#/parametres/affichage")),
+                reglages::L_FOURNISSEURS => ouvrir_opt(crate::config::sur_serveur("/#/parametres/fournisseurs")),
+                reglages::L_DEPOT => ouvrir_opt(crate::config::obtenir("serveur_url")),
+                reglages::L_SOURCE => ouvrir_opt(crate::config::obtenir("depot_url")),
+                reglages::L_ETAT => ouvrir_opt(crate::config::obtenir("etat_url")),
                 reglages::L_CODEXBAR => ouvrir_url("https://github.com/Fguarien/CodexBar"),
+                reglages::L_NOTES => ouvrir_opt(crate::config::obtenir("notes_url")),
                 x if crate::effets::action_lien(x) == Some(crate::effets::ActionLien::Actualiser) => rafraichir(),
                 reglages::L_COPIER_JSON => {
                     if let Some(j) = json_depenses() {
@@ -1214,8 +1228,8 @@ fn clic_reglages(z: Zone, zone: carte::R, vue: Id) {
                         liste_ecrire("fenetres_masquees", &l);
                     }
                 }
-                x if (reglages::L_PROV_OUVRIR..reglages::L_PROV_OUVRIR + 100).contains(&x) => ouvrir_url(&format!("{URL_GRIGNOTE}/#/parametres/fournisseurs")),
-                _ => ouvrir_url(URL_GRIGNOTE),
+                x if (reglages::L_PROV_OUVRIR..reglages::L_PROV_OUVRIR + 100).contains(&x) => ouvrir_opt(crate::config::sur_serveur("/#/parametres/fournisseurs")),
+                _ => ouvrir_opt(crate::config::obtenir("serveur_url")),
             }
         }
         _ => {}
@@ -1253,7 +1267,7 @@ fn clic_zone_v(z: Zone, zone: carte::R, vue: Id) {
             }
         }
         Zone::Tableau => {
-            ouvrir_url(URL_GRIGNOTE);
+            ouvrir_opt(crate::config::obtenir("serveur_url"));
             let m = ETAT.lock().unwrap().menu as Id;
             if !m.is_null() {
                 m0(m, "cancelTracking");
@@ -1263,6 +1277,15 @@ fn clic_zone_v(z: Zone, zone: carte::R, vue: Id) {
     }
 }
 
+fn ouvrir_opt(u: Option<String>) {
+    if let Some(u) = u {
+        ouvrir_url(&u);
+    }
+}
+/// Charge la configuration de déploiement (variables d'environnement, puis préférences de l'app).
+pub fn charger_config() {
+    crate::config::charger(&Defauts);
+}
 fn ouvrir_url(u: &str) {
     let url = m1(cls("NSURL"), "URLWithString:", nss(u));
     let ws = m0(cls("NSWorkspace"), "sharedWorkspace");
@@ -1309,10 +1332,10 @@ extern "C" fn actualiser(_: Id, _: Sel, _: Id) {
     rafraichir();
 }
 extern "C" fn ouvrir(_: Id, _: Sel, _: Id) {
-    ouvrir_url(URL_GRIGNOTE);
+    ouvrir_opt(crate::config::obtenir("serveur_url"));
 }
 extern "C" fn etat(_: Id, _: Sel, _: Id) {
-    ouvrir_url(URL_ETAT);
+    ouvrir_opt(crate::config::obtenir("etat_url"));
 }
 extern "C" fn reglages_action(_: Id, _: Sel, _: Id) {
     ouvrir_reglages();
@@ -1485,6 +1508,51 @@ fn autotest_reglages() {
     j("lancer à l'ouverture : bascule 1", apres != avant && plist.contains(if apres { "<key>RunAtLoad</key><true/>" } else { "<key>RunAtLoad</key><false/>" }), format!("{avant} -> {apres}"));
     clic_zone_v(Zone::Bascule(reglages::id_de("demarrage")), z0, NIL);
     j("lancer à l'ouverture : bascule 2 (retour)", crate::bundle::demarrage_actif() == avant, format!("{}", crate::bundle::demarrage_actif()));
+    // Icône colorée sur barre sombre teintée (violet) : piste et contour lisibles, comme le gabarit de CodexBar.
+    {
+        let violet = (0.57, 0.43, 0.80);
+        let vide = carte::icone_barre(None, None, true);
+        let tint = Some(carte::c(carte::Base::Rgb(0.45, 0.30, 0.75)));
+        let (ancien, s_a) = dessin::contraste_icone(&carte::icone_teinte(vide.clone(), tint, false, None), violet);
+        let (nouveau, s_n) = dessin::contraste_icone(&carte::icone_teinte(vide.clone(), tint, false, Some(true)), violet);
+        let (codexbar, s_c) = dessin::contraste_icone(&carte::icone_teinte(vide, Some(carte::c(carte::Base::Blanc)), false, Some(true)), violet);
+        let gabarit = send!(bool, dessin::icone_barre(&carte::icone_barre(Some(50.0), Some(50.0), true)), "isTemplate");
+        j("icône colorée sur barre sombre violette : contraste ≥ CodexBar, gabarit", nouveau >= codexbar * 0.99 && nouveau > ancien * 1.5 && gabarit, format!("avant {ancien:.4} ({s_a:+.4}), après {nouveau:.4} ({s_n:+.4}), CodexBar {codexbar:.4} ({s_c:+.4}), gabarit {gabarit}"));
+    }
+    // Vue de menu à calque vibrant : libellés dans une sous-vue `allowsVibrancy`, pastille hors vibrancy,
+    // calque transparent aux clics.
+    {
+        let d = ETAT.lock().unwrap().donnees.clone();
+        if let Some(d) = d {
+            let vis = carte::visibles(&d);
+            let vue = dessin::creer_vue_menu(carte::commutateur(&vis, 1), carte::LARGEUR);
+            let sous = m0(vue, "subviews");
+            let n = send!(usize, sous, "count");
+            let calque = if n == 1 { send!(Id, sous, "objectAtIndex:", usize: 0) } else { NIL };
+            let vibrant = !calque.is_null() && send!(bool, calque, "allowsVibrancy");
+            let base_vibrante = send!(bool, vue, "allowsVibrancy");
+            let atteint = if calque.is_null() { NIL } else { send!(Id, calque, "hitTest:", NSPoint: NSPoint { x: 10.0, y: 10.0 }) };
+            let touche = !atteint.is_null();
+            j("vue de menu : calque vibrant, base hors vibrancy, calque transparent aux clics", vibrant && !base_vibrante && !touche, format!("sous-vues {n}, calque vibrant {vibrant}, base vibrante {base_vibrante}, calque cliquable {touche}"));
+        }
+    }
+    // Fusionner les icônes : le clic sur la case écrit la préférence ET applique le plan à chaud.
+    let fus0 = cle_def("fusionner_icones");
+    clic_zone_v(Zone::Bascule(reglages::id_de("fusionner_icones")), z0, NIL);
+    let non_fusionne = !vals().bool("fusionner_icones");
+    maj_vues(); // apres_changement reconstruit en différé ; ici on force pour lire l'effet
+    let n_extras = EXTRAS.lock().unwrap().len();
+    let visibles = ETAT.lock().unwrap().donnees.as_ref().map(|d| carte::visibles(d).len()).unwrap_or(0);
+    let principal = ETAT.lock().unwrap().item as Id;
+    let visible_principal = send!(bool, principal, "isVisible");
+    clic_zone_v(Zone::Bascule(reglages::id_de("fusionner_icones")), z0, NIL);
+    maj_vues();
+    let retour = vals().bool("fusionner_icones") && EXTRAS.lock().unwrap().is_empty();
+    j("fusionner les icônes : clic = préférence + items", non_fusionne && n_extras == visibles && visibles > 1 && retour, format!("décoché : {n_extras} items pour {visibles} fournisseurs (icône principale visible : {visible_principal}) ; recoché : {retour}"));
+    match fus0 {
+        Some(x) => Defauts.ecrire("fusionner_icones", &x),
+        None => Defauts.ecrire("fusionner_icones", "1"),
+    }
     // Devise.
     poser("devise", "usd");
     let usd = carte::eur(1.0);
