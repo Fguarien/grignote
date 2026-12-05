@@ -60,6 +60,14 @@ jobs:
         with:
           name: grignote-menu-macos
           path: target/release/grignote-menu
+      - name: Screenshots from fictitious data
+        run: target/release/grignote-menu capture menu-shots --json menu/examples/barre.json
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grignote-menu-screenshots
+          path: menu-shots
+          if-no-files-found: warn
 
   docker:
     name: web image
