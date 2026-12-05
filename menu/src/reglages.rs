@@ -650,7 +650,7 @@ pub const L_SERVEUR: u16 = 2;
 pub const L_AFFICHAGE: u16 = 3;
 pub const L_FOURNISSEURS: u16 = 4;
 pub const L_DEPOT: u16 = 5;
-pub const L_GITEA: u16 = 6;
+pub const L_SOURCE: u16 = 6;
 pub const L_ETAT: u16 = 7;
 pub const L_CODEXBAR: u16 = 8;
 pub const L_COPIER_JSON: u16 = 9;
@@ -658,6 +658,7 @@ pub const L_EXPORTER_JSON: u16 = 10;
 pub const L_PARTAGER: u16 = 11;
 pub const L_ACTUALISER: u16 = 12;
 pub const L_FUSEAU_MAC: u16 = 15;
+pub const L_NOTES: u16 = 16;
 pub const L_JOURNAL: u16 = 13;
 pub const L_ESSAI_NOTIF: u16 = 14;
 pub const L_PROV_HAUT: u16 = 100; // + indice du fournisseur
@@ -1067,7 +1068,7 @@ mod tests {
     }
     #[test]
     fn ids_de_zones_distincts() {
-        let liens = [L_QUITTER, L_SERVEUR, L_AFFICHAGE, L_FOURNISSEURS, L_DEPOT, L_GITEA, L_ETAT, L_CODEXBAR, L_COPIER_JSON, L_EXPORTER_JSON, L_PARTAGER, L_ACTUALISER, L_JOURNAL, L_ESSAI_NOTIF];
+        let liens = [L_QUITTER, L_SERVEUR, L_AFFICHAGE, L_FOURNISSEURS, L_DEPOT, L_SOURCE, L_ETAT, L_CODEXBAR, L_COPIER_JSON, L_EXPORTER_JSON, L_PARTAGER, L_ACTUALISER, L_JOURNAL, L_ESSAI_NOTIF, L_NOTES];
         let set: std::collections::HashSet<_> = liens.iter().collect();
         assert_eq!(set.len(), liens.len());
         assert!(liens.iter().all(|l| *l < L_PROV_HAUT));
